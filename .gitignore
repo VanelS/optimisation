@@ -1,0 +1,8 @@
+_a_supprimer/
+__pycache__/
+*.pyc
+.env
+.env.*
+.venv/
+venv/
+.DS_Store
