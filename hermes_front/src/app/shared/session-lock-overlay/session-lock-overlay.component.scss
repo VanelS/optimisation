@@ -1,0 +1,96 @@
+// Above drawers/modals (900) and toasts (1000): the session state wins over any page UI.
+.backdrop {
+  z-index: 1400;
+}
+.warning {
+  z-index: 1401;
+  width: min(420px, calc(100vw - 32px));
+  text-align: center;
+
+  .modal-body {
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-6) var(--space-4);
+  }
+  .modal-foot {
+    justify-content: center;
+  }
+  p {
+    margin: 0;
+  }
+}
+.ico {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.countdown {
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--violet-800);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background:
+    radial-gradient(900px 600px at 20% 30%, #e6d3fa 0%, transparent 60%),
+    radial-gradient(800px 600px at 85% 75%, #dcc6f6 0%, transparent 60%),
+    linear-gradient(160deg, #f6f0fc 0%, #efe6fa 100%);
+  animation: fade-in 0.25s both;
+  outline: none;
+}
+.lock-card {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-8) var(--space-8);
+  text-align: center;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-brd);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  animation: fade-in-up 0.35s var(--ease-out) backwards;
+
+  p {
+    margin: 0;
+  }
+  .muted {
+    font-size: var(--text-sm);
+  }
+}
+.brand {
+  font: 700 26px / 1 var(--font-brand);
+  color: var(--violet-800);
+}
+.lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+h1 {
+  font-size: var(--text-xl);
+}
+.connect {
+  width: 100%;
+  height: 42px;
+  margin-top: var(--space-2);
+}

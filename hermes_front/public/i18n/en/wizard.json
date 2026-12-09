@@ -1,0 +1,146 @@
+{
+  "WIZARD": {
+    "TITLE": "Create a control",
+    "CREATE": "Create control",
+    "CREATED": "Control {{id}} created ({{version}})",
+    "ERR_EXISTS": "A control with the identifier \"{{id}}\" already exists. Choose another technical identifier.",
+    "ERR_CREATE": "The control could not be created. Please retry.",
+    "STEPS": {
+      "LABEL": "Creation steps",
+      "NAME": "Name",
+      "INGESTION": "Ingestion",
+      "LOGIC": "Control Logic",
+      "ACTIONS": "Actions"
+    },
+    "NAMING": {
+      "TITLE": "Name the control",
+      "SUB": "Define the key metadata for your financial control.",
+      "NAME": "Control name",
+      "NAME_PLACEHOLDER": "E.g.: JV3 position reconciliation",
+      "CODE": "Control code",
+      "CONTROL_ID": "Technical identifier",
+      "CONTROL_ID_PLACEHOLDER": "e.g.: section_parameterization",
+      "DESCRIPTION": "Description",
+      "DESCRIPTION_PLACEHOLDER": "Describe the objective and scope of this control…",
+      "FAMILY": "Control family",
+      "CRITICALITY": "Criticality",
+      "FREQUENCY": "Frequency",
+      "OWNER": "Control owner",
+      "OWNER_PLACEHOLDER": "First LAST",
+      "ERR_CODE": "Expected format: 2–6 capital letters, a dash, then 3–10 capitals or digits (e.g. UC-012)",
+      "ERR_ID": "Lowercase letters, digits and underscores only, starting with a letter",
+      "ERR_TOO_LONG": "Too long (maximum {{max}} characters)"
+    },
+    "FAMILY": {
+      "reconciliation": "Reconciliation",
+      "completeness": "Completeness",
+      "consistency": "Consistency",
+      "referential": "Referential / parameterization",
+      "valuation": "Valuation",
+      "manual_entries": "Manual entries"
+    },
+    "CRITICALITY": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "critical": "Critical"
+    },
+    "FREQUENCY": {
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "semi-annual": "Semi-annual",
+      "annual": "Annual"
+    },
+    "INGESTION": {
+      "TITLE": "Load the data",
+      "SUB": "Each validated dataset becomes a source of the control.",
+      "ERR_NO_SOURCE": "Validate at least one dataset to continue."
+    },
+    "LOGIC": {
+      "TITLE": "Define the control logic",
+      "SUB": "Describe the rule, generate the SQL that applies it, and choose the columns that identify an anomaly.",
+      "SPEC_TITLE": "Business specification",
+      "SPEC_SUB": "Explain in plain language what the control must detect.",
+      "SPEC_PLACEHOLDER": "E.g.: flag every section whose section manager is missing, or whose service differs from the book manager referential.",
+      "SPEC_MIN": "At least {{min}} characters",
+      "CONTEXT": "{{sources}} source(s) · {{columns}} column(s) sent as context",
+      "GENERATE": "Generate",
+      "GENERATING": "Generating…",
+      "GEN_ERROR": "SQL generation is unavailable for now. Please retry.",
+      "SQL_TITLE": "SQL transformation",
+      "SQL_SUB": "Generated query, reviewed and adjusted by you. Without SQL, a single source is read as is.",
+      "SQL_REF": "Query reference",
+      "NO_SQL": "No transformation",
+      "SQL_PLACEHOLDER": "Generate a query from the business specification first.",
+      "SQL_EDIT_HINT": "The engine runs this generated query. Change the business rule and regenerate to change it.",
+      "CLEAR_SQL": "Remove the query",
+      "ERR_SQL": "Several sources need a generated SQL query to be combined.",
+      "IDENTITY_TITLE": "Identity columns",
+      "IDENTITY_SUB": "Columns that identify an anomaly from one run to the next.",
+      "SELECTED": "{{count}} selected",
+      "NO_SOURCES": "No source yet",
+      "NO_SOURCES_HINT": "Validate datasets in the Ingestion step to choose identity columns.",
+      "ERR_IDENTITY": "Select at least one identity column."
+    },
+    "ACTIONS": {
+      "STEP_TITLE": "Choose the actions",
+      "STEP_SUB": "What happens after each run, and when the control is due.",
+      "TITLE": "Actions",
+      "SUB": "The Excel report is always produced; add follow-up actions if needed.",
+      "ADD": "Add an action",
+      "NONE": "No follow-up action: results are only written to the Excel report.",
+      "REMOVE": "Remove this action",
+      "TRIGGER": "Trigger",
+      "TRIGGERS": {
+        "on_ko": "When anomalies are found",
+        "always": "After every run"
+      },
+      "TYPE": {
+        "email": "Email",
+        "ticket": "Ticket",
+        "pdf_report": "PDF report",
+        "webhook": "Webhook",
+        "block": "Block closing"
+      },
+      "HELP": {
+        "email": "Send the result to a mailing list",
+        "ticket": "Open a ticket for remediation",
+        "pdf_report": "Produce a PDF from a report template",
+        "webhook": "Notify an external system",
+        "block": "Prevent the period closing"
+      },
+      "FIELD": {
+        "recipients": "Recipients",
+        "subject": "Subject",
+        "queue": "Queue",
+        "priority": "Priority",
+        "template_id": "Report template",
+        "url": "URL",
+        "reason": "Blocking message"
+      },
+      "PLACEHOLDER": {
+        "recipients": "controls@company.com; lead@company.com",
+        "subject": "[Hermes] Control result",
+        "queue": "FIN-CONTROLS",
+        "template_id": "monthly_control_pack",
+        "url": "https://",
+        "reason": "Closing blocked until the anomalies are justified."
+      },
+      "OPTION": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      },
+      "ERR_RECIPIENTS": "Enter valid email addresses separated by commas or semicolons",
+      "ERR_URL": "Enter a secure URL starting with https://"
+    },
+    "SCHEDULING": {
+      "TITLE": "Scheduling",
+      "SUB": "Frequency: {{frequency}} (set in the Name step).",
+      "ACTIVE": "Schedule this control",
+      "OFFSET": "Due (days after period end)",
+      "BUSINESS_DAYS": "Count business days only",
+      "ERR_OFFSET": "Enter a whole number of days between 0 and 31."
+    }
+  }
+}

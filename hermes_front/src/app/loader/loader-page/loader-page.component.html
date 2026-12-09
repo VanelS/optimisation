@@ -1,0 +1,364 @@
+<section class="loader" [class.page]="!embedded()">
+  <header class="loader-head">
+    <div class="intro">
+      @if (!embedded()) {
+        <h1>{{ 'LOADER.TITLE' | translate }}</h1>
+      }
+      <p class="lead">{{ 'LOADER.LEAD' | translate }}</p>
+    </div>
+    <div class="segmented violet" role="radiogroup" [attr.aria-label]="'LOADER.SOURCE.LABEL' | translate">
+      @for (k of kinds; track k.kind) {
+        <button
+          type="button"
+          role="radio"
+          [attr.aria-checked]="store.source() === k.kind"
+          [class.active]="store.source() === k.kind"
+          (click)="sources.select(k.kind)"
+        >
+          <hermes-icon [name]="k.icon" [size]="13" />{{ k.label | translate }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="loader-grid">
+    <div class="main">
+      <!-- ============ Excel upload ============ -->
+      @if (store.source() === 'excel') {
+        <section class="card" aria-labelledby="xl-title">
+          <header class="card-head">
+            <div>
+              <h3 id="xl-title">{{ 'LOADER.EXCEL.TITLE' | translate }}</h3>
+              <p class="sub">{{ 'LOADER.EXCEL.SUB' | translate }}</p>
+            </div>
+          </header>
+          <label
+            class="dropzone"
+            [class.over]="dragOver() === 'excel'"
+            (dragover)="$event.preventDefault(); dragOver.set('excel')"
+            (dragleave)="dragOver.set(null)"
+            (drop)="onDrop('excel', $event)"
+          >
+            <input
+              type="file"
+              class="sr-only"
+              accept=".xlsx,.xlsm"
+              multiple
+              [disabled]="sources.isBusy('upload')"
+              (change)="onFiles('excel', xlInput.files, xlInput)"
+              #xlInput
+            />
+            @if (sources.isBusy('upload')) {
+              <app-spinner label="LOADER.EXCEL.UPLOADING" />
+            } @else {
+              <hermes-icon name="upload" [size]="20" />
+              <span>{{ 'LOADER.EXCEL.DROP' | translate }}</span>
+              <span class="muted small">{{ 'LOADER.EXCEL.DROP_HINT' | translate }}</span>
+            }
+          </label>
+
+          @if (sources.errors().upload; as err) {
+            <p class="panel-error" role="alert">{{ err | translate }}</p>
+          }
+
+          @if (sources.lastBatch(); as batch) {
+            <ul class="batch" aria-live="polite" [attr.aria-label]="'LOADER.EXCEL.BATCH_RESULT' | translate">
+              @for (w of batch.acceptes; track w.id) {
+                <li>
+                  <hermes-icon name="check-circle" [size]="15" class="text-ok" />
+                  <span class="mono truncate" [title]="w.fichier">{{ w.fichier }}</span>
+                  <span class="muted small">
+                    {{ w.taille }} · {{ 'LOADER.EXCEL.SHEETS' | translate: { count: w.feuilles.length } }}
+                  </span>
+                </li>
+              }
+              @for (r of batch.refuses; track $index) {
+                <li class="ko">
+                  <hermes-icon name="x-circle" [size]="15" class="text-ko" />
+                  <span class="mono truncate" [title]="r.fichier">{{ r.fichier }}</span>
+                  <span class="small text-ko">{{ r.motif }}</span>
+                </li>
+              }
+            </ul>
+          }
+
+          @if (sources.workbooks().length > 1) {
+            <div class="field picker">
+              <label for="wb-pick">{{ 'LOADER.EXCEL.PREVIEW_FILE' | translate }}</label>
+              <select id="wb-pick" class="input" (change)="sources.openWorkbook(wbPick.value)" #wbPick>
+                @for (w of sources.workbooks(); track w.id) {
+                  <option [value]="w.id" [selected]="w.id === sources.activeWorkbookId()">{{ w.fichier }}</option>
+                }
+              </select>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- ============ SQLite upload ============ -->
+      @if (store.source() === 'sqlite') {
+        <section class="card" aria-labelledby="db-up-title">
+          <header class="card-head">
+            <div>
+              <h3 id="db-up-title">{{ 'LOADER.DB.UPLOAD_TITLE' | translate }}</h3>
+              <p class="sub">{{ 'LOADER.DB.UPLOAD_SUB' | translate }}</p>
+            </div>
+          </header>
+          <label
+            class="dropzone"
+            [class.over]="dragOver() === 'sqlite'"
+            (dragover)="$event.preventDefault(); dragOver.set('sqlite')"
+            (dragleave)="dragOver.set(null)"
+            (drop)="onDrop('sqlite', $event)"
+          >
+            <input
+              type="file"
+              class="sr-only"
+              accept=".sqlite,.sqlite3,.db"
+              [disabled]="sources.isBusy('database')"
+              (change)="onFiles('sqlite', dbInput.files, dbInput)"
+              #dbInput
+            />
+            @if (sources.isBusy('database')) {
+              <app-spinner label="LOADER.DB.UPLOADING" />
+            } @else {
+              <hermes-icon name="database" [size]="20" />
+              <span>{{ 'LOADER.DB.DROP' | translate }}</span>
+              <span class="muted small">{{ 'LOADER.DB.DROP_HINT' | translate }}</span>
+            }
+          </label>
+          @if (sources.errors().database; as err) {
+            <p class="panel-error" role="alert">{{ err | translate }}</p>
+          }
+        </section>
+      }
+
+      <!-- ============ Workbook preview ============ -->
+      @if (store.source() !== 'sqlite') {
+        <section class="card workbook" aria-labelledby="wb-title">
+          @if (sources.isBusy('workbook')) {
+            <app-spinner [overlay]="true" label="LOADER.GRID.LOADING" />
+          } @else if (store.workbook(); as wb) {
+            <header class="card-head">
+              <div class="row file">
+                <span class="file-icon"><hermes-icon name="file-sheet" [size]="18" /></span>
+                <div class="min0">
+                  <h3 id="wb-title" class="mono truncate" [title]="wb.fichier">{{ wb.fichier }}</h3>
+                  <p class="sub">
+                    {{ wb.taille }} · {{ 'LOADER.EXCEL.SHEETS' | translate: { count: wb.feuilles.length } }}
+                    @if (!wb.id) {
+                      · <span class="chip chip-violet">{{ 'LOADER.SOURCE.DEMO' | translate }}</span>
+                    }
+                  </p>
+                </div>
+              </div>
+            </header>
+
+            <div class="tabs" role="tablist" [attr.aria-label]="'LOADER.GRID.SHEETS' | translate">
+              @for (s of wb.feuilles; track s.nom) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="tab"
+                  [class.active]="store.sheet()?.nom === s.nom"
+                  [attr.aria-selected]="store.sheet()?.nom === s.nom"
+                  (click)="store.selectSheet(s.nom)"
+                >
+                  {{ s.nom }}
+                  @if (store.detection()[s.nom]) {
+                    <span class="det-dot" [title]="'LOADER.GRID.DETECTED' | translate" aria-hidden="true"></span>
+                  }
+                </button>
+              }
+            </div>
+
+            <div class="toolbar">
+              <label for="range-input" class="label">{{ 'LOADER.GRID.RANGE' | translate }}</label>
+              <input
+                id="range-input"
+                class="input mono range"
+                [class.invalid]="rangeDraft()"
+                placeholder="A1:D20"
+                [value]="rangeDraft() ?? selectionText()"
+                [attr.aria-invalid]="!!rangeDraft()"
+                (keydown.enter)="applyRangeText(rangeIn.value)"
+                (blur)="applyRangeText(rangeIn.value)"
+                #rangeIn
+              />
+              @if (store.detectedRange(); as det) {
+                <button type="button" class="btn btn-sm" (click)="setSelection(det)">
+                  <hermes-icon name="sparkles" [size]="13" />{{ 'LOADER.GRID.USE_DETECTED' | translate }}
+                  <span class="mono">{{ store.detection()[store.sheet()?.nom ?? ''] }}</span>
+                </button>
+              }
+              <span class="spacer"></span>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="!canBuildExcel()"
+                [title]="canBuildExcel() ? '' : ('LOADER.GRID.SELECT_HINT' | translate)"
+                (click)="store.buildExcelPending()"
+              >
+                <hermes-icon name="plus" [size]="14" />{{ 'LOADER.GRID.CREATE_DATASET' | translate }}
+              </button>
+            </div>
+            @if (rangeDraft()) {
+              <p class="field-error" role="alert">
+                <hermes-icon name="alert-circle" [size]="13" />{{ 'LOADER.GRID.INVALID_RANGE' | translate }}
+              </p>
+            }
+
+            @if (store.sheet(); as sheet) {
+              @if (sheet.rows.length) {
+                <app-excel-grid
+                  [rows]="sheet.rows"
+                  [highlights]="store.highlights()"
+                  [selection]="store.selection()"
+                  (selectionChange)="setSelection($event)"
+                />
+              } @else {
+                <hermes-empty-state icon="file-sheet" title="LOADER.GRID.EMPTY_SHEET" />
+              }
+            }
+
+            <div class="legend">
+              @for (h of store.highlights(); track $index) {
+                <button type="button" class="legend-item" (click)="setSelection(h.range)">
+                  <span class="swatch" [style.background]="h.color"></span>{{ h.label | translate }}
+                </button>
+              }
+              <span class="muted small hint">{{ 'LOADER.GRID.HINT' | translate }}</span>
+            </div>
+          } @else if (sources.errors().workbook; as err) {
+            <div class="panel-error row" role="alert">
+              <span>{{ err | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="retry()">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          } @else {
+            <hermes-empty-state icon="file-sheet" title="LOADER.EXCEL.EMPTY_TITLE" message="LOADER.EXCEL.EMPTY_MESSAGE" />
+          }
+        </section>
+      }
+
+      <!-- ============ Database: schema, SQL, result ============ -->
+      @if (store.source() === 'sqlite' || (store.source() === 'demo' && !sources.errors().workbook)) {
+        <section class="card db" aria-labelledby="db-title">
+          @if (sources.isBusy('database') || (sources.isBusy('workbook') && store.source() === 'demo')) {
+            <app-spinner [overlay]="true" label="LOADER.DB.LOADING" />
+          } @else if (store.database(); as db) {
+            <header class="card-head">
+              <div class="row file">
+                <span class="file-icon"><hermes-icon name="database" [size]="18" /></span>
+                <div class="min0">
+                  <h3 id="db-title" class="mono truncate" [title]="db.fichier">{{ db.fichier }}</h3>
+                  <p class="sub">{{ db.taille }} · {{ 'LOADER.DB.TABLES' | translate: { count: db.tables.length } }}</p>
+                </div>
+              </div>
+              @if (!db.id) {
+                <span class="chip chip-warn" [title]="'LOADER.DB.SIMULATED_HINT' | translate">
+                  {{ 'LOADER.DB.SIMULATED' | translate }}
+                </span>
+              }
+            </header>
+
+            <div class="db-zone">
+              <div class="schema">
+                <p class="label">{{ 'LOADER.DB.SCHEMA' | translate }}</p>
+                <app-schema-tree [tables]="db.tables" (insert)="insertIntoSql(editor, $event)" />
+              </div>
+              <div class="editor">
+                <label for="sql-editor" class="label">{{ 'LOADER.DB.SQL' | translate }}</label>
+                <textarea
+                  id="sql-editor"
+                  class="input mono sql"
+                  spellcheck="false"
+                  rows="11"
+                  aria-describedby="sql-hint"
+                  [value]="store.sql()"
+                  (input)="store.sql.set(editor.value)"
+                  (keydown)="onSqlKey($event)"
+                  #editor
+                ></textarea>
+                <div class="row">
+                  <span id="sql-hint" class="muted small">{{ 'LOADER.DB.SQL_HINT' | translate }}</span>
+                  <span class="spacer"></span>
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    [disabled]="!store.sql().trim() || sources.isBusy('query')"
+                    (click)="sources.runQuery()"
+                  >
+                    @if (sources.isBusy('query')) {
+                      <app-spinner [size]="12" />
+                    } @else {
+                      <hermes-icon name="play" [size]="13" />
+                    }
+                    {{ 'LOADER.DB.RUN' | translate }}
+                  </button>
+                </div>
+                @if (sources.errors().query; as err) {
+                  <p class="panel-error mono-detail" role="alert">{{ err | translate }}</p>
+                }
+              </div>
+            </div>
+
+            @if (store.queryResult(); as res) {
+              <div class="result-head">
+                <strong>{{ 'LOADER.DB.RESULT' | translate }}</strong>
+                <span class="muted small">
+                  {{ 'LOADER.DB.RESULT_META' | translate: { rows: res.lignes.length, ms: res.duree_ms } }}
+                </span>
+                @if (res.tronque) {
+                  <span class="chip chip-warn">{{ 'LOADER.DB.TRUNCATED' | translate }}</span>
+                }
+                <span class="spacer"></span>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  [disabled]="!res.colonnes.length"
+                  (click)="store.buildDbPending()"
+                >
+                  <hermes-icon name="plus" [size]="14" />{{ 'LOADER.DB.CREATE_DATASET' | translate }}
+                </button>
+              </div>
+              @if (res.lignes.length) {
+                <div class="table-wrap result">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        @for (c of res.colonnes; track $index) {
+                          <th scope="col">{{ c.nom }} <span class="mono type">{{ c.type }}</span></th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of resultRows(); track $index) {
+                        <tr>
+                          @for (cell of row; track $index) {
+                            <td [class.num]="typeof cell === 'number'">{{ cell | formatCell }}</td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (res.lignes.length > resultLimit) {
+                  <p class="muted small">{{ 'LOADER.DB.RESULT_CAPPED' | translate: { count: resultLimit } }}</p>
+                }
+              } @else {
+                <hermes-empty-state icon="database" title="LOADER.DB.NO_ROWS" />
+              }
+            }
+          } @else if (store.source() === 'sqlite') {
+            <hermes-empty-state icon="database" title="LOADER.DB.EMPTY_TITLE" message="LOADER.DB.EMPTY_MESSAGE" />
+          }
+        </section>
+      }
+    </div>
+
+    <aside class="rail" [attr.aria-label]="'LOADER.RAIL.TITLE' | translate">
+      <app-config-panel />
+      <app-dataset-rail />
+    </aside>
+  </div>
+</section>

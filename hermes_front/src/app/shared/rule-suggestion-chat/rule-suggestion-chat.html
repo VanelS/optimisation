@@ -1,0 +1,192 @@
+<button type="button" class="btn btn-primary fab" aria-haspopup="dialog" [attr.aria-expanded]="open()" (click)="openPanel()">
+  <hermes-icon name="sparkles" [size]="15" />{{ 'CHAT.RULES.FAB' | translate }}
+</button>
+
+@if (open()) {
+  <div class="overlay" (click)="close()" aria-hidden="true"></div>
+  <aside
+    class="drawer rules-ai"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="titleId"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="close()"
+  >
+    <header class="head">
+      <span class="mark" aria-hidden="true"><hermes-icon name="sparkles" [size]="16" /></span>
+      <div class="title">
+        <h2 [id]="titleId">{{ 'CHAT.RULES.TITLE' | translate }}</h2>
+        <span class="sub mono">{{ controlId() }}{{ version() ? ' · ' + version() : '' }}</span>
+      </div>
+      <span class="spacer"></span>
+      @if (turns().length) {
+        <button type="button" class="btn btn-ghost btn-sm" [disabled]="loading() || creating()" (click)="restart()">
+          <hermes-icon name="refresh" [size]="14" />{{ 'CHAT.RULES.RESTART' | translate }}
+        </button>
+      }
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="close()">
+        <hermes-icon name="x" [size]="16" />
+      </button>
+    </header>
+
+    <div class="body" #scroller>
+      @if (!turns().length) {
+        <p class="intro">{{ 'CHAT.RULES.INTRO' | translate }}</p>
+        <label
+          class="dropzone"
+          [class.over]="dragOver()"
+          (dragover)="$event.preventDefault(); dragOver.set(true)"
+          (dragleave)="dragOver.set(false)"
+          (drop)="onDrop($event)"
+        >
+          <input type="file" class="sr-only" [accept]="accept" (change)="onPick($event)" />
+          <hermes-icon name="upload" [size]="20" />
+          <span class="drop-title">{{ 'CHAT.RULES.DROP' | translate }}</span>
+          <span class="muted small">{{ 'CHAT.RULES.FORMATS' | translate }}</span>
+        </label>
+      }
+      @if (file(); as f) {
+        <div class="file">
+          <hermes-icon name="file" [size]="15" />
+          <span class="truncate">{{ f.name }}</span>
+          <span class="muted small">{{ f.size | hBytes }}</span>
+          <span class="spacer"></span>
+          @if (!turns().length) {
+            <button type="button" class="btn btn-ghost btn-sm btn-icon" [attr.aria-label]="'CHAT.RULES.REMOVE_FILE' | translate" (click)="clearFile()">
+              <hermes-icon name="x" [size]="14" />
+            </button>
+          }
+        </div>
+      }
+
+      <ol class="messages" aria-live="polite">
+        @for (t of turns(); track $index) {
+          <li class="msg user">
+            <div class="bubble md">
+              @if (t.question) {
+                <div [innerHTML]="t.question | markdown"></div>
+              } @else {
+                <p>{{ 'CHAT.RULES.ANALYZE_FILE' | translate: { file: file()?.name ?? '' } }}</p>
+              }
+            </div>
+          </li>
+          @if (t.response; as r) {
+            <li class="msg assistant">
+              <div class="bubble md" [innerHTML]="r.analysis | markdown"></div>
+            </li>
+          }
+        }
+        @if (loading()) {
+          <li class="msg assistant">
+            <div class="bubble typing" role="status">
+              <span></span><span></span><span></span>
+              <span class="sr-only">{{ 'CHAT.THINKING' | translate }}</span>
+            </div>
+          </li>
+        }
+      </ol>
+
+      @if (latest()?.needs_data_files) {
+        <div class="panel-warn data-files">
+          <p>{{ 'CHAT.RULES.NEEDS_DATA' | translate }}</p>
+          @if (latest()?.expected_sources?.length) {
+            <div class="chips">
+              @for (s of latest()!.expected_sources!; track s.source_name) {
+                <span class="chip mono">{{ s.source_name }}</span>
+              }
+            </div>
+          }
+          <label class="btn btn-sm upload">
+            <hermes-icon name="upload" [size]="13" />{{ 'CHAT.RULES.ADD_DATA' | translate }}
+            <input type="file" class="sr-only" multiple accept=".xlsx,.xlsm,.xlsb,.csv" (change)="onDataFiles($event)" />
+          </label>
+          @if (dataFiles().length) {
+            <p class="mono small">{{ 'CHAT.RULES.DATA_SELECTED' | translate: { count: dataFiles().length } }}</p>
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="loading()" (click)="ask()">{{ 'CHAT.RULES.RERUN' | translate }}</button>
+          }
+        </div>
+      }
+
+      @if (suggestions().length) {
+        <section class="suggestions" [attr.aria-label]="'CHAT.RULES.SUGGESTIONS' | translate">
+          <p class="eyebrow">{{ 'CHAT.RULES.SUGGESTIONS' | translate }} · {{ suggestions().length }}</p>
+          @for (s of suggestions(); track s.rule.name) {
+            <article class="rule" [class.accepted]="decisions()[s.rule.name] === 'accepted'" [class.rejected]="decisions()[s.rule.name] === 'rejected'">
+              <div class="rule-head">
+                <span class="mono rule-name">{{ s.rule.name }}</span>
+                <span class="chip" [class.chip-ko]="(s.rule.status ?? 'ko') === 'ko'" [class.chip-ok]="s.rule.status === 'ok'">
+                  {{ (s.rule.status ?? 'ko').toUpperCase() }}
+                </span>
+                <span class="spacer"></span>
+                @if (s.mode) {
+                  <div class="segmented" role="group" [attr.aria-label]="'CHAT.RULES.DECISION' | translate">
+                    <button type="button" [class.active]="decisions()[s.rule.name] === 'accepted'" [attr.aria-pressed]="decisions()[s.rule.name] === 'accepted'" (click)="decide(s.rule.name, 'accepted')">
+                      <hermes-icon name="check" [size]="12" />{{ 'CHAT.RULES.ACCEPT' | translate }}
+                    </button>
+                    <button type="button" [class.active]="decisions()[s.rule.name] === 'rejected'" [attr.aria-pressed]="decisions()[s.rule.name] === 'rejected'" (click)="decide(s.rule.name, 'rejected')">
+                      <hermes-icon name="x" [size]="12" />{{ 'CHAT.RULES.REJECT' | translate }}
+                    </button>
+                  </div>
+                } @else {
+                  <span class="chip chip-warn" [attr.title]="'CHAT.RULES.INVALID_HINT' | translate">{{ 'CHAT.RULES.INVALID' | translate }}</span>
+                }
+              </div>
+              @if (s.rule.rationale) {
+                <p class="rationale">{{ s.rule.rationale }}</p>
+              }
+              @if (s.mode) {
+                <p class="eyebrow mode">{{ 'CHAT.RULES.MODE.' + s.mode | translate }}</p>
+              }
+              <ul class="conditions">
+                @for (c of s.conditions; track $index) {
+                  <li class="mono">{{ c }}</li>
+                }
+              </ul>
+            </article>
+          }
+        </section>
+      }
+
+      @if (error(); as e) {
+        <p class="panel-error" role="alert">{{ e | translate }}</p>
+      }
+    </div>
+
+    <footer class="foot">
+      <div class="composer">
+        <label class="sr-only" [for]="titleId + '-q'">{{ 'CHAT.RULES.PLACEHOLDER' | translate }}</label>
+        <textarea
+          class="input"
+          rows="2"
+          maxlength="4000"
+          [id]="titleId + '-q'"
+          [placeholder]="(turns().length ? 'CHAT.RULES.PLACEHOLDER_FOLLOWUP' : 'CHAT.RULES.PLACEHOLDER') | translate"
+          [value]="draft()"
+          (input)="draft.set($any($event.target).value)"
+          (keydown)="onKeydown($event)"
+        ></textarea>
+        <button type="button" class="btn btn-primary" [disabled]="!canAsk()" (click)="ask()">
+          @if (loading()) {
+            <app-spinner [size]="12" />
+          } @else {
+            <hermes-icon name="sparkles" [size]="14" />
+          }
+          {{ (turns().length ? 'CHAT.SEND' : 'CHAT.RULES.ANALYZE') | translate }}
+        </button>
+      </div>
+      <div class="create">
+        <span class="muted small">{{ 'CHAT.RULES.ACCEPTED_COUNT' | translate: { count: acceptedRules().length } }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-primary" [disabled]="!acceptedRules().length || creating() || loading()" (click)="createVersion()">
+          @if (creating()) {
+            <app-spinner [size]="12" />
+          } @else {
+            <hermes-icon name="plus" [size]="14" />
+          }
+          {{ 'CHAT.RULES.CREATE' | translate }}
+        </button>
+      </div>
+    </footer>
+  </aside>
+}

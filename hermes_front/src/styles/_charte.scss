@@ -1,0 +1,30 @@
+// Charte graphique Hermes. Single source of truth = CSS custom properties in styles.scss.
+// Components use `var(--token)` directly; this file only holds Sass helpers.
+// Usage in a component stylesheet: @use 'src/styles/charte' as c;
+
+$bp-lg: 1080px;
+$bp-md: 900px;
+$bp-sm: 720px;
+$bp-xs: 480px;
+
+@mixin below($bp) {
+  @media (max-width: $bp) {
+    @content;
+  }
+}
+
+@mixin glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-brd);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+@mixin eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

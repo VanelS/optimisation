@@ -1,0 +1,81 @@
+@use 'src/styles/charte' as c;
+
+.sort-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.sort-label {
+  font-size: var(--text-sm);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+.ctrl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 250px;
+  color: inherit;
+  text-decoration: none;
+}
+.ctrl:hover {
+  text-decoration: none;
+}
+.title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.id {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.sources {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.foot {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@include c.below(640px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .ctrl {
+    min-height: 0;
+  }
+}

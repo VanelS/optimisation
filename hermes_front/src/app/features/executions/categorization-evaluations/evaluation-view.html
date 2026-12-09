@@ -1,0 +1,335 @@
+<section class="card flush eval" aria-labelledby="eval-title">
+  <header class="card-head eval-head">
+    <div class="title">
+      <p class="eyebrow">{{ 'EVALUATIONS.EYEBROW' | translate }}</p>
+      <h2 id="eval-title">
+        {{ 'EVALUATIONS.TITLE' | translate }}
+        @if (analysis(); as a) {
+          <span class="chip" [class.chip-ok]="a.status === 'ouverte'" [class.chip-violet]="a.status === 'cloturee'">
+            <hermes-icon [name]="a.status === 'cloturee' ? 'lock' : 'edit'" [size]="11" />
+            {{ (a.status === 'cloturee' ? 'EVALUATIONS.ANALYSIS.CLOSED' : 'EVALUATIONS.ANALYSIS.OPEN') | translate }}
+          </span>
+        }
+      </h2>
+    </div>
+    @if (!unavailable()) {
+      <div class="head-actions">
+        <button type="button" class="btn btn-sm" [disabled]="exporting() || !total()" (click)="exportExcel()">
+          <hermes-icon name="file-sheet" [size]="14" />
+          {{ (exporting() ? 'EVALUATIONS.EXPORT.EXPORTING' : 'EVALUATIONS.EXPORT.EXCEL') | translate }}
+        </button>
+        <hermes-full-export [runId]="runId()" [filters]="filters()" />
+        @if (canEdit()) {
+          <button type="button" class="btn btn-sm" (click)="openDialog('import')">
+            <hermes-icon name="upload" [size]="14" />
+            {{ 'EVALUATIONS.IMPORT.OPEN' | translate }}
+          </button>
+        }
+        @if (canClose()) {
+          <button type="button" class="btn btn-sm" (click)="openDialog('close')">
+            <hermes-icon name="lock" [size]="14" />
+            {{ 'EVALUATIONS.ANALYSIS.CLOSE' | translate }}
+          </button>
+        } @else if (canReopen()) {
+          <button type="button" class="btn btn-sm" (click)="openDialog('reopen')">
+            <hermes-icon name="refresh" [size]="14" />
+            {{ 'EVALUATIONS.ANALYSIS.REOPEN' | translate }}
+          </button>
+        }
+      </div>
+    }
+  </header>
+
+  @if (unavailable(); as reason) {
+    <hermes-empty-state icon="info" [title]="'EVALUATIONS.LIST.' + reason" [message]="'EVALUATIONS.LIST.' + reason + '_HINT'" />
+  } @else {
+    <!-- KPIs (server counts over the whole run, independent of filters) -->
+    <div class="kpis" role="list" [attr.aria-label]="'EVALUATIONS.KPI.LABEL' | translate">
+      @for (k of kpis(); track k.key) {
+        <div class="kpi" role="listitem">
+          <span class="kpi-icon tone-{{ k.tone }}" aria-hidden="true"><hermes-icon [name]="k.icon" [size]="16" /></span>
+          <span>
+            <span class="kpi-value">{{ k.value | hNumber }}</span>
+            <span class="kpi-label">{{ 'EVALUATIONS.KPI.' + k.key | translate }}</span>
+          </span>
+        </div>
+      }
+    </div>
+    @if (summary.error()) {
+      <div class="panel-error row inset">
+        <hermes-icon name="alert-circle" [size]="14" />
+        <span>{{ 'EVALUATIONS.KPI.ERROR' | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="summary.reload()">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    }
+
+    @if (closed() && analysis(); as a) {
+      <p class="panel-warn inset row">
+        <hermes-icon name="lock" [size]="14" />
+        <span>
+          {{ 'EVALUATIONS.ANALYSIS.CLOSED_BANNER' | translate: { name: a.closed_by_name ?? a.closed_by ?? '—', date: (a.closed_at | hDateTime) } }}
+        </span>
+      </p>
+    } @else if (analysis()?.reopen_reason) {
+      @let a = analysis()!;
+      <p class="muted small inset reopened">
+        {{ 'EVALUATIONS.ANALYSIS.REOPENED_NOTE' | translate: { name: a.reopened_by_name ?? a.reopened_by ?? '—', date: (a.reopened_at | hDateTime) } }}
+        <q>{{ a.reopen_reason }}</q>
+      </p>
+    }
+
+    <div class="toolbar">
+      <hermes-evaluation-filters
+        [filters]="filters()"
+        [operators]="operators()?.items ?? []"
+        [myLinesAvailable]="!!operators()?.current_operator_id"
+        (filtersChange)="setFilters($event)"
+      />
+      <span class="spacer"></span>
+      <span class="muted small" aria-live="polite">{{ 'EVALUATIONS.LIST.MATCHING' | translate: { count: total() } }}</span>
+      @if (canEdit() && total()) {
+        <button type="button" class="btn btn-sm" (click)="openDialog('bulk-filter')">
+          <hermes-icon name="layers" [size]="14" />
+          {{ 'EVALUATIONS.BY_FILTER.OPEN' | translate: { count: total() } }}
+        </button>
+      }
+    </div>
+
+    @if (selectedCount()) {
+      <hermes-evaluation-bulk
+        [runId]="runId()"
+        [selected]="selectedRows()"
+        [actor]="actor()"
+        [taxonomy]="taxonomy()"
+        [comments]="comments()"
+        [analysisClosed]="closed()"
+        (cleared)="clearSelection()"
+        (applied)="onBulkApplied()"
+      />
+    }
+
+    @if (listError(); as err) {
+      <div class="panel-error row inset" role="alert">
+        <hermes-icon name="alert-circle" [size]="14" />
+        <span>{{ err | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="list.reload()">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    } @else if (!page()) {
+      <div class="loading"><app-spinner [label]="'COMMON.LOADING' | translate" /></div>
+    } @else if (!rows().length) {
+      <hermes-empty-state icon="filter" title="EVALUATIONS.LIST.EMPTY" message="EVALUATIONS.LIST.EMPTY_HINT" />
+    } @else {
+      <div class="table-wrap" [class.reloading]="list.isLoading()" [attr.aria-busy]="list.isLoading()">
+        <table class="table">
+          <caption class="sr-only">{{ 'EVALUATIONS.LIST.CAPTION' | translate }}</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="sel">
+                <input
+                  type="checkbox"
+                  [checked]="pageAllSelected()"
+                  [indeterminate]="pageSomeSelected()"
+                  [attr.aria-label]="'EVALUATIONS.LIST.SELECT_PAGE' | translate"
+                  (change)="togglePage()"
+                />
+              </th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.DOCUMENT' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.ACCOUNT' | translate }}</th>
+              <th scope="col" class="num">{{ 'EVALUATIONS.COLS.AMOUNT' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.LABEL' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.CATEGORY' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.ORIGIN' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.STATUS' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.WORKFLOW' | translate }}</th>
+              <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rows(); track r.row_uid) {
+              <tr [class.selected]="isSelected(r.row_uid)">
+                <td class="sel">
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(r.row_uid)"
+                    [attr.aria-label]="'EVALUATIONS.LIST.SELECT_ROW' | translate: { doc: r.document_nb ?? r.row_uid }"
+                    (change)="toggleRow(r)"
+                  />
+                </td>
+                <td>
+                  <span class="mono">{{ r.document_nb ?? '—' }}</span>
+                  <span class="sub">{{ r.posting_date | hDate }}</span>
+                </td>
+                <td>
+                  <span class="mono">{{ r.account ?? '—' }}</span>
+                  @if (r.account_label) {
+                    <span class="sub ellipsis" [title]="r.account_label">{{ r.account_label }}</span>
+                  }
+                </td>
+                <td class="num mono">
+                  {{ r.amount | hNumber }}
+                  @if (r.currency) {
+                    <span class="sub">{{ r.currency }}</span>
+                  }
+                </td>
+                <td class="label ellipsis" [title]="r.label ?? ''">{{ r.label ?? '—' }}</td>
+                <td class="category">
+                  <span>
+                    @if (r.categories_modified) {
+                      <span class="modified" [title]="'EVALUATIONS.LIST.MODIFIED_FROM' | translate: { initial: initialCategory(r) }">
+                        <hermes-icon name="edit" [size]="11" />
+                        <span class="sr-only">{{ 'EVALUATIONS.LIST.MODIFIED_FROM' | translate: { initial: initialCategory(r) } }}</span>
+                      </span>
+                    }
+                    {{ category(r) }}
+                  </span>
+                </td>
+                <td>
+                  @if (r.origin) {
+                    <span class="chip mono">{{ 'EVALUATIONS.ORIGINS.' + r.origin | translate }}</span>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td>
+                  <span class="chip {{ statusChip[r.status] }}">{{ 'EVALUATIONS.STATUS.' + r.status.toUpperCase() | translate }}</span>
+                </td>
+                <td>
+                  <span class="chip {{ workflowChip[r.workflow_state] }}">{{ 'EVALUATIONS.WORKFLOW.' + r.workflow_state.toUpperCase() | translate }}</span>
+                  @if (r.proposed_by_name && r.workflow_state === 'proposee_ccc') {
+                    <span class="sub">{{ r.proposed_by_name }}</span>
+                  } @else if (r.decided_by_name && r.workflow_state === 'validee') {
+                    <span class="sub">{{ r.decided_by_name }}</span>
+                  }
+                </td>
+                <td class="act">
+                  <button type="button" class="btn btn-sm" (click)="openRow.set(r.row_uid)">
+                    {{ 'EVALUATIONS.LIST.ANALYSE' | translate }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <nav class="pager" [attr.aria-label]="'EVALUATIONS.LIST.PAGER' | translate">
+        <span class="muted small">
+          {{ 'EVALUATIONS.LIST.RANGE' | translate: { from: offset() + 1, to: offset() + rows().length, total: total() } }}
+        </span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" [disabled]="pageIndex() <= 1 || list.isLoading()" (click)="goTo(pageIndex() - 1)">
+          <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
+        </button>
+        <span class="small">{{ 'COMMON.PAGE_OF' | translate: { page: pageIndex(), total: pageCount() } }}</span>
+        <button type="button" class="btn btn-sm" [disabled]="pageIndex() >= pageCount() || list.isLoading()" (click)="goTo(pageIndex() + 1)">
+          {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
+        </button>
+      </nav>
+    }
+  }
+</section>
+
+@if (openRow(); as uid) {
+  <hermes-evaluation-panel [runId]="runId()" [rowUid]="uid" (closed)="openRow.set(null)" (saved)="onPanelSaved()" />
+}
+
+@switch (dialog()) {
+  @case ('bulk-filter') {
+    <hermes-bulk-by-filter
+      [runId]="runId()"
+      [filters]="filters()"
+      [total]="total()"
+      [actor]="actor()"
+      [taxonomy]="taxonomy()"
+      [comments]="comments()"
+      (closed)="dialog.set(null)"
+      (completed)="onBulkApplied()"
+    />
+  }
+  @case ('import') {
+    <hermes-evaluation-import [runId]="runId()" (closed)="dialog.set(null)" (imported)="onImported()" />
+  }
+  @case ('close') {
+    <div class="overlay" aria-hidden="true" (click)="closeDialog()"></div>
+    <section
+      class="modal narrow"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="close-title"
+      aria-describedby="close-desc"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="closeDialog()"
+    >
+      <header class="modal-head">
+        <h2 id="close-title">{{ 'EVALUATIONS.ANALYSIS.CLOSE_TITLE' | translate }}</h2>
+        <button type="button" class="btn btn-ghost btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closeDialog()">
+          <hermes-icon name="x" [size]="16" />
+        </button>
+      </header>
+      <div class="modal-body">
+        <p id="close-desc">{{ 'EVALUATIONS.ANALYSIS.CLOSE_BODY' | translate }}</p>
+        @if (analysisError(); as e) {
+          <p class="panel-error" role="alert">{{ e | translate }}</p>
+        }
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn" [disabled]="analysisBusy()" (click)="closeDialog()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="button" class="btn btn-primary" [disabled]="analysisBusy() || !canClose()" (click)="confirmClose()">
+          <hermes-icon name="lock" [size]="14" />{{ 'EVALUATIONS.ANALYSIS.CLOSE' | translate }}
+        </button>
+      </footer>
+    </section>
+  }
+  @case ('reopen') {
+    <div class="overlay" aria-hidden="true" (click)="closeDialog()"></div>
+    <section
+      class="modal narrow"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reopen-title"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="closeDialog()"
+    >
+      <header class="modal-head">
+        <h2 id="reopen-title">{{ 'EVALUATIONS.ANALYSIS.REOPEN_TITLE' | translate }}</h2>
+        <button type="button" class="btn btn-ghost btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closeDialog()">
+          <hermes-icon name="x" [size]="16" />
+        </button>
+      </header>
+      <div class="modal-body">
+        <p>{{ 'EVALUATIONS.ANALYSIS.REOPEN_BODY' | translate }}</p>
+        <div class="field">
+          <label for="reopen-reason">{{ 'EVALUATIONS.ANALYSIS.REOPEN_REASON' | translate }} *</label>
+          <textarea
+            id="reopen-reason"
+            class="input"
+            rows="3"
+            maxlength="2000"
+            required
+            [value]="reopenReason()"
+            [class.invalid]="!!reopenError()"
+            [attr.aria-invalid]="!!reopenError()"
+            [attr.aria-describedby]="reopenError() ? 'reopen-reason-error' : null"
+            (input)="reopenReason.set($any($event.target).value)"
+          ></textarea>
+          @if (reopenError(); as err) {
+            <p id="reopen-reason-error" class="field-error">{{ 'EVALUATIONS.ERRORS.' + err | translate }}</p>
+          }
+        </div>
+        @if (analysisError(); as e) {
+          <p class="panel-error" role="alert">{{ e | translate }}</p>
+        }
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn" [disabled]="analysisBusy()" (click)="closeDialog()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="button" class="btn btn-primary" [disabled]="analysisBusy() || !canReopen()" (click)="confirmReopen()">
+          <hermes-icon name="refresh" [size]="14" />{{ 'EVALUATIONS.ANALYSIS.REOPEN' | translate }}
+        </button>
+      </footer>
+    </section>
+  }
+}

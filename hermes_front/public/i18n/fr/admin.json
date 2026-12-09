@@ -1,0 +1,267 @@
+{
+  "SESSION": {
+    "WARNING_TITLE": "Votre session va expirer",
+    "WARNING_MESSAGE": "Vous êtes inactif depuis un moment. Par sécurité, la session sera verrouillée à la fin du décompte.",
+    "REMAINING": "Temps restant : {{time}}",
+    "STAY_CONNECTED": "Rester connecté",
+    "LOCKED_TAG": "Session verrouillée",
+    "LOCKED_TITLE": "Votre session est verrouillée",
+    "LOCKED_MESSAGE": "Reconnectez-vous pour continuer. Le travail en cours a été enregistré chiffré et pourra être repris après la reconnexion.",
+    "SAVING": "Enregistrement du travail en cours…",
+    "REDIRECTING": "Redirection vers la connexion…",
+    "RECONNECT": "Se reconnecter",
+    "DRAFTS_NOT_SAVED": "Une partie du travail en cours n'a pas pu être enregistrée avant le verrouillage. Elle risque d'être perdue."
+  },
+  "SSO": {
+    "TAGLINE": "Plateforme de contrôles · LOD 1.2",
+    "CHECKING": "Vérification de votre accès…",
+    "ERROR_USER": "Votre connexion n'a pas pu être vérifiée. Veuillez réessayer.",
+    "ERROR_DRAFTS": "Votre travail en cours enregistré n'a pas pu être chargé. Réessayez ou continuez sans.",
+    "DRAFTS_TITLE": "Reprendre votre travail",
+    "DRAFTS_INTRO": "{{count}} élément(s) inachevé(s) ont été enregistrés à la fin de votre dernière session.",
+    "UPDATED": "Enregistré le {{date}}",
+    "RESUME": "Reprendre",
+    "DISCARD": "Abandonner",
+    "DISCARD_ONE": "Abandonner « {{label}} »",
+    "DISCARD_ALL": "Tout abandonner",
+    "DISCARD_ALL_CONFIRM": "Abandonner les {{count}} élément(s) enregistré(s) ? Cette action est définitive.",
+    "CONTINUE": "Continuer",
+    "NOT_RESUMABLE": "Consultation",
+    "NOT_RESUMABLE_HINT": "Ce type de brouillon ne peut pas être rouvert depuis cette page.",
+    "ERROR_NOT_RESUMABLE": "Ce brouillon ne peut pas être rouvert : la page associée est inconnue.",
+    "ERROR_GONE": "Ce brouillon n'existe plus (expiré ou déjà abandonné).",
+    "ERROR_RESUME": "Ce brouillon n'a pas pu être restauré. Il a peut-être expiré ; vous pouvez l'abandonner.",
+    "ERROR_DISCARD": "Certains brouillons n'ont pas pu être abandonnés. Veuillez réessayer.",
+    "TYPES": {
+      "control-creation": "Création de contrôle",
+      "dataset-store": "Chargement de données",
+      "control-detail": "Modification de contrôle",
+      "disposition": "Analyse"
+    }
+  },
+  "PROFILES": {
+    "TITLE": "Profils utilisateurs",
+    "SUBTITLE": "Attribuer ou retirer les profils métier CC&C et DATR. Les changements s'appliquent à la prochaine connexion de l'utilisateur.",
+    "FORBIDDEN_TITLE": "Liste des administrateurs requise",
+    "FORBIDDEN_MESSAGE": "La gestion des profils exige le rôle admin et une adresse e-mail présente dans la liste des administrateurs du serveur (data/admins.json). Demandez à un responsable de la plateforme de vous ajouter.",
+    "GRANT_TITLE": "Attribuer un profil",
+    "GRANT_HINT": "L'utilisateur est identifié par l'e-mail de son compte SSO.",
+    "EMAIL": "E-mail",
+    "EMAIL_PLACEHOLDER": "prenom.nom@entreprise.com",
+    "EMAIL_INVALID": "Saisissez une adresse e-mail valide.",
+    "PROFILE": "Profil",
+    "KIND": {
+      "ccc": "CC&C",
+      "datr": "DATR"
+    },
+    "KIND_HINT": {
+      "ccc": "contrôle comptable et certification",
+      "datr": "reporting réglementaire"
+    },
+    "GRANT": "Attribuer",
+    "GRANTED": "Profil attribué",
+    "LIST_TITLE": "Profils attribués",
+    "LOAD_ERROR": "Les profils n'ont pas pu être chargés. La liste ne s'affichera qu'après un chargement réussi.",
+    "EMPTY_TITLE": "Aucun profil attribué",
+    "EMPTY_MESSAGE": "Attribuez un premier profil avec le formulaire ci-dessus.",
+    "GRANTED_BY": "Attribué par",
+    "GRANTED_AT": "Attribué le",
+    "REVOKE": "Retirer",
+    "REVOKE_FOR": "Retirer {{profile}} à {{email}}",
+    "REVOKE_CONFIRM": "Retirer ce profil ?",
+    "REVOKED": "Profil retiré pour {{email}}",
+    "ALREADY_REVOKED": "Ce profil était déjà retiré pour {{email}}",
+    "ERROR_DUPLICATE": "Cet utilisateur a déjà ce profil.",
+    "ERROR_INVALID": "L'e-mail ou le profil a été refusé par le serveur.",
+    "ERROR_FORBIDDEN": "Action refusée : la liste des administrateurs est requise.",
+    "ERROR_REVOKE": "Le profil n'a pas pu être retiré. Veuillez réessayer."
+  },
+  "ML": {
+    "TITLE": "Catégorisation ML",
+    "SUBTITLE": "Importer des jeux attestés, entraîner et comparer des modèles, les déployer et surveiller la dérive.",
+    "LIMITS": "Limites connues",
+    "TABS": {
+      "data": "Données",
+      "training": "Entraînement",
+      "models": "Modèles",
+      "deployment": "Déploiement",
+      "drift": "Dérive"
+    },
+    "BLOCKED": {
+      "forbidden": {
+        "TITLE": "Rôle administrateur requis",
+        "MESSAGE": "Le serveur a refusé l'accès à l'administration ML. Seuls les administrateurs peuvent utiliser cette console."
+      },
+      "disabled": {
+        "TITLE": "Administration ML désactivée",
+        "MESSAGE": "Ce serveur n'active pas l'administration ML de la catégorisation (503). Demandez à l'équipe plateforme de l'activer."
+      }
+    },
+    "ERRORS": {
+      "NETWORK": "Le serveur est injoignable.",
+      "INVALID": "La requête a été refusée comme invalide.",
+      "FORBIDDEN": "Accès refusé.",
+      "NOT_FOUND": "Introuvable : l'élément a peut-être été supprimé.",
+      "CONFLICT": "Conflit avec l'état actuel : rechargez et réessayez.",
+      "DISABLED": "L'administration ML est désactivée sur ce serveur.",
+      "GENERIC": "Une erreur est survenue. Veuillez réessayer."
+    },
+    "MODES": {
+      "off": "Désactivé",
+      "shadow": "Shadow",
+      "assist": "Assistance"
+    },
+    "MODE_HINT": {
+      "off": "Le modèle n'est pas utilisé pendant la catégorisation.",
+      "shadow": "Le modèle prédit en silence : les prédictions sont journalisées mais jamais affichées ni appliquées.",
+      "assist": "Les suggestions du modèle sont affichées aux contrôleurs pendant la catégorisation."
+    },
+    "ACTIONS": {
+      "promote": "Promotion",
+      "rollback": "Retour arrière"
+    },
+    "FIELDS": {
+      "ROWS": "Lignes",
+      "DOCUMENTS": "Documents",
+      "COUPLES": "Couples de catégories",
+      "EXCLUDED": "Lignes exclues",
+      "DUPLICATES": "Doublons techniques",
+      "SNAPSHOT": "Instantané",
+      "FEATURES": "Variables",
+      "FEATURE": "Variable",
+      "DATASET": "Jeu de données",
+      "KIND": "Type",
+      "CREATED": "Créé",
+      "CAMPAIGN": "Campagne",
+      "PERIOD": "Période",
+      "SEED": "Graine",
+      "JOB": "Tâche",
+      "STATUS": "Statut",
+      "PROGRESS": "Progression",
+      "MODEL": "Modèle",
+      "REPRESENTATION": "Représentation",
+      "VERSION": "Version",
+      "UPDATED": "Mis à jour",
+      "MODE": "Mode",
+      "ACTION": "Action",
+      "WHEN": "Date",
+      "MODEL_SHA": "SHA-256 du modèle",
+      "REPORT_SHA": "SHA-256 du rapport",
+      "COUPLE": "Couple",
+      "RECALL": "Rappel"
+    },
+    "METRICS": {
+      "couple_macro_f1": "F1 macro (couple)",
+      "couple_accuracy": "Exactitude (couple)",
+      "macro_f1": "F1 macro (macro)",
+      "top_k_recall": "Rappel top-k",
+      "abstention": "Abstention"
+    },
+    "IMPORT": {
+      "TITLE": "Importer un jeu de données",
+      "HINT": "Fichier JSON jusqu'à {{max}}. Les colonnes de variables doivent appartenir aux {{features}} variables autorisées.",
+      "KIND_LABEL": "Type d'import",
+      "KIND": {
+        "full": "Jeu complet",
+        "campaigns": "Attestations de campagne",
+        "labels": "Libellés"
+      },
+      "KIND_HINT": {
+        "full": "Exemples complets attestés de façon indépendante : variables, macro / sous-macro et attestations.",
+        "campaigns": "Attestations d'une campagne de catégorisation passée, préparées en jeu de données.",
+        "labels": "Libellés validés à rattacher à des lignes existantes."
+      },
+      "DROP": "Déposez un fichier .json ici ou cliquez pour parcourir",
+      "DROP_HINT": "JSON uniquement · max {{max}}",
+      "REMOVE_FILE": "Retirer le fichier",
+      "PREVIEWING": "Analyse du fichier…",
+      "PREVIEW": "Aperçu — rien n'est encore importé",
+      "UNKNOWN_FEATURES": "Colonnes hors de la liste des variables autorisées : {{list}}. Elles seront refusées ou ignorées.",
+      "CONFIRM": "Importer en tant que {{kind}}",
+      "DONE": "Jeu de données importé {{id}}",
+      "ERROR_TYPE": "Seuls les fichiers .json sont acceptés.",
+      "ERROR_EMPTY": "Le fichier est vide.",
+      "ERROR_SIZE": "Le fichier dépasse la limite de 16 Mio.",
+      "ERROR_JSON": "Le fichier n'est pas un JSON valide (un objet ou un tableau est attendu)."
+    },
+    "DATASETS": {
+      "TITLE": "Jeux de données",
+      "EMPTY": "Aucun jeu de données",
+      "EMPTY_HINT": "Importez un fichier JSON pour créer le premier."
+    },
+    "CAMPAIGNS": {
+      "TITLE": "Campagnes",
+      "EMPTY": "Aucune campagne disponible"
+    },
+    "TRAINING": {
+      "TITLE": "Lancer un entraînement",
+      "HINT": "Entraîne un modèle sur un jeu de données. Même jeu et même graine donnent la même partition et le même modèle.",
+      "LAUNCH": "Lancer",
+      "LAUNCHED": "Entraînement mis en file",
+      "SEED_INVALID": "Entier entre 0 et 2147483647.",
+      "NO_DATASET": "Aucun jeu de données : importez-en un dans l'onglet Données.",
+      "JOBS": "Tâches d'entraînement",
+      "POLLING": "Actualisation toutes les {{seconds}} s",
+      "EMPTY": "Aucune tâche d'entraînement",
+      "SUCCEEDED": "Entraînement terminé : un nouveau modèle est disponible",
+      "FAILED": "Une tâche d'entraînement a échoué"
+    },
+    "MODELS": {
+      "TITLE": "Modèles",
+      "EMPTY": "Aucun modèle",
+      "EMPTY_HINT": "Lancez un entraînement pour en produire un.",
+      "TEST_METRICS": "Métriques de test",
+      "CLASSES": "Rappel par couple de catégories"
+    },
+    "COMPARE": {
+      "TITLE": "Comparer deux modèles",
+      "HINT": "Produit un rapport JSON des écarts de métriques entre une référence et un candidat.",
+      "BASELINE": "Référence",
+      "CANDIDATE": "Candidat",
+      "RUN": "Comparer",
+      "PICK_TWO": "Choisissez une référence et un candidat.",
+      "SAME": "Choisissez deux modèles différents.",
+      "REPORT": "Rapport de comparaison"
+    },
+    "DEPLOY": {
+      "TITLE": "Déploiement actuel",
+      "CURRENT_MODE": "Mode",
+      "CHANGE": "Modifier le déploiement",
+      "PROMOTE": "Promouvoir",
+      "ROLLBACK": "Revenir en arrière",
+      "PROMOTED": "Modèle promu",
+      "ROLLED_BACK": "Déploiement restauré",
+      "HISTORY": "Historique des déploiements",
+      "HISTORY_EMPTY": "Aucun déploiement",
+      "CONFIRM_TITLE": {
+        "promote": "Promouvoir ce modèle ?",
+        "rollback": "Revenir au déploiement précédent ?"
+      },
+      "CONFIRM_PROMOTE": "Le modèle {{model}} sera déployé en mode {{mode}} pour les prochaines campagnes de catégorisation.",
+      "CONFIRM_ROLLBACK": "La version {{version}} du déploiement sera remplacée par la précédente.",
+      "ASSIST_WARNING": "Le mode assistance affiche les suggestions du modèle aux contrôleurs. Vérifiez d'abord les métriques de test et les limites connues."
+    },
+    "DRIFT": {
+      "TITLE": "Rapport de dérive",
+      "HINT": "Compare les distributions des variables d'une campagne avec une campagne de référence facultative. Exploratoire : aucun seuil d'alerte.",
+      "BASELINE": "Campagne de référence",
+      "NO_BASELINE": "Aucune (distribution seule)",
+      "MIN_SUPPORT": "Support min.",
+      "SUPPORT_INVALID": "Entier ≥ 1.",
+      "RUN": "Lancer",
+      "NO_CAMPAIGN": "Aucune campagne disponible.",
+      "ROWS": "Lignes",
+      "REFERENCE": "référence",
+      "EMPTY": "Aucune variable dans ce rapport",
+      "PSI": "PSI",
+      "UNKNOWN_RATE": "Taux d'inconnus",
+      "CATEGORIES": "Catégories",
+      "STATUS": {
+        "exploratory": "Exploratoire",
+        "reference_absent": "Sans référence",
+        "cardinality_unmeasured": "Trop de catégories",
+        "unknown": "Inconnu"
+      }
+    }
+  }
+}

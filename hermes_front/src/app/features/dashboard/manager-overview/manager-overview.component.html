@@ -1,0 +1,282 @@
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>{{ 'DASHBOARD.MANAGER.TITLE' | translate }}</h1>
+      <p class="sub">{{ 'DASHBOARD.MANAGER.SUBTITLE' | translate: { period: period.label() } }}</p>
+    </div>
+    <div class="row">
+      @if (res.isLoading() && data()) {
+        <app-spinner [size]="14" />
+      }
+      <button type="button" class="btn" [disabled]="!filteredRows().length" (click)="exportCsv()">
+        <hermes-icon name="download" [size]="15" />
+        {{ 'DASHBOARD.MANAGER.EXPORT' | translate }}
+      </button>
+    </div>
+  </header>
+
+  @if (res.error()) {
+    <div class="panel-error row" role="alert">
+      <hermes-icon name="alert-circle" [size]="16" />
+      <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm" (click)="res.reload()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  } @else if (data(); as d) {
+    <section class="kpis" [attr.aria-label]="'DASHBOARD.KPI.LABEL' | translate">
+      @for (k of kpiTiles; track k.key) {
+        <div class="card kpi">
+          <span class="kpi-icon" [class]="k.tone"><hermes-icon [name]="k.icon" [size]="18" /></span>
+          <div>
+            <div class="kpi-value">{{ d.kpis[k.key] | hNumber }}</div>
+            <div class="kpi-label">{{ k.label | translate }}</div>
+          </div>
+        </div>
+      }
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>{{ 'DASHBOARD.MANAGER.PROGRESS_TITLE' | translate }}</h2>
+            <p class="sub">
+              {{ 'DASHBOARD.MANAGER.PROGRESS_SUB' | translate: { done: d.kpis.done, planned: d.kpis.planned } }}
+            </p>
+          </div>
+          <span class="pct">{{ d.kpis.progress_pct }}%</span>
+        </div>
+        <div class="bar" aria-hidden="true">
+          @for (s of segments(); track s.key) {
+            @if (s.count) {
+              <span class="seg" [class]="s.key" [style.width.%]="s.pct"></span>
+            }
+          }
+        </div>
+        <ul class="legend">
+          @for (s of segments(); track s.key) {
+            <li>
+              <span class="swatch" [class]="s.key" aria-hidden="true"></span>
+              {{ 'DASHBOARD.MANAGER.PROGRESS.' + s.key.toUpperCase() | translate }}
+              <strong>{{ s.count | hNumber }}</strong>
+            </li>
+          }
+        </ul>
+
+        <h3 class="section-title">{{ 'DASHBOARD.MANAGER.BY_FREQUENCY' | translate }}</h3>
+        @for (f of d.by_frequency; track f.frequency) {
+          <div class="freq">
+            <span class="freq-label">{{ 'DASHBOARD.FREQ.' + f.frequency.toUpperCase() | translate }}</span>
+            <span class="mini-bar" aria-hidden="true">
+              <span [style.width.%]="pct(f.done, f.planned)"></span>
+            </span>
+            <span class="mono small">{{ 'DASHBOARD.MANAGER.DONE_OF' | translate: { done: f.done, planned: f.planned } }}</span>
+          </div>
+        } @empty {
+          <p class="muted small">{{ 'DASHBOARD.MANAGER.NO_OCCURRENCES' | translate }}</p>
+        }
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>{{ 'DASHBOARD.MILESTONE.TITLE' | translate }}</h2>
+        </div>
+        @if (d.milestones.length) {
+          <ol class="list">
+            @for (m of d.milestones; track m.id) {
+              <li class="milestone" [class.done]="m.status === 'done'">
+                <hermes-icon class="m-icon" [name]="m.status === 'done' ? 'check-circle' : 'clock'" [size]="16" />
+                <div class="grow">
+                  <div class="item-title">{{ m.label }}</div>
+                  <div class="small" [class.text-ko]="m.status !== 'done' && m.due_date < today" [class.muted]="m.status === 'done' || m.due_date >= today">
+                    {{ m.due_date | hDate }}
+                  </div>
+                </div>
+                <span class="chip" [class.chip-ok]="m.status === 'done'">
+                  {{ (m.status === 'done' ? 'DASHBOARD.MILESTONE.DONE' : 'DASHBOARD.MILESTONE.PENDING') | translate }}
+                </span>
+                <button
+                  *hasRole="['manager', 'admin']"
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="savingId() === m.id"
+                  [attr.aria-label]="((m.status === 'done' ? 'DASHBOARD.MILESTONE.REOPEN' : 'DASHBOARD.MILESTONE.MARK_DONE') | translate) + ' — ' + m.label"
+                  (click)="toggleMilestone(m)"
+                >
+                  {{ (m.status === 'done' ? 'DASHBOARD.MILESTONE.REOPEN' : 'DASHBOARD.MILESTONE.MARK_DONE') | translate }}
+                </button>
+              </li>
+            }
+          </ol>
+        } @else {
+          <hermes-empty-state icon="flag" message="DASHBOARD.MILESTONE.EMPTY" />
+        }
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>{{ 'DASHBOARD.ALERTS.TITLE' | translate }}</h2>
+          @if (d.alerts.length) {
+            <span class="chip chip-ko">{{ d.alerts.length | hNumber }}</span>
+          }
+        </div>
+        @if (d.alerts.length) {
+          <ul class="list scroll">
+            @for (a of d.alerts; track $index) {
+              <li>
+                <span class="chip" [class.chip-warn]="a.kind === 'ko_unjudged'" [class.chip-ko]="a.kind !== 'ko_unjudged'">
+                  {{ 'DASHBOARD.ALERTS.' + a.kind.toUpperCase() | translate }}
+                </span>
+                <div class="grow">
+                  <div class="item-title">{{ a.message }}</div>
+                  <div class="muted small">{{ a.owner.name }} · <span class="mono">{{ a.control_id }}</span></div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [attr.aria-label]="('DASHBOARD.ACTION.' + a.action.toUpperCase() | translate) + ' — ' + a.control_id"
+                  (click)="onAlertAction(a)"
+                >
+                  {{ 'DASHBOARD.ACTION.' + a.action.toUpperCase() | translate }}
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <hermes-empty-state icon="check-circle" message="DASHBOARD.ALERTS.EMPTY" />
+        }
+      </section>
+
+      <section class="card flush">
+        <div class="card-head pad">
+          <h2>{{ 'DASHBOARD.TEAM.TITLE' | translate }}</h2>
+        </div>
+        @if (d.team.length) {
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'DASHBOARD.TEAM.MEMBER' | translate }}</th>
+                  <th scope="col" class="num">{{ 'DASHBOARD.TEAM.ASSIGNED' | translate }}</th>
+                  <th scope="col" class="num">{{ 'DASHBOARD.TEAM.DONE' | translate }}</th>
+                  <th scope="col" class="num">{{ 'DASHBOARD.TEAM.KO_TO_JUDGE' | translate }}</th>
+                  <th scope="col" class="num">{{ 'DASHBOARD.TEAM.LATE' | translate }}</th>
+                  <th scope="col">{{ 'DASHBOARD.TEAM.PROGRESS' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of d.team; track m.owner.sub ?? m.owner.name) {
+                  <tr>
+                    <td class="item-title">{{ m.owner.name }}</td>
+                    <td class="num">{{ m.assigned | hNumber }}</td>
+                    <td class="num">{{ m.done | hNumber }}</td>
+                    <td class="num" [class.text-warn]="m.ko_to_judge > 0">{{ m.ko_to_judge | hNumber }}</td>
+                    <td class="num" [class.text-ko]="m.late > 0">{{ m.late | hNumber }}</td>
+                    <td>
+                      <span class="team-progress">
+                        <span class="mini-bar" aria-hidden="true">
+                          <span [style.width.%]="pct(m.done, m.assigned)"></span>
+                        </span>
+                        <span class="mono small">{{ pct(m.done, m.assigned) }}%</span>
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <hermes-empty-state icon="users" message="DASHBOARD.TEAM.EMPTY" />
+        }
+      </section>
+    </div>
+
+    <section class="card flush">
+      <div class="rows-head">
+        <h2>
+          {{ 'DASHBOARD.MANAGER.ROWS_TITLE' | translate }}
+          <span class="muted count">{{ filteredRows().length }} / {{ d.rows.length }}</span>
+        </h2>
+        <div class="filters">
+          <label class="field">
+            <span class="sr-only">{{ 'DASHBOARD.COL.STATUS' | translate }}</span>
+            <select class="input" [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value)">
+              <option value="">{{ 'DASHBOARD.MANAGER.ALL_STATUSES' | translate }}</option>
+              @for (s of statuses; track s) {
+                <option [value]="s">{{ 'DASHBOARD.STATUS.' + s.toUpperCase() | translate }}</option>
+              }
+            </select>
+          </label>
+          <label class="field search">
+            <span class="sr-only">{{ 'COMMON.SEARCH' | translate }}</span>
+            <input
+              class="input"
+              type="search"
+              [placeholder]="'DASHBOARD.MANAGER.SEARCH' | translate"
+              [value]="query()"
+              (input)="query.set($any($event.target).value)"
+            />
+          </label>
+        </div>
+      </div>
+
+      @if (filteredRows().length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'DASHBOARD.COL.CONTROL' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.OWNER' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.FREQUENCY' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.STATUS' | translate }}</th>
+                <th scope="col" class="num">{{ 'DASHBOARD.COL.KO_UNJUDGED' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.DUE' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.LAST_RUN' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredRows(); track row.occurrence_id) {
+                <tr>
+                  <td>
+                    <a class="item-title" [routerLink]="['/controls', row.control_id, 'synthese']">{{ row.name }}</a>
+                    <div class="mono sub-id">
+                      {{ row.control_id }}
+                      @if (row.version) {
+                        · {{ row.version }}
+                      }
+                    </div>
+                  </td>
+                  <td>{{ row.owner.name }}</td>
+                  <td>{{ 'DASHBOARD.FREQ.' + row.frequency.toUpperCase() | translate }}</td>
+                  <td><app-dashboard-status-pill [status]="toStatus(row.status)" /></td>
+                  <td class="num" [class.text-ko]="row.ko_unjudged > 0">{{ row.ko_unjudged | hNumber }}</td>
+                  <td class="nowrap" [class.text-ko]="row.due_at < today && toStatus(row.status) !== 'done'">
+                    {{ row.due_at | hDate }}
+                  </td>
+                  <td>
+                    @if (row.last_run; as run) {
+                      <a class="mono sub-id run-id truncate" [routerLink]="['/executions', run.run_id]" [title]="run.run_id">{{
+                        run.run_id
+                      }}</a>
+                      <div class="small muted">{{ run.at | hDate }}</div>
+                    } @else {
+                      <span class="muted">{{ 'COMMON.NEVER' | translate }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (d.rows.length) {
+        <hermes-empty-state icon="filter" message="DASHBOARD.MANAGER.NO_MATCH">
+          <button type="button" class="btn btn-sm" (click)="clearFilters()">{{ 'COMMON.CLEAR' | translate }}</button>
+        </hermes-empty-state>
+      } @else {
+        <hermes-empty-state icon="calendar" message="DASHBOARD.MANAGER.NO_OCCURRENCES" />
+      }
+    </section>
+  } @else {
+    <app-spinner [overlay]="true" />
+  }
+</div>

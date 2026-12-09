@@ -1,0 +1,113 @@
+<div class="stack">
+  <section class="card" aria-labelledby="lg-spec-title">
+    <header class="card-head">
+      <div>
+        <h3 id="lg-spec-title"><hermes-icon name="message" [size]="16" />{{ 'WIZARD.LOGIC.SPEC_TITLE' | translate }}</h3>
+        <p class="sub">{{ 'WIZARD.LOGIC.SPEC_SUB' | translate }}</p>
+      </div>
+    </header>
+    <label class="sr-only" for="lg-spec">{{ 'WIZARD.LOGIC.SPEC_TITLE' | translate }}</label>
+    <textarea
+      id="lg-spec"
+      class="input spec"
+      rows="4"
+      maxlength="4000"
+      [placeholder]="'WIZARD.LOGIC.SPEC_PLACEHOLDER' | translate"
+      [value]="logic().businessSpec"
+      (input)="svc.patchLogic({ businessSpec: specInput.value })"
+      #specInput
+    ></textarea>
+    <div class="toolbar">
+      <span class="muted small">
+        {{ 'WIZARD.LOGIC.CONTEXT' | translate: { sources: def().sources.length, columns: svc.allColumns().length } }}
+      </span>
+      <span class="spacer"></span>
+      @if (logic().businessSpec.trim().length < specMin) {
+        <span class="muted small">{{ 'WIZARD.LOGIC.SPEC_MIN' | translate: { min: specMin } }}</span>
+      }
+      <button type="button" class="btn btn-primary" [disabled]="!canGenerate()" (click)="generate()">
+        @if (generating()) {
+          <app-spinner [size]="14" />{{ 'WIZARD.LOGIC.GENERATING' | translate }}
+        } @else {
+          <hermes-icon name="sparkles" [size]="14" />{{ 'WIZARD.LOGIC.GENERATE' | translate }}
+        }
+      </button>
+    </div>
+    @if (genError(); as err) {
+      <p class="panel-error" role="alert">{{ err | translate }}</p>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="lg-sql-title">
+    <header class="card-head">
+      <div>
+        <h3 id="lg-sql-title"><hermes-icon name="code" [size]="16" />{{ 'WIZARD.LOGIC.SQL_TITLE' | translate }}</h3>
+        <p class="sub">{{ 'WIZARD.LOGIC.SQL_SUB' | translate }}</p>
+      </div>
+      @if (logic().sqlRef) {
+        <span class="chip chip-violet mono" [title]="'WIZARD.LOGIC.SQL_REF' | translate">{{ logic().sqlRef }}</span>
+      } @else {
+        <span class="chip">{{ 'WIZARD.LOGIC.NO_SQL' | translate }}</span>
+      }
+    </header>
+    <label class="sr-only" for="lg-sql">{{ 'WIZARD.LOGIC.SQL_TITLE' | translate }}</label>
+    <textarea
+      id="lg-sql"
+      class="input mono sql"
+      rows="12"
+      spellcheck="false"
+      readonly
+      [placeholder]="'WIZARD.LOGIC.SQL_PLACEHOLDER' | translate"
+      [value]="logic().sql"
+    ></textarea>
+    @if (logic().sqlRef) {
+      <div class="toolbar">
+        <span class="muted small">{{ 'WIZARD.LOGIC.SQL_EDIT_HINT' | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="clearSql()">
+          <hermes-icon name="x" [size]="13" />{{ 'WIZARD.LOGIC.CLEAR_SQL' | translate }}
+        </button>
+      </div>
+    }
+    @if (showErrors() && errors().includes('sql_required')) {
+      <p class="field-error" role="alert"><hermes-icon name="alert-circle" [size]="13" />{{ 'WIZARD.LOGIC.ERR_SQL' | translate }}</p>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="lg-id-title">
+    <header class="card-head">
+      <div>
+        <h3 id="lg-id-title"><hermes-icon name="shield-check" [size]="16" />{{ 'WIZARD.LOGIC.IDENTITY_TITLE' | translate }}</h3>
+        <p class="sub">{{ 'WIZARD.LOGIC.IDENTITY_SUB' | translate }}</p>
+      </div>
+      <span class="chip chip-violet">{{ 'WIZARD.LOGIC.SELECTED' | translate: { count: logic().identityColumns.length } }}</span>
+    </header>
+    @for (src of def().sources; track src.alias) {
+      <div class="src-block">
+        <span class="src-name"><hermes-icon [name]="src.mode === 'xlsx' ? 'file-sheet' : 'database'" [size]="14" /><span class="mono">{{ src.alias }}</span></span>
+        <div class="pill-group" role="group" [attr.aria-label]="src.alias">
+          @for (col of src.columns; track $index) {
+            <button
+              type="button"
+              class="pill mono"
+              [class.active]="logic().identityColumns.includes(col.name)"
+              [attr.aria-pressed]="logic().identityColumns.includes(col.name)"
+              [disabled]="!svc.allColumns().includes(col.name)"
+              (click)="svc.toggleIdentityColumn(col.name)"
+            >
+              @if (logic().identityColumns.includes(col.name)) {
+                <hermes-icon name="check" [size]="12" />
+              }
+              {{ col.name }}
+            </button>
+          }
+        </div>
+      </div>
+    } @empty {
+      <hermes-empty-state icon="layers" title="WIZARD.LOGIC.NO_SOURCES" message="WIZARD.LOGIC.NO_SOURCES_HINT" />
+    }
+    @if (showErrors() && errors().includes('identity_required')) {
+      <p class="field-error" role="alert"><hermes-icon name="alert-circle" [size]="13" />{{ 'WIZARD.LOGIC.ERR_IDENTITY' | translate }}</p>
+    }
+  </section>
+</div>

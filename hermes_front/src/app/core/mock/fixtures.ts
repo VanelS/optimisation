@@ -1,0 +1,171 @@
+/**
+ * Shared mock data (fictional people). Arrays are mutable on purpose: mock handlers
+ * may push/splice to simulate writes for the lifetime of the page.
+ */
+import { ControlSummary, ExecutionSummary, MeResponse } from '../models';
+
+export const MOCK_TODAY = new Date('2026-12-09T15:10:00');
+
+export const MOCK_USER: MeResponse = {
+  sub: 'u-0001',
+  email: 'camille.durand@hermes.local',
+  name: 'Camille Durand',
+  given_name: 'Camille',
+  family_name: 'Durand',
+  role: 'admin',
+  profiles: ['ccc', 'datr'],
+  can_switch_view: true,
+  'BPCE-PrflFedrIden': ['NXIH1-ASHTAG_FINSAIGHT_HERMES_ADMIN'],
+};
+
+export const MOCK_PEOPLE = [
+  'camille.durand@hermes.local',
+  'lea.bernard@hermes.local',
+  'marc.petit@hermes.local',
+  'nadia.benali@hermes.local',
+];
+
+export const MOCK_CONTROLS: ControlSummary[] = [
+  {
+    control_id: 'section_setting',
+    label: 'Section Setting Controls — Service, Managers, Financing (SEC-C02/C03)',
+    champion: 'v003',
+    versions: ['v001', 'v002', 'v003'],
+    source_names: ['perimeters', 'rpg_fdi', 'setting', 'book_manager'],
+    last_execution: { run_id: '01M91320GJDR7Q', status: 'failed', started_at: '2026-12-04T18:53:00' },
+    manager: 'H. Tanaka',
+    section_code: 'SEC-C02',
+    kure_status: null,
+    periodicity: 'monthly',
+    risk_level: null,
+    planning: { steps: [] },
+    description:
+      'Contrôle le paramétrage eMatch des sections : cohérence section/sous-section, dérivation du service attendu (HP, CMF, CMFR, PnL-BS-*), vérification des Unit/Section managers (FDI/RPG, HP, non-FDI), et cohérence du financing tick.',
+    owner: 'fdi-datr@hermes.local',
+    created_at: '2026-08-11T12:00:00',
+    category: 'SEC-C02',
+  },
+  {
+    control_id: 'section_parameterization',
+    label: 'Paramétrage de Sections (Contrôle 012)',
+    champion: 'v001',
+    versions: ['v001'],
+    source_names: ['bm', 'matisse'],
+    last_execution: null,
+    periodicity: 'monthly',
+    owner: 'fdi-datr@hermes.local',
+    created_at: '2026-06-02T09:00:00',
+  },
+  {
+    control_id: 'manual_entries_categorization',
+    label: 'Manual Entries Categorization — Synthèse PNL & CRS (ME-001)',
+    champion: 'v004',
+    versions: ['v001', 'v002', 'v003', 'v004'],
+    source_names: ['synthese_od', 'mapping_categorization'],
+    last_execution: { run_id: '01M9EXCAT001', status: 'failed', started_at: '2026-12-09T15:06:00' },
+    section_code: 'ME-001',
+    periodicity: 'monthly',
+    owner: 'ccc-team@hermes.local',
+    created_at: '2026-07-01T09:00:00',
+  },
+  {
+    control_id: 'od_data_generation',
+    label: 'Génération et enrichissement des entrées manuelles OD',
+    champion: 'v003',
+    versions: ['v001', 'v002', 'v003'],
+    source_names: [
+      'entries_od',
+      'accounts',
+      'accounting_entities',
+      'perimeters',
+      'excluded_sections',
+      'fx_rates',
+      'ematch_correction_details',
+      'directory_windows',
+      'directory_people',
+      'mapping_pci_exception',
+      'mapping_section_exception',
+      'mapping_bu_agr',
+      'mapping_app_passage',
+      'mapping_user_department',
+      'mapping_app_description',
+    ],
+    last_execution: { run_id: '01M97XTCGK64', status: 'succeeded', started_at: '2026-12-07T12:22:00' },
+    periodicity: 'monthly',
+    owner: 'ccc-team@hermes.local',
+    created_at: '2026-05-14T09:00:00',
+  },
+];
+
+let seq = 0;
+function runId(prefix: string): string {
+  seq++;
+  return `01M${prefix}${String(seq).padStart(4, '0')}${'QXRT'[seq % 4]}`;
+}
+
+function exec(
+  control_id: string,
+  version: string,
+  started: string,
+  status: 'succeeded' | 'failed' | 'running',
+  opts: Partial<ExecutionSummary> = {},
+): ExecutionSummary {
+  const ok = opts.n_ok ?? null;
+  const ko = opts.n_ko ?? null;
+  const pending = opts.n_pending ?? null;
+  return {
+    run_id: opts.run_id ?? runId(control_id.slice(0, 2).toUpperCase()),
+    control_id,
+    control_version: version,
+    control_date: started.slice(0, 10),
+    launched_by: opts.launched_by ?? MOCK_PEOPLE[seq % MOCK_PEOPLE.length],
+    launched_by_name: null,
+    status,
+    sources: {},
+    status_counts: status === 'succeeded' ? { ok: ok ?? 0, ko: ko ?? 0, pending: pending ?? 0 } : {},
+    n_rows: status === 'succeeded' ? (ok ?? 0) + (ko ?? 0) + (pending ?? 0) : null,
+    n_ok: ok,
+    n_ko: ko,
+    n_pending: pending,
+    n_new_ko: opts.n_new_ko ?? (status === 'succeeded' ? ko : null),
+    duration_s: opts.duration_s ?? null,
+    send_status: status === 'succeeded' ? 'skipped · simulated' : null,
+    report_format: null,
+    excel_available: status === 'succeeded',
+    started_at: started,
+    ended_at: status === 'running' ? null : started,
+    error:
+      status === 'failed'
+        ? (opts.error ?? 'Categorization execution failed; see audit stage and diagnostics.')
+        : null,
+    audit_available: status !== 'running',
+    ...opts,
+  };
+}
+
+const SS_ERR =
+  'MlflowException: (sqlite3.OperationalError) disk I/O error (Background on this error at: https://sqlalche.me/e/21/e3q8)';
+
+export const MOCK_EXECUTIONS: ExecutionSummary[] = [
+  exec('manual_entries_categorization', 'v004', '2026-12-09T15:06:00', 'running', { run_id: '01M9EXCAT001', duration_s: null }),
+  exec('manual_entries_categorization', 'v004', '2026-12-09T11:21:00', 'succeeded', { n_ok: 1658, n_ko: 43664, n_pending: 73, duration_s: 1343 }),
+  exec('manual_entries_categorization', 'v004', '2026-12-09T11:12:00', 'failed', { duration_s: 188 }),
+  exec('manual_entries_categorization', 'v004', '2026-12-09T10:34:00', 'failed'),
+  exec('manual_entries_categorization', 'v004', '2026-12-09T10:30:00', 'succeeded', { n_ok: 450, n_ko: 76, n_pending: 0, duration_s: 11 }),
+  exec('manual_entries_categorization', 'v004', '2026-12-09T09:24:00', 'succeeded', { n_ok: 489, n_ko: 0, n_pending: 37, duration_s: 407 }),
+  exec('manual_entries_categorization', 'v004', '2026-12-08T12:24:00', 'failed'),
+  exec('manual_entries_categorization', 'v004', '2026-12-08T10:28:00', 'failed'),
+  exec('od_data_generation', 'v003', '2026-12-07T12:22:00', 'succeeded', { run_id: '01M97XTCGK64', n_ok: 206028, n_ko: 12775, n_pending: 0, duration_s: 406 }),
+  exec('manual_entries_categorization', 'v004', '2026-12-07T10:54:00', 'failed'),
+  exec('od_data_generation', 'v003', '2026-12-07T10:37:00', 'succeeded', { n_ok: 0, n_ko: 134617, n_pending: 0, duration_s: 500 }),
+  exec('section_setting', 'v003', '2026-12-04T18:53:00', 'failed', { run_id: '01M91320GJDR7Q', error: SS_ERR, duration_s: 0.4 }),
+  exec('section_setting', 'v003', '2026-12-04T18:53:00', 'failed', { error: SS_ERR, duration_s: 0.3 }),
+  exec('section_setting', 'v003', '2026-11-18T10:22:00', 'succeeded', { run_id: '01M7PZE8RK2A', n_ok: 909, n_ko: 3935, n_pending: 235, duration_s: 44 }),
+  exec('section_setting', 'v003', '2026-10-26T17:44:00', 'succeeded', { n_ok: 909, n_ko: 3935, n_pending: 235, duration_s: 42 }),
+  exec('section_setting', 'v003', '2026-10-15T15:51:00', 'succeeded', { n_ok: 554, n_ko: 3998, n_pending: 527, duration_s: 30 }),
+  exec('section_setting', 'v002', '2026-10-15T14:52:00', 'succeeded', { n_ok: 554, n_ko: 3998, n_pending: 527, duration_s: 31 }),
+  exec('section_setting', 'v002', '2026-09-30T15:42:00', 'succeeded', { n_ok: 554, n_ko: 3998, n_pending: 527, duration_s: 35, launched_by: null }),
+  exec('section_setting', 'v002', '2026-09-30T14:50:00', 'succeeded', { n_ok: 554, n_ko: 3998, n_pending: 527, duration_s: 31, launched_by: null }),
+  exec('section_setting', 'v001', '2026-09-10T14:20:00', 'succeeded', { n_ok: 1097, n_ko: 3778, n_pending: 133, duration_s: 23, launched_by: null }),
+  exec('section_setting', 'v001', '2026-08-28T18:03:00', 'succeeded', { n_ok: 1136, n_ko: 3793, n_pending: 150, duration_s: 27, launched_by: null }),
+];

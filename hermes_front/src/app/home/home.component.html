@@ -1,0 +1,95 @@
+<div class="shell" [class.collapsed]="isCollapsed()">
+  <aside class="sidebar" [attr.aria-label]="'NAV.MAIN' | translate">
+    <a class="brand" routerLink="/" [attr.aria-label]="'NAV.HOME' | translate">
+      <app-hermes-mark [size]="38" />
+      <span class="brand-text">
+        <span class="brand-name">Hermes</span>
+        <span class="brand-sub">LOD 1.2</span>
+      </span>
+    </a>
+
+    <button
+      type="button"
+      class="collapse-btn"
+      (click)="toggle()"
+      [attr.aria-expanded]="!isCollapsed()"
+      [attr.aria-label]="(isCollapsed() ? 'NAV.EXPAND' : 'NAV.COLLAPSE') | translate"
+    >
+      <hermes-icon name="panel-left" [size]="16" />
+    </button>
+
+    <nav class="nav">
+      @for (group of groups; track group.title) {
+        <div class="group">
+          <p class="group-title">{{ group.title | translate }}</p>
+          @for (item of group.items; track item.label) {
+            @if (!item.adminOnly || auth.isSuperUser()) {
+              <a
+                class="nav-item"
+                [routerLink]="item.route"
+                [fragment]="item.fragment"
+                routerLinkActive="active"
+                [routerLinkActiveOptions]="item.fragment ? { paths: 'exact', queryParams: 'ignored', fragment: 'exact', matrixParams: 'ignored' } : { exact: !!item.exact }"
+                [attr.title]="isCollapsed() ? (item.label | translate) : null"
+              >
+                <hermes-icon [name]="item.icon" [size]="16" />
+                <span class="label">{{ item.label | translate }}</span>
+              </a>
+            }
+          }
+        </div>
+      }
+      @if (auth.hasRole(['manager', 'admin'])) {
+        <div class="group">
+          <p class="group-title">{{ 'NAV.GROUP_TEAM' | translate }}</p>
+          <button type="button" class="nav-item" (click)="openTeam()" [attr.title]="isCollapsed() ? ('NAV.TEAM' | translate) : null">
+            <hermes-icon name="users" [size]="16" />
+            <span class="label">{{ 'NAV.TEAM' | translate }}</span>
+          </button>
+        </div>
+      }
+    </nav>
+
+    <div class="user">
+      <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+      <span class="user-text">
+        <span class="user-name truncate">{{ fullname() }}</span>
+        <span class="user-mail truncate">{{ user()?.email }}</span>
+      </span>
+      <button type="button" class="logout" (click)="logout()" [attr.aria-label]="'NAV.LOGOUT' | translate" [attr.title]="'NAV.LOGOUT' | translate">
+        <hermes-icon name="logout" [size]="16" />
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <app-breadcrumb class="crumbs" />
+      <div class="tools">
+        @if (isControlsRoute()) {
+          <label class="search">
+            <hermes-icon name="search" [size]="14" />
+            <span class="sr-only">{{ 'TOPBAR.SEARCH_CONTROL' | translate }}</span>
+            <input
+              type="search"
+              [placeholder]="'TOPBAR.SEARCH_CONTROL' | translate"
+              [value]="search.query()"
+              (input)="search.query.set($any($event.target).value)"
+            />
+          </label>
+        }
+        <app-role-switch />
+        <app-period-selector />
+        <app-language-switcher />
+        <app-assistant-panel />
+        <button type="button" class="bell" (click)="notifications()" [attr.aria-label]="'TOPBAR.NOTIFICATIONS' | translate">
+          <hermes-icon name="bell" [size]="16" />
+        </button>
+      </div>
+    </header>
+
+    <main class="canvas" id="main">
+      <router-outlet />
+    </main>
+  </div>
+</div>

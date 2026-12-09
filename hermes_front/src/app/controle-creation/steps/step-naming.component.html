@@ -1,0 +1,153 @@
+<form class="form-grid naming" [formGroup]="form" (submit)="$event.preventDefault()" novalidate>
+  <div class="field">
+    <label for="wz-name">{{ 'WIZARD.NAMING.NAME' | translate }}</label>
+    <input
+      id="wz-name"
+      class="input"
+      formControlName="name"
+      maxlength="200"
+      autocomplete="off"
+      [placeholder]="'WIZARD.NAMING.NAME_PLACEHOLDER' | translate"
+      [class.invalid]="show('name')"
+      [attr.aria-invalid]="show('name')"
+      [attr.aria-describedby]="show('name') ? 'wz-name-err' : null"
+    />
+    @if (show('name')) {
+      <p class="field-error" id="wz-name-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('name') | translate: { max: 200 } }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="wz-code">{{ 'WIZARD.NAMING.CODE' | translate }}</label>
+    <input
+      id="wz-code"
+      class="input mono"
+      formControlName="code"
+      maxlength="17"
+      autocomplete="off"
+      placeholder="UC-012"
+      (input)="upperCode(codeInput)"
+      [class.invalid]="show('code')"
+      [attr.aria-invalid]="show('code')"
+      [attr.aria-describedby]="show('code') ? 'wz-code-err' : null"
+      #codeInput
+    />
+    @if (show('code')) {
+      <p class="field-error" id="wz-code-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('code') | translate }}</p>
+    }
+  </div>
+
+  <div class="field full">
+    <label for="wz-id">{{ 'WIZARD.NAMING.CONTROL_ID' | translate }}</label>
+    <input
+      id="wz-id"
+      class="input mono"
+      formControlName="controlId"
+      maxlength="64"
+      autocomplete="off"
+      spellcheck="false"
+      [placeholder]="'WIZARD.NAMING.CONTROL_ID_PLACEHOLDER' | translate"
+      [class.invalid]="show('controlId')"
+      [attr.aria-invalid]="show('controlId')"
+      [attr.aria-describedby]="show('controlId') ? 'wz-id-err' : null"
+    />
+    @if (show('controlId')) {
+      <p class="field-error" id="wz-id-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('controlId') | translate: { max: 64 } }}</p>
+    }
+  </div>
+
+  <div class="field full">
+    <label for="wz-desc">{{ 'WIZARD.NAMING.DESCRIPTION' | translate }}</label>
+    <textarea
+      id="wz-desc"
+      class="input"
+      rows="3"
+      formControlName="description"
+      [attr.maxlength]="descriptionMax"
+      [placeholder]="'WIZARD.NAMING.DESCRIPTION_PLACEHOLDER' | translate"
+      [class.invalid]="show('description')"
+      aria-describedby="wz-desc-count"
+    ></textarea>
+    <span id="wz-desc-count" class="counter mono" [class.text-ko]="naming().description.length > descriptionMax">
+      {{ naming().description.length }}/{{ descriptionMax }}
+    </span>
+  </div>
+
+  <div class="field">
+    <label for="wz-family">{{ 'WIZARD.NAMING.FAMILY' | translate }}</label>
+    <select
+      id="wz-family"
+      class="input"
+      formControlName="family"
+      [class.invalid]="show('family')"
+      [attr.aria-invalid]="show('family')"
+      [attr.aria-describedby]="show('family') ? 'wz-family-err' : null"
+    >
+      <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+      @for (f of families; track f) {
+        <option [value]="f">{{ 'WIZARD.FAMILY.' + f | translate }}</option>
+      }
+    </select>
+    @if (show('family')) {
+      <p class="field-error" id="wz-family-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('family') | translate }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="wz-crit">{{ 'WIZARD.NAMING.CRITICALITY' | translate }}</label>
+    <select
+      id="wz-crit"
+      class="input"
+      formControlName="criticality"
+      [class.invalid]="show('criticality')"
+      [attr.aria-invalid]="show('criticality')"
+      [attr.aria-describedby]="show('criticality') ? 'wz-crit-err' : null"
+    >
+      <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+      @for (c of criticalities; track c) {
+        <option [value]="c">{{ 'WIZARD.CRITICALITY.' + c | translate }}</option>
+      }
+    </select>
+    @if (show('criticality')) {
+      <p class="field-error" id="wz-crit-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('criticality') | translate }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="wz-freq">{{ 'WIZARD.NAMING.FREQUENCY' | translate }}</label>
+    <select
+      id="wz-freq"
+      class="input"
+      formControlName="frequency"
+      [class.invalid]="show('frequency')"
+      [attr.aria-invalid]="show('frequency')"
+      [attr.aria-describedby]="show('frequency') ? 'wz-freq-err' : null"
+    >
+      <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+      @for (f of frequencies; track f) {
+        <option [value]="f">{{ 'WIZARD.FREQUENCY.' + f | translate }}</option>
+      }
+    </select>
+    @if (show('frequency')) {
+      <p class="field-error" id="wz-freq-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('frequency') | translate }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="wz-owner">{{ 'WIZARD.NAMING.OWNER' | translate }}</label>
+    <input
+      id="wz-owner"
+      class="input"
+      formControlName="owner"
+      maxlength="120"
+      autocomplete="name"
+      [placeholder]="'WIZARD.NAMING.OWNER_PLACEHOLDER' | translate"
+      [class.invalid]="show('owner')"
+      [attr.aria-invalid]="show('owner')"
+      [attr.aria-describedby]="show('owner') ? 'wz-owner-err' : null"
+    />
+    @if (show('owner')) {
+      <p class="field-error" id="wz-owner-err"><hermes-icon name="alert-circle" [size]="13" />{{ errorKey('owner') | translate }}</p>
+    }
+  </div>
+</form>

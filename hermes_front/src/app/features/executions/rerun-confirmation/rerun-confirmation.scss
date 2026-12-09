@@ -1,0 +1,87 @@
+.modal {
+  width: min(720px, calc(100vw - 32px));
+}
+.modal-head p {
+  margin: 0;
+}
+.lead {
+  margin: 0;
+  color: var(--body);
+}
+.sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+}
+.source p {
+  margin: 0;
+  max-width: 100%;
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.state-available {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.state-changed,
+.state-missing {
+  background: var(--ko-bg);
+  color: var(--ko);
+}
+.state-unverifiable {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.upload {
+  max-width: 100%;
+}
+.upload label.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.acks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--warn-brd);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+}
+.ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+.ack input {
+  margin-top: 3px;
+  accent-color: var(--violet-700);
+}
+.panel-ok {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-brd);
+  color: var(--ok);
+}

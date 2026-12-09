@@ -1,0 +1,63 @@
+{
+  "ANALYTICS": {
+    "TITLE": "Trends & Analytics",
+    "FILTERS": "Filters",
+    "PERIOD": {
+      "LABEL": "Period",
+      "7D": "7 days",
+      "30D": "30 days",
+      "90D": "90 days",
+      "CUSTOM": "Custom",
+      "INVALID": "The start date must be on or before the end date."
+    },
+    "GROUP": {
+      "LABEL": "Group by",
+      "EXECUTION": "Per execution",
+      "CONTROL": "Control",
+      "ALL": "Global view"
+    },
+    "KPI": {
+      "EXECUTIONS": "Executions"
+    },
+    "CONTROLS": {
+      "TITLE": "Select controls to display (empty = all)",
+      "NONE": "No control has run in this period.",
+      "SELECTED": "{{count}} control(s) selected —",
+      "NO_FILTER": "No filter active — all executions are displayed."
+    },
+    "CHART": {
+      "TITLE_EXECUTION": "Comparison per execution",
+      "TITLE_CONTROL": "Comparison per control",
+      "TITLE_ALL": "Daily evolution",
+      "SUB_EXECUTION": "One point per execution — OK, KO, Pending without daily aggregation",
+      "SUB_CONTROL": "OK, KO and Pending summed per control over the period",
+      "SUB_ALL": "OK, KO and Pending summed per day, all controls",
+      "EMPTY": "No successful execution in this period.",
+      "POINTS": "{{count}} points",
+      "POINT": "Point",
+      "CATEGORIES": "{{count}} categories",
+      "TOTAL": "Total"
+    },
+    "REPORTING": {
+      "TITLE": "Reporting Dashboards",
+      "SUB": "Breakdown from the latest successful section_setting execution.",
+      "EXECUTION": "Execution:",
+      "NO_RUN": "No successful section_setting execution yet.",
+      "EMPTY": "No data in this execution.",
+      "SERVICE_TITLE": "Reporting Service",
+      "SERVICE_SUB": "Number of sections per service",
+      "AREA_TITLE": "Sections by Area",
+      "AREA_SUB": "Number of sections per geographic area"
+    },
+    "COMPARE": {
+      "TITLE": "Compare two executions",
+      "SUB": "Select two section_setting executions to compare the number of sections by service and area.",
+      "A": "Execution A",
+      "B": "Execution B",
+      "SWAP": "Swap executions",
+      "EMPTY": "Select two different executions to display the comparison.",
+      "BY_SERVICE": "Sections by service",
+      "BY_AREA": "Sections by area"
+    }
+  }
+}

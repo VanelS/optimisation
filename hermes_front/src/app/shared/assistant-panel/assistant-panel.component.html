@@ -1,0 +1,216 @@
+<button
+  #trigger
+  type="button"
+  class="trigger"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="isOpen()"
+  [attr.title]="'ASSISTANT.TRIGGER_TITLE' | translate"
+  (click)="openDialog()"
+>
+  <hermes-icon name="sparkles" [size]="14" />
+  <span class="label">{{ 'ASSISTANT.TRIGGER' | translate }}</span>
+</button>
+
+<dialog #dialog class="assistant" aria-labelledby="hermes-assistant-title" (close)="onClosed()" (click)="onDialogClick($event)">
+  @if (isOpen()) {
+    <div class="frame" cdkTrapFocus>
+      <header class="head">
+        <span class="mark" aria-hidden="true"><hermes-icon name="sparkles" [size]="16" /></span>
+        <div class="title">
+          <h2 id="hermes-assistant-title">{{ 'ASSISTANT.TITLE' | translate }}</h2>
+          <p class="sub">{{ 'ASSISTANT.SUBTITLE' | translate }}</p>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-sm btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closeDialog()">
+          <hermes-icon name="x" [size]="16" />
+        </button>
+      </header>
+
+      <div class="body">
+        @if (capsLoading()) {
+          <app-spinner [overlay]="true" />
+        } @else if (capsError()) {
+          <div class="center">
+            <div class="panel-error row">
+              <span>{{ 'ASSISTANT.CAPS_ERROR' | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="loadCapabilities()">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          </div>
+        } @else if (caps(); as c) {
+          @if (!c.enabled) {
+            <div class="center">
+              <hermes-empty-state icon="lock" title="ASSISTANT.DISABLED_TITLE" message="ASSISTANT.DISABLED" />
+            </div>
+          } @else {
+            <aside class="convs" [attr.aria-label]="'ASSISTANT.CONVERSATIONS' | translate">
+              <button type="button" class="btn btn-primary btn-sm new" [disabled]="creating()" (click)="newConversation()">
+                @if (creating()) {
+                  <app-spinner [size]="12" />
+                } @else {
+                  <hermes-icon name="plus" [size]="14" />
+                }
+                {{ 'ASSISTANT.NEW' | translate }}
+              </button>
+              <p class="eyebrow">{{ 'ASSISTANT.CONVERSATIONS' | translate }}</p>
+              @if (listLoading() && !conversations().length) {
+                <app-spinner [overlay]="true" />
+              } @else if (listError()) {
+                <div class="panel-error small">
+                  {{ 'COMMON.LOAD_ERROR' | translate }}
+                  <button type="button" class="link-btn" (click)="loadConversations()">{{ 'COMMON.RETRY' | translate }}</button>
+                </div>
+              } @else if (!conversations().length) {
+                <p class="muted small">{{ 'ASSISTANT.NO_CONVERSATIONS' | translate }}</p>
+              } @else {
+                <ul>
+                  @for (conv of conversations(); track conv.id) {
+                    <li>
+                      <button
+                        type="button"
+                        class="conv"
+                        [class.current]="current()?.id === conv.id"
+                        [attr.aria-current]="current()?.id === conv.id ? 'true' : null"
+                        (click)="select(conv.id)"
+                      >
+                        <span class="conv-title truncate">{{ conv.title || ('ASSISTANT.UNTITLED' | translate) }}</span>
+                        <span class="conv-date">{{ conv.updated_at | hDateTime }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </aside>
+
+            <section class="main">
+              @if (currentLoading()) {
+                <app-spinner [overlay]="true" />
+              } @else if (currentError()) {
+                <div class="panel-error row">
+                  <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
+                  <button type="button" class="btn btn-sm" (click)="loadConversations(true)">{{ 'COMMON.RETRY' | translate }}</button>
+                </div>
+              } @else if (current(); as conv) {
+                <div class="tabs" role="tablist">
+                  <button type="button" role="tab" class="tab" [class.active]="tab() === 'chat'" [attr.aria-selected]="tab() === 'chat'" (click)="tab.set('chat')">
+                    <hermes-icon name="message" [size]="14" />{{ 'ASSISTANT.TAB_CHAT' | translate }}
+                  </button>
+                  @if (c.can_prepare) {
+                    <button type="button" role="tab" class="tab" [class.active]="tab() === 'run'" [attr.aria-selected]="tab() === 'run'" (click)="tab.set('run')">
+                      <hermes-icon name="play" [size]="14" />{{ 'ASSISTANT.TAB_RUN' | translate }}
+                    </button>
+                  }
+                </div>
+
+                @if (tab() === 'run' && c.can_prepare) {
+                  <div class="scroll" role="tabpanel">
+                    <app-assistant-operation [conversationId]="conv.id" [capabilities]="c" />
+                  </div>
+                } @else {
+                  <div class="chat" role="tabpanel">
+                    <div class="scroll" #scroller>
+                      @if (!conv.messages.length && !pendingContent()) {
+                        <hermes-empty-state icon="sparkles" title="ASSISTANT.EMPTY_TITLE" message="ASSISTANT.EMPTY" />
+                      }
+                      <ol class="messages" aria-live="polite">
+                        @for (m of conv.messages; track m.id) {
+                          <li class="msg" [class.user]="m.role === 'user'" [class.assistant]="m.role !== 'user'">
+                            <div class="bubble md" [innerHTML]="m.content | markdown"></div>
+                            <span class="meta">{{ m.created_at | hDateTime }}</span>
+                          </li>
+                        }
+                        @if (pendingContent(); as p) {
+                          <li class="msg user pending"><div class="bubble md" [innerHTML]="p | markdown"></div></li>
+                        }
+                        @if (busy()) {
+                          <li class="msg assistant">
+                            <div class="bubble typing" role="status">
+                              <span></span><span></span><span></span>
+                              <span class="sr-only">{{ 'ASSISTANT.THINKING' | translate }}</span>
+                            </div>
+                          </li>
+                        }
+                      </ol>
+                    </div>
+
+                    @if (turnWarning(); as w) {
+                      <p class="panel-warn">{{ w | translate }}</p>
+                    }
+                    @if (turnError(); as err) {
+                      <div class="panel-error row" role="alert">
+                        <hermes-icon name="alert-circle" [size]="15" />
+                        <span>{{ err.key | translate: { code: err.code } }}</span>
+                        @if (canResume()) {
+                          <span class="spacer"></span>
+                          <button type="button" class="btn btn-sm" (click)="retryTurn()">{{ 'COMMON.RETRY' | translate }}</button>
+                        }
+                      </div>
+                    }
+
+                    @switch (chatState()) {
+                      @case ('off') {
+                        <p class="panel-warn">{{ (c.can_prepare ? 'ASSISTANT.CHAT_OFF' : 'ASSISTANT.CHAT_OFF_ONLY') | translate }}</p>
+                      }
+                      @case ('notice') {
+                        <div class="notice">
+                          <hermes-icon name="info" [size]="18" />
+                          <div>
+                            <p class="notice-title">{{ 'ASSISTANT.NOTICE_TITLE' | translate }}</p>
+                            <p>{{ 'ASSISTANT.NOTICE' | translate }}</p>
+                            <button type="button" class="btn btn-primary btn-sm" [disabled]="acknowledging()" (click)="acknowledge()">
+                              @if (acknowledging()) {<app-spinner [size]="12" />}
+                              {{ 'ASSISTANT.NOTICE_ACCEPT' | translate }}
+                            </button>
+                          </div>
+                        </div>
+                      }
+                      @case ('ready') {
+                        <div class="composer">
+                          <label class="sr-only" for="hermes-assistant-input">{{ 'ASSISTANT.PLACEHOLDER' | translate }}</label>
+                          <textarea
+                            id="hermes-assistant-input"
+                            class="input"
+                            rows="2"
+                            [attr.maxlength]="maxChars()"
+                            [placeholder]="'ASSISTANT.PLACEHOLDER' | translate"
+                            [value]="draft()"
+                            (input)="draft.set($any($event.target).value)"
+                            (keydown)="onKeydown($event)"
+                          ></textarea>
+                          <div class="composer-side">
+                            @if (models().length > 1) {
+                              <label class="sr-only" for="hermes-assistant-model">{{ 'ASSISTANT.MODEL' | translate }}</label>
+                              <select id="hermes-assistant-model" class="input model" [value]="model()" (change)="model.set($any($event.target).value)">
+                                @for (m of models(); track m) {
+                                  <option [value]="m" [selected]="m === model()">{{ m }}</option>
+                                }
+                              </select>
+                            }
+                            <button type="button" class="btn btn-primary btn-icon" [disabled]="busy() || !draft().trim()" [attr.aria-label]="'ASSISTANT.SEND' | translate" (click)="send()">
+                              <hermes-icon name="send" [size]="15" />
+                            </button>
+                          </div>
+                        </div>
+                        <p class="hint">{{ 'ASSISTANT.HINT' | translate: { max: maxChars() } }}</p>
+                      }
+                    }
+                  </div>
+                }
+              } @else {
+                <div class="center">
+                  <hermes-empty-state icon="sparkles" title="ASSISTANT.START_TITLE" message="ASSISTANT.START">
+                    <button type="button" class="btn btn-primary" [disabled]="creating()" (click)="newConversation()">
+                      <hermes-icon name="plus" [size]="14" />{{ 'ASSISTANT.NEW' | translate }}
+                    </button>
+                  </hermes-empty-state>
+                </div>
+                @if (turnError(); as err) {
+                  <p class="panel-error">{{ err.key | translate: { code: err.code } }}</p>
+                }
+              }
+            </section>
+          }
+        }
+      </div>
+    </div>
+  }
+</dialog>

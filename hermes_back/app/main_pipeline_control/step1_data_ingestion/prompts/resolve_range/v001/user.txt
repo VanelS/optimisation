@@ -1,0 +1,10 @@
+Instruction du contrôleur, pour la source « {source_name} » :
+
+{instruction}
+
+En-tête déclaré : {header_rows} ligne(s).
+Feuille suggérée : {sheet}
+
+{workbook_summary}
+
+Explore le classeur autant que nécessaire, puis appelle `propose_range`.

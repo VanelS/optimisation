@@ -1,0 +1,64 @@
+@if (session.state() === 'warning') {
+  <div class="overlay backdrop" aria-hidden="true"></div>
+  <section
+    class="modal warning"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="session-warning-title"
+    aria-describedby="session-warning-desc"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown)="onWarningKey($event)"
+  >
+    <div class="modal-body">
+      <span class="ico" aria-hidden="true"><hermes-icon name="clock" [size]="20" /></span>
+      <h2 id="session-warning-title">{{ 'SESSION.WARNING_TITLE' | translate }}</h2>
+      <p id="session-warning-desc" class="muted">{{ 'SESSION.WARNING_MESSAGE' | translate }}</p>
+      <p class="countdown mono" role="timer" [attr.aria-label]="'SESSION.REMAINING' | translate: { time: countdown() }">
+        {{ countdown() }}
+      </p>
+      @if (session.draftSaveFailed()) {
+        <p class="panel-warn">{{ 'SESSION.DRAFTS_NOT_SAVED' | translate }}</p>
+      }
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-primary" cdkFocusInitial (click)="session.stayConnected()">
+        {{ 'SESSION.STAY_CONNECTED' | translate }}
+      </button>
+    </div>
+  </section>
+} @else if (session.hidesContent()) {
+  <div
+    class="lock-screen"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="session-lock-title"
+    tabindex="-1"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
+    <section class="lock-card">
+      <app-hermes-mark [size]="72" />
+      <p class="brand">Hermes</p>
+      <p class="lock-tag mono"><hermes-icon name="lock" [size]="13" />{{ 'SESSION.LOCKED_TAG' | translate }}</p>
+      <h1 id="session-lock-title">{{ 'SESSION.LOCKED_TITLE' | translate }}</h1>
+      @switch (session.state()) {
+        @case ('locking') {
+          <app-spinner label="SESSION.SAVING" />
+        }
+        @case ('reauthenticating') {
+          <app-spinner label="SESSION.REDIRECTING" />
+        }
+        @default {
+          <p class="muted">{{ 'SESSION.LOCKED_MESSAGE' | translate }}</p>
+          @if (session.draftSaveFailed()) {
+            <p class="panel-warn" role="alert">{{ 'SESSION.DRAFTS_NOT_SAVED' | translate }}</p>
+          }
+          <button type="button" class="btn btn-primary connect" cdkFocusInitial (click)="session.reconnect()">
+            {{ 'SESSION.RECONNECT' | translate }}
+          </button>
+        }
+      }
+    </section>
+  </div>
+}

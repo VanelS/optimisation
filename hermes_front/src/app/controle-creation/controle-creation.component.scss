@@ -1,0 +1,134 @@
+@use 'src/styles/charte' as c;
+
+:host {
+  display: block;
+}
+.wizard {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  gap: var(--space-5);
+  &.wide {
+    max-width: none;
+  }
+}
+
+/* ---------- Stepper (01 Name — 02 Ingestion — …) ---------- */
+.stepper {
+  padding: 14px 20px;
+  ol {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    &:last-child {
+      flex: none;
+    }
+    /* connector line */
+    &:not(:last-child)::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      margin: 0 12px;
+      background: var(--border-mid);
+    }
+    &.done:not(:last-child)::after {
+      background: var(--violet-500);
+    }
+  }
+  .wizard.wide & {
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+  }
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--muted);
+  font: 500 var(--text-xs) / 1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  &:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  .done &:hover {
+    background: var(--violet-50);
+  }
+}
+.num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  flex: none;
+  .current & {
+    background: var(--grad-deep);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(123, 53, 176, 0.35);
+  }
+  .done & {
+    background: var(--violet-100);
+    color: var(--violet-800);
+  }
+}
+.current .lbl {
+  color: var(--ink);
+  font-weight: 600;
+}
+.done .lbl {
+  color: var(--violet-800);
+}
+
+/* ---------- Step ---------- */
+.step-head {
+  margin-top: var(--space-2);
+  h2 {
+    font-size: var(--text-lg);
+  }
+  .sub {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}
+.step-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.wizard-nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  .btn {
+    min-width: 104px;
+  }
+}
+
+@include c.below(c.$bp-sm) {
+  .lbl {
+    display: none;
+  }
+  .current .lbl {
+    display: inline;
+  }
+}

@@ -1,0 +1,236 @@
+@let state = previewState();
+<div class="preview">
+  <div class="preview-text" aria-live="polite">
+    @switch (state) {
+      @case ('loading') {
+        <app-spinner label="CONTROLS.CATEGORIZATION_RULES.PREVIEW_LOADING" />
+      }
+      @case ('unavailable') {
+        <span class="muted">{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_UNAVAILABLE' | translate }}</span>
+      }
+      @case ('error') {
+        <span class="text-ko">{{ previewError() ?? ('CONTROLS.CATEGORIZATION_RULES.PREVIEW_ERROR' | translate) }}</span>
+      }
+      @case ('idle') {
+        <span class="muted">{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_IDLE' | translate }}</span>
+      }
+      @default {
+        @if (activity(); as a) {
+          <span>
+            {{
+              'CONTROLS.CATEGORIZATION_RULES.PREVIEW_SUMMARY'
+                | translate
+                  : {
+                      hit: (a.rule_activity.rows_with_hit | hNumber),
+                      total: (a.rule_activity.rows_evaluated | hNumber),
+                      pct: (coverage() | hNumber),
+                      active: a.rule_activity.summary.active_rules,
+                      noHit: a.rule_activity.summary.rules_without_hit,
+                      conflicts: a.rule_activity.summary.rules_in_conflict,
+                    }
+            }}
+          </span>
+          <span class="muted small">
+            {{ (a.run_id ? 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_SOURCE_RUN' : 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_SOURCE_FILE') | translate: { run: a.run_id, file: a.file } }}
+          </span>
+        }
+        @if (state === 'stale') {
+          <span class="chip chip-warn">{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_STALE' | translate }}</span>
+        }
+      }
+    }
+  </div>
+  <div class="row">
+    <button type="button" class="btn btn-sm" [disabled]="state === 'loading'" (click)="previewRequested.emit(null)">
+      <hermes-icon name="eye" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW' | translate }}
+    </button>
+    <button type="button" class="btn btn-sm" [disabled]="checkingColumns()" (click)="columnsCheckRequested.emit()">
+      <hermes-icon name="check" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.CHECK_COLUMNS' | translate }}
+    </button>
+  </div>
+</div>
+
+@if (columnsCheck(); as cc) {
+  <div [class]="cc.columns_missing.length ? 'panel-warn' : 'panel-ok'" role="status">
+    @if (cc.columns_missing.length) {
+      {{ 'CONTROLS.CATEGORIZATION_RULES.COLUMNS_MISSING' | translate: { list: cc.columns_missing.join(', ') } }}
+    } @else {
+      {{ 'CONTROLS.CATEGORIZATION_RULES.COLUMNS_OK' | translate: { count: cc.columns_ok.length } }}
+    }
+    @if (cc.dry_run; as dr) {
+      <span class="block">{{ 'CONTROLS.CATEGORIZATION_RULES.DRY_RUN' | translate: { matched: dr.matched, size: dr.sample_size, pct: (dr.coverage_pct | hNumber) } }}</span>
+    }
+  </div>
+}
+
+<div class="toolbar">
+  <label class="search">
+    <hermes-icon name="search" [size]="14" />
+    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.SEARCH' | translate }}</span>
+    <input type="search" class="input" [placeholder]="'CONTROLS.CATEGORIZATION_RULES.SEARCH' | translate" [value]="query()" (input)="query.set($any($event.target).value)" />
+  </label>
+  <span class="muted small">{{ 'CONTROLS.CATEGORIZATION_RULES.COUNT' | translate: { enabled: enabledCount(), total: rules().length } }}</span>
+  <span class="spacer"></span>
+  <button type="button" class="btn btn-primary btn-sm" (click)="add()">
+    <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.ADD' | translate }}
+  </button>
+</div>
+
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th scope="col" class="num">{{ 'CONTROLS.CATEGORIZATION_RULES.ID' | translate }}</th>
+        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.MACRO' | translate }}</th>
+        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.SUBMACRO' | translate }}</th>
+        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.CONDITIONS' | translate }}</th>
+        <th scope="col" class="num">{{ 'CONTROLS.CATEGORIZATION_RULES.HITS' | translate }}</th>
+        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.ENABLED' | translate }}</th>
+        <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of filtered(); track r.rule_id) {
+        @let h = hits().get(r.rule_id);
+        <tr [class.disabled]="r.enabled === false">
+          <td class="num mono">{{ r.rule_id }}</td>
+          <td>{{ r.macro_category }}</td>
+          <td>{{ r.submacro_category }}</td>
+          <td class="conds">
+            @for (c of r.conditions; track $index) {
+              <code class="cond truncate" [title]="format(c)">{{ format(c) }}</code>
+            }
+          </td>
+          <td class="num">
+            @if (h) {
+              {{ h.hits | hNumber }}
+              @if (h.conflicts) {
+                <span class="chip chip-ko" [title]="'CONTROLS.CATEGORIZATION_RULES.CONFLICT_HINT' | translate: { n: h.conflicts }">{{ 'CONTROLS.CATEGORIZATION_RULES.CONFLICT' | translate }}</span>
+              }
+            } @else {
+              <span class="muted">—</span>
+            }
+          </td>
+          <td>
+            <button
+              type="button"
+              class="chip chip-btn"
+              [class.chip-ok]="r.enabled !== false"
+              [attr.aria-pressed]="r.enabled !== false"
+              [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.TOGGLE_LABEL' | translate: { id: r.rule_id }"
+              (click)="toggled.emit({ ruleId: r.rule_id, enabled: r.enabled === false })"
+            >
+              {{ (r.enabled !== false ? 'CONTROLS.RULES.ACTIVE' : 'CONTROLS.RULES.INACTIVE') | translate }}
+            </button>
+          </td>
+          <td class="actions">
+            <button type="button" class="btn btn-sm btn-icon btn-ghost" (click)="edit(r)" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.EDIT_LABEL' | translate: { id: r.rule_id }" [title]="'COMMON.EDIT' | translate">
+              <hermes-icon name="edit" [size]="14" />
+            </button>
+            <button type="button" class="btn btn-sm btn-icon btn-ghost" (click)="removed.emit(r)" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.DELETE_LABEL' | translate: { id: r.rule_id }" [title]="'COMMON.DELETE' | translate">
+              <hermes-icon name="trash" [size]="14" />
+            </button>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="7" class="empty">
+            {{ (rules().length ? 'CONTROLS.CATEGORIZATION_RULES.NO_MATCH' : 'CONTROLS.CATEGORIZATION_RULES.EMPTY') | translate }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+@if (editing(); as e) {
+  <div class="overlay" (click)="editing.set(null)"></div>
+  <div
+    class="modal edit"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="id + '-title'"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="editing.set(null)"
+  >
+    <form class="modal-form" [formGroup]="form" (ngSubmit)="submit()">
+      <div class="modal-head">
+        <h2 [id]="id + '-title'">
+          {{ (e.rule ? 'CONTROLS.CATEGORIZATION_RULES.EDIT_TITLE' : 'CONTROLS.CATEGORIZATION_RULES.ADD_TITLE') | translate: { id: e.rule?.rule_id } }}
+        </h2>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field">
+            <label [for]="id + '-rid'">{{ 'CONTROLS.CATEGORIZATION_RULES.ID' | translate }}</label>
+            <input [id]="id + '-rid'" class="input mono" type="number" min="1" step="1" formControlName="rule_id" />
+            @if (duplicateId()) {
+              <span class="field-error">{{ 'CONTROLS.CATEGORIZATION_RULES.ERR_DUPLICATE' | translate }}</span>
+            } @else if (form.controls.rule_id.invalid && form.controls.rule_id.touched) {
+              <span class="field-error">{{ 'CONTROLS.CATEGORIZATION_RULES.ERR_ID' | translate }}</span>
+            }
+          </div>
+          <label class="check">
+            <input type="checkbox" formControlName="enabled" />{{ 'CONTROLS.CATEGORIZATION_RULES.ENABLED' | translate }}
+          </label>
+          <div class="field">
+            <label [for]="id + '-macro'">{{ 'CONTROLS.CATEGORIZATION_RULES.MACRO' | translate }}</label>
+            <input [id]="id + '-macro'" class="input" type="text" formControlName="macro_category" />
+            @if (form.controls.macro_category.invalid && form.controls.macro_category.touched) {
+              <span class="field-error">{{ 'COMMON.REQUIRED' | translate }}</span>
+            }
+          </div>
+          <div class="field">
+            <label [for]="id + '-sub'">{{ 'CONTROLS.CATEGORIZATION_RULES.SUBMACRO' | translate }}</label>
+            <input [id]="id + '-sub'" class="input" type="text" formControlName="submacro_category" />
+            @if (form.controls.submacro_category.invalid && form.controls.submacro_category.touched) {
+              <span class="field-error">{{ 'COMMON.REQUIRED' | translate }}</span>
+            }
+          </div>
+          <div class="field full">
+            <label [for]="id + '-conds'">{{ 'CONTROLS.CATEGORIZATION_RULES.CONDITIONS_JSON' | translate }}</label>
+            <textarea [id]="id + '-conds'" class="input mono json" rows="8" spellcheck="false" formControlName="conditions" [attr.aria-describedby]="id + '-conds-help'"></textarea>
+            <span class="muted small" [id]="id + '-conds-help'">{{ 'CONTROLS.CATEGORIZATION_RULES.CONDITIONS_HELP' | translate }}</span>
+            @if (conditionsError(); as err) {
+              <span class="field-error" role="alert">{{ 'CONTROLS.CATEGORIZATION_RULES.ERR_CONDITION' | translate }} {{ err | translate }}</span>
+            } @else if (conditionsPreview().length) {
+              <div class="cond-preview">
+                @for (p of conditionsPreview(); track $index) {
+                  <code class="cond">{{ p }}</code>
+                }
+              </div>
+            }
+          </div>
+        </div>
+        <div class="dialog-preview" aria-live="polite">
+          @if (state === 'loading') {
+            <app-spinner label="CONTROLS.CATEGORIZATION_RULES.PREVIEW_LOADING" />
+          } @else if (state === 'unavailable') {
+            <span class="muted">{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_UNAVAILABLE' | translate }}</span>
+          } @else if (state === 'error') {
+            <span class="text-ko">{{ previewError() ?? ('CONTROLS.CATEGORIZATION_RULES.PREVIEW_ERROR' | translate) }}</span>
+          } @else if (activity(); as a) {
+            <span>
+              {{
+                'CONTROLS.CATEGORIZATION_RULES.PREVIEW_RULE'
+                  | translate: { hits: (draftHits() | hNumber), pct: (coverage() | hNumber) }
+              }}
+            </span>
+          }
+        </div>
+        @if (saveError()) {
+          <div class="panel-error" role="alert">{{ saveError() }}</div>
+        }
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" [disabled]="state === 'loading'" (click)="previewDraft()">
+          <hermes-icon name="eye" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_DRAFT' | translate }}
+        </button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" (click)="editing.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="submit" class="btn btn-primary" [disabled]="saving()">{{ 'COMMON.SAVE' | translate }}</button>
+      </div>
+    </form>
+  </div>
+}

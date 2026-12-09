@@ -1,0 +1,91 @@
+<main class="sso" id="main">
+  <section class="sso-card" [class.wide]="view() === 'drafts'" [attr.aria-busy]="view() === 'checking'">
+    <app-hermes-mark [size]="88" />
+    <h1 class="brand">Hermes</h1>
+    <p class="tagline mono">{{ 'SSO.TAGLINE' | translate }}</p>
+
+    @switch (view()) {
+      @case ('checking') {
+        <app-spinner class="checking" [size]="20" label="SSO.CHECKING" />
+      }
+      @case ('error') {
+        <p class="panel-error" role="alert">{{ errorKey() | translate }}</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" (click)="load()">
+            <hermes-icon name="refresh" [size]="14" />{{ 'COMMON.RETRY' | translate }}
+          </button>
+          @if (errorKey() === 'SSO.ERROR_DRAFTS') {
+            <button type="button" class="btn" (click)="continue()">{{ 'SSO.CONTINUE' | translate }}</button>
+          }
+        </div>
+      }
+      @case ('drafts') {
+        <div class="drafts">
+          <h2>{{ 'SSO.DRAFTS_TITLE' | translate }}</h2>
+          <p class="muted intro">{{ 'SSO.DRAFTS_INTRO' | translate: { count: drafts().length } }}</p>
+
+          <ul class="draft-list">
+            @for (d of drafts(); track d.draft_id) {
+              <li class="draft" [class.busy]="busyId() === d.draft_id">
+                <span class="draft-ico" aria-hidden="true"><hermes-icon name="file" [size]="16" /></span>
+                <div class="draft-main">
+                  <span class="draft-label truncate">{{ d.label || (typeKey(d.draft_type) | translate) }}</span>
+                  <span class="draft-meta">
+                    <span class="chip chip-violet">{{ typeKey(d.draft_type) | translate }}</span>
+                    <span class="mono muted">{{ 'SSO.UPDATED' | translate: { date: (d.updated_at | hDateTime) } }}</span>
+                  </span>
+                </div>
+                <div class="draft-actions">
+                  @if (resumable(d.draft_type)) {
+                    <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="resume(d)">
+                      @if (busyId() === d.draft_id) {
+                        <app-spinner [size]="12" />
+                      }
+                      {{ 'SSO.RESUME' | translate }}
+                    </button>
+                  } @else {
+                    <span class="chip" [title]="'SSO.NOT_RESUMABLE_HINT' | translate">{{ 'SSO.NOT_RESUMABLE' | translate }}</span>
+                  }
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm btn-icon"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'SSO.DISCARD_ONE' | translate: { label: d.label || (typeKey(d.draft_type) | translate) }"
+                    [title]="'SSO.DISCARD' | translate"
+                    (click)="discard(d)"
+                  >
+                    <hermes-icon name="trash" [size]="14" />
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+
+          @if (actionError()) {
+            <p class="panel-error" role="alert">{{ actionError() | translate }}</p>
+          }
+
+          <div class="foot">
+            @if (confirmAll()) {
+              <span class="confirm">{{ 'SSO.DISCARD_ALL_CONFIRM' | translate: { count: drafts().length } }}</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="confirmAll.set(false)">{{ 'COMMON.CANCEL' | translate }}</button>
+              <button type="button" class="btn btn-danger btn-sm" (click)="discardAll()">{{ 'SSO.DISCARD_ALL' | translate }}</button>
+            } @else {
+              <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="confirmAll.set(true)">
+                @if (busyId() === '*') {
+                  <app-spinner [size]="12" />
+                }
+                {{ 'SSO.DISCARD_ALL' | translate }}
+              </button>
+              <span class="spacer"></span>
+              <button type="button" class="btn" [disabled]="busy()" (click)="continue()">
+                {{ 'SSO.CONTINUE' | translate }}<hermes-icon name="arrow-right" [size]="14" />
+              </button>
+            }
+          </div>
+        </div>
+      }
+    }
+  </section>
+</main>

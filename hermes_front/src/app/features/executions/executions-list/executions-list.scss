@@ -1,0 +1,110 @@
+@use 'src/styles/charte' as c;
+
+:host {
+  display: block;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.filters .field.control {
+  flex: 1 1 320px;
+  max-width: 560px;
+}
+.filters .field.status {
+  width: 180px;
+}
+.filters .field.date {
+  width: 160px;
+}
+:host(.scoped) .filters .input {
+  height: 34px;
+}
+.table-wrap {
+  transition: opacity var(--d-fast);
+}
+.table-wrap.busy {
+  opacity: 0.6;
+}
+.table td {
+  font-size: var(--text-sm);
+}
+.table td.control {
+  color: var(--ink);
+}
+/* Narrow cells wrap like the reference layout, so the whole row fits without horizontal scroll. */
+.table td.who {
+  min-width: 130px;
+  max-width: 170px;
+  overflow-wrap: anywhere;
+  color: var(--body);
+  font-size: var(--text-xs);
+}
+.table td.date {
+  min-width: 80px;
+  max-width: 96px;
+}
+.table td.duration {
+  white-space: nowrap;
+}
+.table td.send {
+  max-width: 96px;
+}
+.table td.results {
+  min-width: 250px;
+  max-width: 340px;
+}
+.table th,
+.table td {
+  padding-inline: 10px;
+}
+.chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.chip .sep {
+  width: 1px;
+  height: 12px;
+  margin: 0 2px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.error-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 140px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.table td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.table td.actions .btn + .btn {
+  margin-left: 4px;
+}
+.more {
+  display: flex;
+  justify-content: center;
+}
+.modal.confirm {
+  width: min(480px, calc(100vw - 32px));
+}
+.modal.confirm p {
+  margin: 0;
+}
+
+@include c.below(c.$bp-md) {
+  .filters .field.control,
+  .filters .field.status,
+  .filters .field.date {
+    width: 100%;
+    max-width: none;
+  }
+}

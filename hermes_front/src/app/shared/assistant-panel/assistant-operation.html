@@ -1,0 +1,341 @@
+<ol class="stepper" [attr.aria-label]="'ASSISTANT.RUN.PROGRESS' | translate">
+  @for (s of steps; track s; let i = $index) {
+    <li [class.active]="step() === s" [class.done]="steps.indexOf(step()) > i" [attr.aria-current]="step() === s ? 'step' : null">
+      <span class="num">{{ i + 1 }}</span>{{ 'ASSISTANT.RUN.STEPS.' + s | translate }}
+    </li>
+  }
+</ol>
+
+@if (error(); as err) {
+  <div class="panel-error row" role="alert">
+    <hermes-icon name="alert-circle" [size]="15" />
+    <span>{{ err.key | translate: { code: err.code } }}</span>
+  </div>
+}
+
+@switch (step()) {
+  @case ('control') {
+    <div class="split">
+      <section class="pick">
+        <label class="search">
+          <hermes-icon name="search" [size]="14" />
+          <span class="sr-only">{{ 'ASSISTANT.RUN.SEARCH' | translate }}</span>
+          <input type="search" [placeholder]="'ASSISTANT.RUN.SEARCH' | translate" [value]="query()" (input)="onQuery($any($event.target).value)" />
+        </label>
+        @if (searching() && !results().length) {
+          <app-spinner [overlay]="true" />
+        } @else if (searchError()) {
+          <div class="panel-error row">
+            <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="runSearch()">{{ 'COMMON.RETRY' | translate }}</button>
+          </div>
+        } @else if (!results().length) {
+          <p class="muted small empty-line">{{ 'ASSISTANT.RUN.NO_CONTROL' | translate }}</p>
+        } @else {
+          <ul class="results" [attr.aria-label]="'ASSISTANT.RUN.CONTROLS' | translate">
+            @for (c of results(); track c.control_id) {
+              <li>
+                <button type="button" class="result" [class.selected]="control()?.control_id === c.control_id" [attr.aria-pressed]="control()?.control_id === c.control_id" (click)="selectControl(c)">
+                  <span class="result-label truncate">{{ c.label }}</span>
+                  <span class="result-meta">
+                    <span class="mono">{{ c.control_id }}</span>
+                    @if (c.champion) {
+                      <span class="chip chip-violet mono">{{ c.champion }}</span>
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="detail">
+        @if (!control()) {
+          <p class="muted small empty-line">{{ 'ASSISTANT.RUN.PICK_HINT' | translate }}</p>
+        } @else {
+          <h3>{{ control()!.label }}</h3>
+          <div class="form-row">
+            <div class="field">
+              <label [for]="'op-version-' + conversationId()">{{ 'ASSISTANT.RUN.VERSION' | translate }}</label>
+              <select class="input mono" [id]="'op-version-' + conversationId()" [value]="version()" (change)="setVersion($any($event.target).value)">
+                @for (v of control()!.versions; track v) {
+                  <option [value]="v" [selected]="v === version()">{{ v }}{{ v === control()!.champion ? ' · champion' : '' }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label [for]="'op-date-' + conversationId()">{{ 'ASSISTANT.RUN.CONTROL_DATE' | translate }}</label>
+              <input class="input" type="date" [id]="'op-date-' + conversationId()" [value]="controlDate()" (change)="controlDate.set($any($event.target).value)" />
+            </div>
+          </div>
+
+          @if (detailLoading()) {
+            <app-spinner [overlay]="true" />
+          } @else if (detailError()) {
+            <div class="panel-error row">
+              <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="loadDetail()">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          } @else if (detail(); as d) {
+            <p class="eyebrow">{{ 'ASSISTANT.RUN.SOURCES' | translate }}</p>
+            <ul class="sources">
+              @for (s of d.sources; track s.name) {
+                <li>
+                  <span class="mono">{{ s.name }}</span>
+                  <span class="muted small">{{ s.mode }}{{ s.sheet ? ' · ' + s.sheet : '' }}</span>
+                  <span class="spacer"></span>
+                  <span class="chip" [class.chip-violet]="s.required">{{ (s.required ? 'ASSISTANT.RUN.REQUIRED' : 'ASSISTANT.RUN.OPTIONAL') | translate }}</span>
+                </li>
+              }
+            </ul>
+            @if (d.expected_exports.length) {
+              <p class="eyebrow">{{ 'ASSISTANT.RUN.EXPORTS' | translate }}</p>
+              <div class="chips">
+                @for (x of d.expected_exports; track $index) {
+                  <span class="chip mono">{{ x.kind }} · {{ x.format }}</span>
+                }
+              </div>
+            }
+            @for (b of d.blockers; track $index) {
+              <p class="panel-error issue">{{ issueKey(b.code) | translate: { code: b.code } }} @if (b.source) {<span class="mono">({{ b.source }})</span>}</p>
+            }
+            @for (w of d.warnings; track $index) {
+              <p class="panel-warn issue">{{ issueKey(w.code) | translate: { code: w.code } }} @if (w.source) {<span class="mono">({{ w.source }})</span>}</p>
+            }
+            <div class="actions">
+              <button type="button" class="btn btn-primary" [disabled]="!!d.blockers.length || busy() === 'create'" (click)="start()">
+                @if (busy() === 'create') {<app-spinner [size]="12" />}
+                {{ 'ASSISTANT.RUN.START' | translate }}
+              </button>
+            </div>
+          }
+        }
+      </section>
+    </div>
+
+    @if (operations().length) {
+      <section class="history">
+        <p class="eyebrow">{{ 'ASSISTANT.RUN.PREVIOUS' | translate }}</p>
+        <ul>
+          @for (op of operations(); track op.id) {
+            <li>
+              <span class="mono">{{ op.control_id }}</span>
+              <span class="chip mono">{{ op.version }}</span>
+              <span class="chip" [class.chip-ok]="op.state === 'submitted'" [class.chip-violet]="op.state === 'prepared'" [class.chip-warn]="op.state === 'expired'">
+                {{ 'ASSISTANT.RUN.STATE.' + op.state | translate }}
+              </span>
+              @if (op.run_id) {
+                <span class="mono small muted">{{ op.run_id }}</span>
+              }
+              <span class="spacer"></span>
+              <span class="small muted">{{ op.updated_at | hDateTime }}</span>
+              <button type="button" class="btn btn-sm" (click)="resume(op)">{{ 'ASSISTANT.RUN.RESUME' | translate }}</button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+
+  @case ('sources') {
+    @if (operation(); as op) {
+      <div class="op-head">
+        <div>
+          <h3>{{ control()?.label }}</h3>
+          <p class="muted small">
+            <span class="mono">{{ op.control_id }} · {{ op.version }}</span>
+            @if (op.control_date) {
+              · {{ op.control_date | hDate }}
+            }
+          </p>
+        </div>
+        <span class="chip mono" [attr.title]="op.id">#{{ op.id.slice(0, 8) }} · r{{ op.revision }}</span>
+      </div>
+
+      @if (op.state === 'expired') {
+        <div class="panel-warn row">
+          <span>{{ 'ASSISTANT.RUN.EXPIRED' | translate }}</span><span class="spacer"></span>
+          <button type="button" class="btn btn-sm" (click)="newOperation()">{{ 'ASSISTANT.RUN.START_AGAIN' | translate }}</button>
+        </div>
+      } @else {
+        <p class="muted small">{{ 'ASSISTANT.RUN.SOURCES_HINT' | translate }}</p>
+        @if (inputsLoading() && !inputs().length) {
+          <app-spinner [overlay]="true" />
+        }
+        <ul class="source-pick">
+          @for (s of detail()?.sources ?? []; track s.name) {
+            <li>
+              <div class="source-name">
+                <span class="mono">{{ s.name }}</span>
+                @if (s.required) {
+                  <span class="chip chip-violet">{{ 'ASSISTANT.RUN.REQUIRED' | translate }}</span>
+                }
+                @if (s.sheet) {
+                  <span class="muted small">{{ 'ASSISTANT.RUN.SHEET' | translate: { sheet: s.sheet } }}</span>
+                }
+              </div>
+              <div class="source-input">
+                <label class="sr-only" [for]="'src-' + op.id + '-' + s.name">{{ s.name }}</label>
+                <select class="input" [id]="'src-' + op.id + '-' + s.name" (change)="pick(s.name, $any($event.target).value)">
+                  <option value="" [selected]="!refs()[s.name]">{{ 'ASSISTANT.RUN.CHOOSE_FILE' | translate }}</option>
+                  @for (f of inputs(); track f.ref) {
+                    <option [value]="f.ref" [selected]="refs()[s.name] === f.ref">{{ f.name }} · {{ f.size | hBytes }} · {{ f.modified_at | hDate }}</option>
+                  }
+                </select>
+                <label class="btn btn-sm upload" [class.disabled]="!!uploading()">
+                  @if (uploading() === s.name) {
+                    <app-spinner [size]="12" />
+                  } @else {
+                    <hermes-icon name="upload" [size]="13" />
+                  }
+                  {{ 'ASSISTANT.RUN.UPLOAD' | translate }}
+                  <input type="file" class="sr-only" accept=".xlsx,.xlsm,.xlsb,.csv,.dset" [disabled]="!!uploading()" (change)="upload(s.name, s.sheet, $event)" />
+                </label>
+              </div>
+            </li>
+          }
+        </ul>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" (click)="newOperation()">{{ 'COMMON.CANCEL' | translate }}</button>
+          <button type="button" class="btn btn-primary" [disabled]="!!missingRequired().length || !!busy() || !!uploading()" (click)="prepare()">
+            @if (busy() === 'prepare') {<app-spinner [size]="12" />}
+            {{ 'ASSISTANT.RUN.PREPARE' | translate }}
+          </button>
+        </div>
+        @if (missingRequired().length) {
+          <p class="muted small right">{{ 'ASSISTANT.RUN.MISSING' | translate: { sources: missingRequired().join(', ') } }}</p>
+        }
+      }
+    }
+  }
+
+  @case ('prepared') {
+    @if (operation(); as op) {
+      @if (preparation(); as p) {
+        <div class="op-head">
+          <div>
+            <h3>{{ 'ASSISTANT.RUN.PREPARED_TITLE' | translate }}</h3>
+            <p class="muted small"><span class="mono">{{ op.control_id }} · {{ op.version }}</span></p>
+          </div>
+          <span class="chip chip-ok">{{ 'ASSISTANT.RUN.NO_AI_COST' | translate }}</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>{{ 'ASSISTANT.RUN.SOURCE' | translate }}</th>
+                <th>{{ 'ASSISTANT.RUN.FILE' | translate }}</th>
+                <th class="num">{{ 'ASSISTANT.RUN.ROWS' | translate }}</th>
+                <th>SHA-256</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of sourceRows(); track r.name) {
+                <tr>
+                  <td class="mono">{{ r.name }}</td>
+                  <td class="truncate">{{ inputName(op.sources[r.name]) }}</td>
+                  <td class="num">{{ r.rows | hNumber }}</td>
+                  <td class="mono small" [attr.title]="r.sha">{{ shortSha(r.sha) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <dl class="kv">
+          <dt>{{ 'ASSISTANT.RUN.DEFINITION' | translate }}</dt>
+          <dd class="mono small" [attr.title]="op.preparation?.definition_sha">{{ shortSha(op.preparation?.definition_sha) }}</dd>
+          <dt>{{ 'ASSISTANT.RUN.FINGERPRINT' | translate }}</dt>
+          <dd class="mono small" [attr.title]="op.preparation?.fingerprint">{{ shortSha(op.preparation?.fingerprint) }}</dd>
+          @if (op.expires_at) {
+            <dt>{{ 'ASSISTANT.RUN.VALID_UNTIL' | translate }}</dt>
+            <dd>{{ op.expires_at | hDateTime }}</dd>
+          }
+        </dl>
+        @if (p.expected_exports.length) {
+          <div class="chips">
+            @for (x of p.expected_exports; track $index) {
+              <span class="chip mono">{{ x.kind }} · {{ x.format }}</span>
+            }
+          </div>
+        }
+        @for (b of p.blockers; track $index) {
+          <p class="panel-error issue">{{ issueKey(b.code) | translate: { code: b.code } }} @if (b.source) {<span class="mono">({{ b.source }})</span>}</p>
+        }
+        @for (w of p.warnings; track $index) {
+          <p class="panel-warn issue">{{ issueKey(w.code) | translate: { code: w.code } }} @if (w.source) {<span class="mono">({{ w.source }})</span>}</p>
+        }
+        @if (!canConfirm() && p.ready && !p.blockers.length) {
+          <p class="panel-warn">{{ 'ASSISTANT.RUN.CONFIRM_DISABLED' | translate }}</p>
+        }
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" [disabled]="!!busy()" (click)="editSources()">{{ 'ASSISTANT.RUN.EDIT_SOURCES' | translate }}</button>
+          <button type="button" class="btn btn-primary" [disabled]="!canConfirm() || !!busy()" (click)="confirm()">
+            @if (busy() === 'confirm') {
+              <app-spinner [size]="12" />
+            } @else {
+              <hermes-icon name="play" [size]="13" />
+            }
+            {{ 'ASSISTANT.RUN.CONFIRM' | translate }}
+          </button>
+        </div>
+        <p class="muted small right">{{ 'ASSISTANT.RUN.CONFIRM_HINT' | translate }}</p>
+      }
+    }
+  }
+
+  @case ('submitted') {
+    @if (operation(); as op) {
+      <div class="op-head">
+        <div>
+          <h3>{{ 'ASSISTANT.RUN.SUBMITTED_TITLE' | translate }}</h3>
+          <p class="muted small">
+            <span class="mono">{{ op.control_id }} · {{ op.version }}</span>
+            @if (op.run_id) {
+              · <span class="mono">{{ op.run_id }}</span>
+            }
+          </p>
+        </div>
+        @if (status()?.run_status; as rs) {
+          <hermes-status-badge [status]="rs" />
+        } @else {
+          <app-spinner [size]="14" />
+        }
+      </div>
+
+      @if (summary(); as s) {
+        <div class="kpis">
+          <div class="kpi-mini">
+            <span class="kpi-value">{{ s.n_rows | hNumber }}</span><span class="kpi-label">{{ 'ASSISTANT.RUN.ROWS' | translate }}</span>
+          </div>
+          @for (c of counts(); track c[0]) {
+            <div class="kpi-mini">
+              <span class="kpi-value">{{ c[1] | hNumber }}</span><span class="kpi-label">{{ c[0] | formatLabel }}</span>
+            </div>
+          }
+          @if (s.n_new_ko != null) {
+            <div class="kpi-mini">
+              <span class="kpi-value text-ko">{{ s.n_new_ko | hNumber }}</span><span class="kpi-label">{{ 'ASSISTANT.RUN.NEW_KO' | translate }}</span>
+            </div>
+          }
+        </div>
+        @if (s.error_code) {
+          <p class="panel-error">{{ issueKey(s.error_code) | translate: { code: s.error_code } }}</p>
+        }
+      } @else if (!status()?.is_terminal) {
+        <p class="muted small">{{ 'ASSISTANT.RUN.FOLLOWING' | translate }}</p>
+      }
+      @if (error()) {
+        <button type="button" class="btn btn-sm" (click)="retryStatus()">{{ 'COMMON.RETRY' | translate }}</button>
+      }
+      <div class="actions">
+        <button type="button" class="btn btn-ghost" (click)="newOperation()">{{ 'ASSISTANT.RUN.NEW_RUN' | translate }}</button>
+        @if (op.run_id) {
+          <a class="btn btn-primary" [routerLink]="['/executions', op.run_id]">
+            {{ 'ASSISTANT.RUN.OPEN_EXECUTION' | translate }}<hermes-icon name="arrow-right" [size]="13" />
+          </a>
+        }
+      </div>
+    }
+  }
+}

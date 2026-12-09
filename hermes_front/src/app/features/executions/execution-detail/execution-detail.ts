@@ -1,0 +1,234 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+  WritableSignal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
+import { Observable, Subscription, catchError, of } from 'rxjs';
+import { Api } from '../../../core/api';
+import {
+  ArtifactEntry,
+  ExecutionDetail as ExecutionDetailModel,
+  JudgedRow,
+  RuleSummary,
+  SectionSummary,
+  StepProgress,
+} from '../../../core/models';
+import { EmptyStateComponent } from '../../../shared/empty-state.component';
+import { ExecutionChat } from '../../../shared/execution-chat/execution-chat';
+import { FORMAT_PIPES } from '../../../shared/format.pipes';
+import { IconComponent } from '../../../shared/icon.component';
+import { NodeTimeline } from '../../../shared/node-timeline/node-timeline';
+import { SpinnerComponent } from '../../../shared/spinner.component';
+import { StatusBadgeComponent } from '../../../shared/status-badge.component';
+import { DispositionPanel } from '../../disposition/disposition-panel';
+import { EvaluationPanel } from '../categorization-evaluations/evaluation-panel';
+import { EvaluationView } from '../categorization-evaluations/evaluation-view';
+import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
+import { RowsGrid } from '../rows-grid/rows-grid';
+
+const POLL_MS = 2000;
+const SECTIONS_STEP = 50;
+const CATEGORIZATION = 'manual_entries_categorization';
+/** Failures the user repairs by correcting the mapping and relaunching from the control. */
+export const isMappingError = (error: string | null | undefined): boolean =>
+  /mapping|contradict|correspondance/i.test(error ?? '');
+
+type Load<T> = { data: T | null; error: boolean };
+interface StepView extends StepProgress {
+  depth: number;
+  pct: number | null;
+}
+
+/** Steps in display order (ordinal), children right under their parent. */
+export function orderSteps(steps: StepProgress[]): StepView[] {
+  const sorted = [...steps].sort((a, b) => a.ordinal - b.ordinal);
+  const keys = new Set(sorted.map((s) => s.step_key));
+  const view = (s: StepProgress, depth: number): StepView => ({
+    ...s,
+    depth,
+    pct: s.total ? Math.min(100, Math.round((s.done / s.total) * 100)) : null,
+  });
+  const out: StepView[] = [];
+  for (const root of sorted.filter((s) => !s.parent_key || !keys.has(s.parent_key))) {
+    out.push(view(root, 0));
+    for (const child of sorted.filter((s) => s.parent_key === root.step_key)) out.push(view(child, 1));
+  }
+  return out;
+}
+
+/** One run: live progress until terminal, then results, rows, judgements and artifacts. */
+@Component({
+  selector: 'hermes-execution-detail',
+  imports: [
+    RouterLink,
+    TranslatePipe,
+    ...FORMAT_PIPES,
+    IconComponent,
+    SpinnerComponent,
+    StatusBadgeComponent,
+    EmptyStateComponent,
+    NodeTimeline,
+    RowsGrid,
+    DispositionPanel,
+    RerunConfirmation,
+    EvaluationPanel,
+    EvaluationView,
+    ExecutionChat,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './execution-detail.html',
+  styleUrl: './execution-detail.scss',
+})
+export class ExecutionDetail {
+  protected readonly api = inject(Api);
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
+
+  /** Bound from the `:runId` route parameter. */
+  readonly runId = input.required<string>();
+
+  protected readonly exec = signal<ExecutionDetailModel | null>(null);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly artifacts = signal<Load<ArtifactEntry[]>>({ data: null, error: false });
+  protected readonly rules = signal<Load<RuleSummary[]>>({ data: null, error: false });
+  protected readonly sections = signal<Load<SectionSummary[]>>({ data: null, error: false });
+  protected readonly sectionsShown = signal(SECTIONS_STEP);
+
+  protected readonly panelRows = signal<JudgedRow[] | null>(null);
+  protected readonly evaluateUid = signal<string | null>(null);
+  protected readonly rerunOpen = signal(false);
+  protected readonly rowsMode = signal<'judged' | 'evaluation'>('judged');
+  protected readonly focusKo = signal(0);
+  private readonly grid = viewChild(RowsGrid);
+
+  protected readonly controlId = computed(() => this.exec()?.control_id ?? '');
+  protected readonly isCategorization = computed(() => this.controlId() === CATEGORIZATION);
+  protected readonly isManualEntries = computed(
+    () => this.controlId().includes('manual_entries') || this.controlId().startsWith('ME-'),
+  );
+  protected readonly isSectionSetting = computed(() => this.controlId() === 'section_setting');
+  protected readonly succeeded = computed(() => this.exec()?.status === 'succeeded');
+  protected readonly mappingError = computed(() => isMappingError(this.exec()?.error));
+  protected readonly steps = computed(() => orderSteps(this.exec()?.steps ?? []));
+  protected readonly rulesSorted = computed(() =>
+    [...(this.rules().data ?? [])].sort((a, b) => b.n_ko - a.n_ko || a.rule_name.localeCompare(b.rule_name)),
+  );
+  protected readonly ruleNames = computed(() => (this.rules().data ?? []).map((r) => r.rule_name).sort());
+  protected readonly visibleSections = computed(() => (this.sections().data ?? []).slice(0, this.sectionsShown()));
+
+  private timer?: ReturnType<typeof setTimeout>;
+  private subs = new Subscription();
+  private focusedFor: string | null = null;
+
+  constructor() {
+    effect(() => {
+      const id = this.runId();
+      untracked(() => this.start(id));
+    });
+    effect(() => {
+      if (this.fragment() === 'dispositions' && this.succeeded()) untracked(() => this.focusDispositions(false));
+    });
+    inject(DestroyRef).onDestroy(() => this.stop());
+  }
+
+  private start(id: string): void {
+    this.stop();
+    this.subs = new Subscription();
+    this.exec.set(null);
+    this.loadError.set(null);
+    this.artifacts.set({ data: null, error: false });
+    this.rules.set({ data: null, error: false });
+    this.sections.set({ data: null, error: false });
+    this.sectionsShown.set(SECTIONS_STEP);
+    this.panelRows.set(null);
+    this.evaluateUid.set(null);
+    this.rerunOpen.set(false);
+    this.rowsMode.set('judged');
+    this.focusedFor = null;
+    this.poll(id);
+  }
+
+  private stop(): void {
+    clearTimeout(this.timer);
+    this.subs.unsubscribe();
+  }
+
+  private poll(id: string): void {
+    this.subs.add(
+      this.api.getExecution(id).subscribe({
+        next: (d) => {
+          const wasTerminal = this.exec()?.is_terminal;
+          this.exec.set(d);
+          if (!d.is_terminal) this.timer = setTimeout(() => this.poll(id), POLL_MS);
+          else if (!wasTerminal) this.loadResults(d);
+        },
+        error: (e: HttpErrorResponse) => {
+          if (this.exec()) this.timer = setTimeout(() => this.poll(id), POLL_MS);
+          else this.loadError.set(e.status === 404 ? 'EXECUTIONS.DETAIL.NOT_FOUND' : 'EXECUTIONS.DETAIL.LOAD_ERROR');
+        },
+      }),
+    );
+  }
+
+  private loadResults(d: ExecutionDetailModel): void {
+    this.fetchInto(this.api.listArtifacts(d.run_id), this.artifacts);
+    // A failed run has no judged parquet: its summaries answer 404, so do not ask.
+    if (d.status !== 'succeeded') return;
+    this.fetchInto(this.api.getRulesSummary(d.run_id), this.rules);
+    if (d.control_id === 'section_setting') this.fetchInto(this.api.getSectionsSummary(d.run_id), this.sections);
+  }
+
+  private fetchInto<T>(source: Observable<T>, target: WritableSignal<Load<T>>): void {
+    this.subs.add(
+      source
+        .pipe(catchError((e: HttpErrorResponse) => of(e.status === 404 ? ([] as T) : null)))
+        .subscribe((data) => target.set({ data, error: data === null })),
+    );
+  }
+
+  protected showMoreSections(): void {
+    this.sectionsShown.update((n) => n + SECTIONS_STEP);
+  }
+
+  protected retryResults(): void {
+    const d = this.exec();
+    if (d) this.loadResults(d);
+  }
+
+  protected reloadExecution(): void {
+    this.start(this.runId());
+  }
+
+  /** `#dispositions`: show KO rows and open the first unjudged one. */
+  protected focusDispositions(force: boolean): void {
+    if (!force && this.focusedFor === this.runId()) return;
+    this.focusedFor = this.runId();
+    this.rowsMode.set('judged');
+    this.focusKo.update((n) => n + 1);
+    setTimeout(() => document.getElementById('dispositions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  protected openRows(rows: JudgedRow[]): void {
+    if (rows.length) this.panelRows.set(rows);
+  }
+
+  protected onJudged(): void {
+    this.grid()?.clearSelection();
+    this.grid()?.reload();
+  }
+
+  protected onEvaluationSaved(): void {
+    this.grid()?.reload();
+  }
+}

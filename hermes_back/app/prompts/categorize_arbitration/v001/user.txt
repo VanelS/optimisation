@@ -1,0 +1,3 @@
+Voici le lot d'écritures comptables manuelles à catégoriser / arbitrer :
+
+{entries_json}

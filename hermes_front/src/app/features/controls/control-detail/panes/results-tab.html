@@ -1,0 +1,106 @@
+@let last = store.lastRun();
+<section class="card">
+  <div class="card-head">
+    <div class="head-line">
+      <h2 class="eyebrow">{{ 'CONTROLS.RESULTS.TITLE' | translate }}</h2>
+      @if (last?.started_at) {
+        <span class="small">{{ 'CONTROLS.RESULTS.LAST_EXECUTION' | translate: { date: (last!.started_at | hDateTime) } }}</span>
+        @if (last!.status) {
+          <hermes-status-badge [status]="last!.status!" />
+        }
+      } @else {
+        <span class="small muted">{{ 'CONTROLS.RESULTS.NEVER_RUN' | translate }}</span>
+      }
+    </div>
+  </div>
+
+  @if (!store.lastRunSucceeded()) {
+    <p class="center-msg">{{ 'CONTROLS.RESULTS.NO_SUCCEEDED' | translate }}</p>
+  } @else if (store.rulesSummaryState() === 'unavailable') {
+    <div class="panel-warn" role="status">{{ 'CONTROLS.RESULTS.SUMMARY_UNAVAILABLE' | translate }}</div>
+  }
+
+  @if (store.definitionState() === 'loading' || store.rulesSummaryState() === 'loading') {
+    <app-spinner [overlay]="true" />
+  } @else if (store.definitionState() === 'error' && rows().length === 0) {
+    <div class="panel-error row" role="alert">
+      <span>{{ 'CONTROLS.RESULTS.RULES_ERROR' | translate }}</span>
+      <span class="spacer"></span>
+      @if (store.champion()) {
+        <button type="button" class="btn btn-sm" (click)="store.loadDefinition(store.champion()!)">{{ 'COMMON.RETRY' | translate }}</button>
+      }
+    </div>
+  } @else if (rows().length === 0) {
+    <p class="empty">{{ 'CONTROLS.RESULTS.NO_RULES' | translate }}</p>
+  } @else {
+    <div class="pill-group filter-pills" role="group" [attr.aria-label]="'CONTROLS.RESULTS.FILTER' | translate">
+      @for (f of filters; track f.key) {
+        <button type="button" class="pill" [class.active]="filter() === f.key" [attr.aria-pressed]="filter() === f.key" (click)="filter.set(f.key)">
+          @if (f.dot) {
+            <span [class]="'dot ' + f.dot" aria-hidden="true"></span>
+          }
+          {{ f.label | translate }}
+          @if (f.key === 'all' || store.rulesSummary()) {
+            <span class="n">{{ counts()[f.key] }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'CONTROLS.RESULTS.RULE' | translate }}</th>
+            <th scope="col">{{ 'CONTROLS.RESULTS.STATUS' | translate }}</th>
+            <th scope="col">{{ 'CONTROLS.RESULTS.EXPECTED' | translate }}</th>
+            <th scope="col" class="num">{{ 'CONTROLS.RESULTS.KO_LINES' | translate }}</th>
+            <th scope="col" class="num">{{ 'CONTROLS.RESULTS.PCT_KO' | translate }}</th>
+            <th scope="col">{{ 'CONTROLS.RESULTS.KURE' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visible(); track r.name) {
+            <tr>
+              <td class="rule">{{ r.name }}</td>
+              <td>
+                @if (r.outcome) {
+                  <hermes-status-badge [status]="badge[r.outcome]" />
+                } @else {
+                  <span class="dim">—</span>
+                }
+              </td>
+              <td>
+                @if (r.status === 'ko') {
+                  <span class="chip chip-outline-ko">{{ 'CONTROLS.RESULTS.KO_EXPECTED' | translate }}</span>
+                } @else {
+                  <span class="observation">{{ 'CONTROLS.RESULTS.UNDER_OBSERVATION' | translate }}</span>
+                }
+              </td>
+              <td class="num">{{ r.summary ? (r.summary.n_ko | hNumber) : '—' }}</td>
+              <td class="num">{{ r.summary ? (r.summary.pct_ko | hNumber) + ' %' : '—' }}</td>
+              <td>{{ kure() ?? '—' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="empty">{{ 'CONTROLS.RESULTS.NO_MATCH' | translate }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (store.isSectionSetting() && store.lastRunSucceeded() && store.lastRunId()) {
+  <hermes-section-setting-results [runId]="store.lastRunId()!" />
+}
+
+@if (assistant()) {
+  <section class="card">
+    <h2 class="eyebrow card-title">{{ 'CONTROLS.RESULTS.ASSISTANT' | translate }}</h2>
+    <hermes-execution-chat [runId]="store.lastRunId()" [controlId]="store.controlId()" [embedded]="true" />
+  </section>
+} @else {
+  <hermes-execution-chat [runId]="store.lastRunId()" [controlId]="store.controlId()" />
+}

@@ -1,0 +1,149 @@
+@let rules = store.rules();
+<section class="card">
+  <h2 class="eyebrow card-title">{{ 'CONTROLS.RULES.TITLE' | translate }}</h2>
+
+  <div class="segmented sub-tabs" role="group" [attr.aria-label]="'CONTROLS.RULES.SUB_TABS' | translate">
+    <button type="button" [class.active]="subTab() === 'analysis'" [attr.aria-pressed]="subTab() === 'analysis'" (click)="subTab.set('analysis')">
+      {{ 'CONTROLS.RULES.ANALYSIS_RULES' | translate: { count: rules.length } }}
+    </button>
+    @if (store.isCategorization()) {
+      <button type="button" [class.active]="subTab() === 'categorization'" [attr.aria-pressed]="subTab() === 'categorization'" (click)="subTab.set('categorization')">
+        {{ 'CONTROLS.RULES.CATEGORIZATION_RULES' | translate: { count: catRules()?.length ?? 0 } }}
+      </button>
+    }
+  </div>
+
+  @if (subTab() === 'analysis') {
+    @if (store.definitionState() === 'loading') {
+      <app-spinner [overlay]="true" />
+    } @else if (store.definitionState() === 'error') {
+      <div class="panel-error row" role="alert">
+        <span>{{ 'CONTROLS.RESULTS.RULES_ERROR' | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="store.loadDefinition(store.champion()!)">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    } @else if (rules.length === 0) {
+      <p class="empty">{{ 'CONTROLS.RULES.EMPTY' | translate }}</p>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'CONTROLS.RULES.RULE' | translate }}</th>
+              <th scope="col">{{ 'CONTROLS.RULES.DESCRIPTION' | translate }}</th>
+              <th scope="col">{{ 'CONTROLS.RULES.STATUS' | translate }}</th>
+              <th scope="col">{{ 'CONTROLS.RULES.MODE' | translate }}</th>
+              <th scope="col">{{ 'CONTROLS.RULES.CONDITIONS' | translate }}</th>
+              <th scope="col">{{ 'CONTROLS.RULES.ENABLED' | translate }}</th>
+              <th scope="col" class="num">{{ 'CONTROLS.RULES.KO_LAST_RUN' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rules; track r.name) {
+              @let on = enabled(r);
+              <tr>
+                <td class="rule">{{ r.name }}</td>
+                <td class="desc">{{ describe(r) }}</td>
+                <td class="mono small">{{ r.status }}</td>
+                <td class="mono small">{{ mode(r) }}</td>
+                <td class="nowrap small">{{ 'CONTROLS.RULES.CONDITION_COUNT' | translate: { count: conditionCount(r) } }}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="chip chip-btn"
+                    [class.chip-ok]="on"
+                    [attr.aria-pressed]="on"
+                    [attr.aria-label]="'CONTROLS.RULES.TOGGLE_LABEL' | translate: { rule: r.name }"
+                    [disabled]="!store.champion()"
+                    (click)="pending.set({ kind: 'judge-toggle', rule: r, enable: !on })"
+                  >
+                    {{ (on ? 'CONTROLS.RULES.ACTIVE' : 'CONTROLS.RULES.INACTIVE') | translate }}
+                  </button>
+                </td>
+                <td class="num">
+                  @if (koByRule().has(r.name)) {
+                    {{ koByRule().get(r.name) | hNumber }}
+                  } @else {
+                    <span class="dim">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (store.rulesSummaryState() === 'ready' && store.lastRunId()) {
+        <div class="card-foot">
+          <a [routerLink]="['/executions', store.lastRunId()]">
+            {{ 'CONTROLS.RULES.VIEW_ANOMALIES' | translate: { count: (totalKo() | hNumber) } }}
+          </a>
+        </div>
+      }
+    }
+  } @else {
+    @if (catError()) {
+      <div class="panel-error row" role="alert">
+        <span>{{ 'CONTROLS.CATEGORIZATION_RULES.LOAD_ERROR' | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="loadCategorizationRules()">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    } @else if (catRules() === null) {
+      <app-spinner [overlay]="true" />
+    } @else {
+      <hermes-categorization-rules-panel
+        [rules]="catRules()!"
+        [activity]="activity()"
+        [previewState]="previewState()"
+        [previewError]="previewError()"
+        [columnsCheck]="columnsCheck()"
+        [checkingColumns]="checkingColumns()"
+        [saving]="saving()"
+        [saveError]="saveError()"
+        (toggled)="pending.set({ kind: 'cat-toggle', ruleId: $event.ruleId, enable: $event.enabled })"
+        (saved)="saveRule($event)"
+        (removed)="pending.set({ kind: 'cat-delete', rule: $event })"
+        (previewRequested)="preview($event)"
+        (columnsCheckRequested)="checkColumns()"
+      />
+    }
+  }
+</section>
+
+@if (pending(); as p) {
+  @switch (p.kind) {
+    @case ('judge-toggle') {
+      <hermes-confirm-dialog
+        [title]="p.enable ? 'CONTROLS.RULES.ENABLE_TITLE' : 'CONTROLS.RULES.DISABLE_TITLE'"
+        message="CONTROLS.RULES.TOGGLE_MESSAGE"
+        optionLabel="CONTROLS.RULES.MAKE_CHAMPION"
+        [params]="{ rule: $any(p).rule.name, version: store.champion() }"
+        [busy]="busy()"
+        (confirmed)="confirm(p, $event)"
+        (cancelled)="pending.set(null)"
+      />
+    }
+    @case ('cat-toggle') {
+      <hermes-confirm-dialog
+        [title]="p.enable ? 'CONTROLS.RULES.ENABLE_TITLE' : 'CONTROLS.RULES.DISABLE_TITLE'"
+        message="CONTROLS.RULES.TOGGLE_MESSAGE"
+        optionLabel="CONTROLS.RULES.MAKE_CHAMPION"
+        [params]="{ rule: '#' + $any(p).ruleId, version: store.champion() }"
+        [busy]="busy()"
+        (confirmed)="confirm(p, $event)"
+        (cancelled)="pending.set(null)"
+      />
+    }
+    @case ('cat-delete') {
+      <hermes-confirm-dialog
+        title="CONTROLS.CATEGORIZATION_RULES.DELETE_TITLE"
+        message="CONTROLS.CATEGORIZATION_RULES.DELETE_MESSAGE"
+        confirmLabel="COMMON.DELETE"
+        [params]="{ id: $any(p).rule.rule_id, version: store.champion() }"
+        [danger]="true"
+        [busy]="busy()"
+        (confirmed)="confirm(p, true)"
+        (cancelled)="pending.set(null)"
+      />
+    }
+  }
+}

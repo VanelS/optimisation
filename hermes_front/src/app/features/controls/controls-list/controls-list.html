@@ -1,0 +1,86 @@
+<section class="page">
+  <h1 class="sr-only">{{ 'PAGE_TITLES.CONTROLS' | translate }}</h1>
+
+  <div class="sort-bar" role="group" [attr.aria-label]="'CONTROLS.LIST.SORT_BY' | translate">
+    <span class="muted sort-label">{{ 'CONTROLS.LIST.SORT_BY' | translate }}</span>
+    <div class="pill-group">
+      @for (s of sortKeys; track s.key) {
+        @let active = sort().key === s.key;
+        <button
+          type="button"
+          class="pill"
+          [class.active]="active"
+          [attr.aria-pressed]="active"
+          (click)="setSort(s.key)"
+        >
+          {{ s.label | translate }}
+          @if (active) {
+            <span aria-hidden="true">{{ sort().dir === 'asc' ? '↑' : '↓' }}</span>
+            <span class="sr-only">{{ (sort().dir === 'asc' ? 'CONTROLS.LIST.ASCENDING' : 'CONTROLS.LIST.DESCENDING') | translate }}</span>
+          }
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="panel-error row" role="alert">
+      <span>{{ 'CONTROLS.LIST.LOAD_ERROR' | translate }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  } @else if (controls() === null) {
+    <app-spinner [overlay]="true" />
+  } @else if (controls()!.length === 0) {
+    <section class="card">
+      <hermes-empty-state icon="shield" title="CONTROLS.LIST.EMPTY_TITLE" message="CONTROLS.LIST.EMPTY_MESSAGE">
+        <a class="btn btn-primary" routerLink="/parametres">{{ 'CONTROLS.LIST.CREATE' | translate }}</a>
+      </hermes-empty-state>
+    </section>
+  } @else if (filtered().length === 0) {
+    <section class="card">
+      <hermes-empty-state icon="search" title="CONTROLS.LIST.NO_MATCH_TITLE" message="CONTROLS.LIST.NO_MATCH_MESSAGE">
+        <button type="button" class="btn" (click)="clearSearch()">{{ 'CONTROLS.LIST.CLEAR_SEARCH' | translate }}</button>
+      </hermes-empty-state>
+    </section>
+  } @else {
+    <ul class="grid" role="list">
+      @for (c of visible(); track c.control_id; let i = $index) {
+        <li class="animate-fade-in-up" [style.animation-delay.ms]="i * 30">
+          <a class="card card-interactive ctrl" [routerLink]="['/controls', c.control_id, 'synthese']">
+            <h2 class="title">{{ c.label }}</h2>
+            <span class="mono id truncate">{{ c.control_id }}</span>
+            <span class="chips">
+              @if (c.champion) {
+                <span class="chip mono">{{ c.champion }}</span>
+              }
+              <span class="chip">{{ 'CONTROLS.LIST.VERSIONS_COUNT' | translate: { count: c.versions.length } }}</span>
+            </span>
+            @if (c.source_names.length) {
+              <span class="sources">{{ 'CONTROLS.LIST.SOURCES' | translate: { list: c.source_names.join(', ') } }}</span>
+            }
+            <span class="foot">
+              @if (c.last_execution?.started_at) {
+                {{ 'CONTROLS.LIST.LAST_EXECUTION' | translate: { date: (c.last_execution!.started_at | hDateTime) } }}
+              } @else {
+                {{ 'CONTROLS.LIST.NEVER_RUN' | translate }}
+              }
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+
+    @if (pageCount() > 1) {
+      <nav class="pager" [attr.aria-label]="'CONTROLS.LIST.PAGINATION' | translate">
+        <button type="button" class="btn btn-sm btn-icon" [disabled]="page() === 1" (click)="goTo(page() - 1)" [attr.aria-label]="'COMMON.PREVIOUS' | translate">
+          <hermes-icon name="chevron-left" [size]="14" />
+        </button>
+        <span class="muted small" aria-live="polite">{{ 'COMMON.PAGE_OF' | translate: { page: page(), total: pageCount() } }}</span>
+        <button type="button" class="btn btn-sm btn-icon" [disabled]="page() === pageCount()" (click)="goTo(page() + 1)" [attr.aria-label]="'COMMON.NEXT' | translate">
+          <hermes-icon name="chevron-right" [size]="14" />
+        </button>
+      </nav>
+    }
+  }
+</section>

@@ -1,0 +1,139 @@
+<div class="overlay" (click)="close()" aria-hidden="true"></div>
+<aside
+  class="drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="disposition-title"
+  cdkTrapFocus
+  [cdkTrapFocusAutoCapture]="true"
+>
+  <header class="drawer-head">
+    <div class="head-text">
+      <p class="eyebrow">{{ 'DISPOSITION.EYEBROW' | translate }}</p>
+      <h2 id="disposition-title">
+        @if (single()) {
+          {{ 'DISPOSITION.TITLE_ONE' | translate }}
+        } @else {
+          {{ 'DISPOSITION.TITLE_MANY' | translate: { count: rows().length } }}
+        }
+      </h2>
+      @if (single(); as r) {
+        <p class="mono small muted truncate" [title]="r.identity_key ?? ''">{{ r.identity_key ?? '—' }}</p>
+      }
+    </div>
+    <button type="button" class="btn btn-ghost btn-icon" (click)="close()" [attr.aria-label]="'COMMON.CLOSE' | translate">
+      <hermes-icon name="x" [size]="18" />
+    </button>
+  </header>
+
+  <div class="drawer-body">
+    @if (single(); as r) {
+      <section class="section">
+        <h3>{{ 'DISPOSITION.DOSSIER' | translate }}</h3>
+        <app-categorization-dossier
+          [dossier]="dossier()"
+          [row]="r"
+          [loading]="dossierLoading()"
+          [error]="dossierError()"
+          (reload)="reloadDossier()"
+          (page)="pageDossier($event)"
+        />
+      </section>
+    } @else {
+      <section class="section">
+        <h3>{{ 'DISPOSITION.SELECTION' | translate }}</h3>
+        <ul class="selection">
+          @for (r of rows().slice(0, maxListed); track $index) {
+            <li>
+              <span class="mono truncate" [title]="r.identity_key ?? ''">{{ r.identity_key ?? '—' }}</span>
+              <span class="mono small muted truncate">{{ r.control_rule ?? '—' }}</span>
+              <hermes-status-badge [status]="r.control_status || 'pending'" />
+            </li>
+          }
+        </ul>
+        @if (rows().length > maxListed) {
+          <p class="small muted">{{ 'DISPOSITION.AND_MORE' | translate: { count: rows().length - maxListed } }}</p>
+        }
+      </section>
+    }
+
+    <section class="section">
+      <h3>{{ 'DISPOSITION.JUDGEMENT' | translate }}</h3>
+      @if (skipped()) {
+        <p class="panel-warn small">{{ 'DISPOSITION.SKIPPED' | translate: { count: skipped() } }}</p>
+      }
+      @if (single()?.disposition; as d) {
+        <p class="small">
+          <span class="chip chip-violet">{{ 'DISPOSITION.J_' + d.judgment.toUpperCase() | translate }}</span>
+          {{ d.author ?? '—' }} · {{ d.date | hDate }}
+        </p>
+      }
+      @if (outcome(); as o) {
+        <div class="panel-warn small" role="status">
+          {{ 'DISPOSITION.OUTCOME' | translate: o }}
+          @if (o.conflicts) {
+            <br />{{ 'DISPOSITION.OUTCOME_CONFLICT' | translate }}
+          }
+        </div>
+      }
+      @if (eligible().length) {
+        <form id="disposition-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <fieldset class="choices">
+            <legend class="label">{{ 'DISPOSITION.DECISION' | translate }}</legend>
+            @for (j of judgments; track j) {
+              <label class="choice" [class]="j">
+                <input type="radio" formControlName="judgment" [value]="j" />
+                <span class="choice-text">
+                  <strong>{{ 'DISPOSITION.J_' + j.toUpperCase() | translate }}</strong>
+                  <small>{{ 'DISPOSITION.J_' + j.toUpperCase() + '_HINT' | translate }}</small>
+                </span>
+              </label>
+            }
+          </fieldset>
+          @if (form.controls.judgment.touched && form.controls.judgment.invalid) {
+            <p class="field-error">{{ 'DISPOSITION.DECISION_REQUIRED' | translate }}</p>
+          }
+
+          <div class="field">
+            <label for="disposition-reason">{{ 'DISPOSITION.REASON' | translate }}</label>
+            <textarea
+              id="disposition-reason"
+              class="input"
+              formControlName="reason"
+              rows="4"
+              maxlength="2000"
+              [placeholder]="'DISPOSITION.REASON_PLACEHOLDER' | translate"
+            ></textarea>
+            @if (form.controls.reason.touched && form.controls.reason.invalid) {
+              <p class="field-error">{{ 'DISPOSITION.REASON_REQUIRED' | translate }}</p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="disposition-author">{{ 'DISPOSITION.AUTHOR' | translate }}</label>
+            <input id="disposition-author" class="input" type="text" formControlName="author" maxlength="200" />
+            @if (form.controls.author.touched && form.controls.author.invalid) {
+              <p class="field-error">{{ 'COMMON.REQUIRED' | translate }}</p>
+            }
+          </div>
+        </form>
+      } @else if (!outcome()) {
+        <p class="small muted">{{ 'DISPOSITION.NOTHING_TO_JUDGE' | translate }}</p>
+      }
+    </section>
+  </div>
+
+  <footer class="drawer-foot">
+    <button type="button" class="btn" (click)="close()">
+      {{ (outcome() ? 'COMMON.CLOSE' : 'COMMON.CANCEL') | translate }}
+    </button>
+    @if (eligible().length) {
+      <button type="submit" form="disposition-form" class="btn btn-primary" [disabled]="submitting()">
+        @if (submitting()) {
+          <app-spinner [size]="14" />
+        }
+        {{ (outcome() ? 'DISPOSITION.RETRY_FAILED' : 'DISPOSITION.SUBMIT') | translate: { count: eligible().length } }}
+      </button>
+    }
+  </footer>
+</aside>

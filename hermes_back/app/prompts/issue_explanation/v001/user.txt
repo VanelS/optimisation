@@ -1,0 +1,3 @@
+Contexte : {context_hint}
+Faits (JSON) :
+{facts_json}

@@ -1,0 +1,4 @@
+Contexte : {context_hint}
+
+Message d'erreur technique à reformuler :
+{raw_message}

@@ -1,0 +1,364 @@
+@use 'src/styles/charte' as c;
+
+.current {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  @include c.glass;
+}
+.mode {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.tab .count {
+  height: 18px;
+  padding: 0 6px;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.card-head.pad {
+  padding: var(--space-4) var(--space-5) 0;
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+
+  &.flat {
+    padding: 0;
+  }
+  .panel-error {
+    flex: 1;
+    margin: 0;
+  }
+}
+.id {
+  color: var(--ink);
+  font-weight: 500;
+}
+.block-line {
+  display: block;
+  max-width: 240px;
+}
+.sha {
+  white-space: nowrap;
+}
+.strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.panel-error,
+.panel-warn {
+  margin: var(--space-3) 0 0;
+}
+
+// ---- Import ----
+.kind-hint {
+  margin: var(--space-2) 0 var(--space-3);
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--violet-700);
+
+  .drop-title {
+    color: var(--ink);
+    font-weight: 500;
+  }
+}
+// The real input is visually hidden: show its keyboard focus on the drop zone.
+label.dropzone:has(+ #ml-file:focus-visible) {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--violet-700);
+
+  .mono {
+    color: var(--ink);
+    font-size: var(--text-sm);
+  }
+}
+.field-error {
+  margin: var(--space-2) 0 0;
+}
+app-spinner.block {
+  display: flex;
+  margin-top: var(--space-4);
+}
+.preview {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+
+  .kv dd {
+    max-width: 260px;
+  }
+  .panel-warn,
+  .panel-error {
+    margin: 0;
+  }
+}
+.label {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--label);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.warnings {
+  margin: 0;
+  padding-left: 30px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+// ---- Forms ----
+.inline-form {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+
+  .grow {
+    flex: 1 1 220px;
+  }
+  .seed {
+    flex: 0 0 140px;
+  }
+  .field-error {
+    min-height: 16px;
+    margin: 0;
+  }
+}
+.submit {
+  margin-top: 22px; // aligns with inputs under their labels
+  height: 38px;
+}
+
+// ---- Jobs ----
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 140px;
+}
+.bar {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--violet-50);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--grad-brand);
+    transition: width var(--d-base) var(--ease-out);
+
+    &.done {
+      background: var(--ok);
+    }
+    &.failed {
+      background: var(--ko);
+    }
+  }
+}
+.pulse {
+  margin-right: 2px;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+// ---- Models ----
+.deployed {
+  margin-left: var(--space-2);
+  height: 18px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.report {
+  margin-top: var(--space-4);
+}
+.report-head {
+  margin-bottom: var(--space-2);
+}
+.json {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: #1e1530;
+  color: #e9e1f7;
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+// ---- Deployment ----
+.mode-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+
+  p {
+    margin: 0;
+  }
+}
+.mode-pill {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background: var(--neutral-bg);
+  color: var(--body);
+  font: 600 var(--text-sm) / 1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  &.shadow {
+    background: var(--info-bg);
+    color: var(--info);
+  }
+  &.assist {
+    background: var(--grad-deep);
+    color: #fff;
+    box-shadow: var(--shadow-btn);
+  }
+}
+.promote {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+
+  .eyebrow {
+    margin: 0 0 var(--space-3);
+  }
+  .field-error {
+    min-height: 16px;
+    margin: 0;
+  }
+}
+.confirm {
+  width: min(480px, calc(100vw - 32px));
+
+  p {
+    margin: 0;
+  }
+}
+
+// ---- Drift ----
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  border-bottom: 1px solid var(--border);
+}
+.limits {
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+
+  &.flat {
+    padding: var(--space-4) 0 0;
+  }
+  .eyebrow {
+    margin: 0 0 var(--space-2);
+  }
+  ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+
+// ---- Model drawer ----
+.drawer-head h2 {
+  font-size: 15px;
+  word-break: break-all;
+}
+.drawer-head .eyebrow {
+  margin: 0 0 2px;
+}
+.drawer-body h3 {
+  margin-top: var(--space-2);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+
+  .kpi-value {
+    font-size: 18px;
+  }
+}
+
+@include c.below(c.$bp-lg) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}
+@include c.below(c.$bp-sm) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .submit {
+    margin-top: 0;
+  }
+}

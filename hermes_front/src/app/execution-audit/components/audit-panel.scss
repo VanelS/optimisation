@@ -1,0 +1,87 @@
+/* Shared look of the audit panels (each component gets its own encapsulated copy). */
+:host {
+  display: block;
+}
+.card-head h2 {
+  font-size: 15px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+.metric {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.metric-value {
+  font: 700 20px / 1.15 var(--font-brand);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.metric-value.ko {
+  color: var(--ko);
+}
+.metric-value.warn {
+  color: var(--warn);
+}
+.metric-value.ok {
+  color: var(--ok);
+}
+.metric-label {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.bar {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--violet-50);
+  overflow: hidden;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad-brand);
+}
+.bar.warn > span {
+  background: var(--warn);
+}
+.subhead {
+  margin: var(--space-5) 0 var(--space-3);
+}
+.table td.mono,
+.table th.mono {
+  font-size: var(--text-xs);
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.check.ko {
+  background: var(--ko-bg);
+  color: var(--ko);
+}
+.check .mono {
+  font-size: 11px;
+  opacity: 0.85;
+}
+.kv dd.mono {
+  font-size: var(--text-xs);
+  word-break: break-all;
+}

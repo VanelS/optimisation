@@ -1,0 +1,307 @@
+@if (embedded()) {
+  <section class="chat card flush embedded" [attr.aria-labelledby]="titleId">
+    <ng-container [ngTemplateOutlet]="panel" />
+  </section>
+} @else {
+  <button
+    type="button"
+    class="btn btn-primary fab"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="open()"
+    (click)="openPanel()"
+  >
+    <hermes-icon name="sparkles" [size]="15" />{{ 'CHAT.FAB' | translate }}
+  </button>
+  @if (open()) {
+    <div class="overlay" (click)="close()" aria-hidden="true"></div>
+    <aside
+      class="drawer chat"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-labelledby]="titleId"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="close()"
+    >
+      <ng-container [ngTemplateOutlet]="panel" />
+    </aside>
+  }
+}
+
+<ng-template #panel>
+  <header class="chat-head">
+    <span class="mark" aria-hidden="true"><hermes-icon name="sparkles" [size]="16" /></span>
+    <div class="title">
+      <h2 [id]="titleId">{{ 'CHAT.TITLE' | translate }}</h2>
+      @if (runId(); as run) {
+        <span class="sub mono truncate">{{ run }}</span>
+      }
+    </div>
+    <span class="spacer"></span>
+    @if (runId()) {
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-icon"
+        [class.on]="view() === 'history'"
+        [attr.aria-pressed]="view() === 'history'"
+        [attr.aria-label]="'CHAT.HISTORY' | translate"
+        [attr.title]="'CHAT.HISTORY' | translate"
+        (click)="showHistory()"
+      >
+        <hermes-icon name="history" [size]="16" />
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-icon"
+        [attr.aria-label]="'CHAT.NEW' | translate"
+        [attr.title]="'CHAT.NEW' | translate"
+        (click)="newConversation()"
+      >
+        <hermes-icon name="plus" [size]="16" />
+      </button>
+    }
+    @if (!embedded()) {
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-icon"
+        [attr.aria-label]="'COMMON.CLOSE' | translate"
+        (click)="close()"
+      >
+        <hermes-icon name="x" [size]="16" />
+      </button>
+    }
+  </header>
+
+  @if (runId()) {
+    <div class="context-bar">
+      @if (contextLoading()) {
+        <span class="chip"><app-spinner [size]="10" />{{ 'CHAT.CONTEXT_LOADING' | translate }}</span>
+      } @else if (summary(); as s) {
+        <span class="chip chip-violet" [attr.title]="'CHAT.CONTEXT_HINT' | translate">
+          <hermes-icon name="database" [size]="12" />
+          {{ 'CHAT.CONTEXT_SECTIONS' | translate: { count: (s.kpi.total_sections | hNumber), ko: (s.kpi.n_ko | hNumber), pct: s.kpi.conformity_pct } }}
+        </span>
+      } @else if (execution(); as e) {
+        <span class="chip chip-violet" [attr.title]="'CHAT.CONTEXT_HINT' | translate">
+          <hermes-icon name="database" [size]="12" />
+          <span class="mono">{{ e.control_id }} · {{ e.control_version }}</span>
+          @if (e.n_rows != null) {
+            · {{ 'CHAT.CONTEXT_ROWS' | translate: { rows: (e.n_rows | hNumber), ko: (e.n_ko ?? 0 | hNumber) } }}
+          }
+        </span>
+      } @else {
+        <span class="chip chip-warn">{{ 'CHAT.CONTEXT_UNAVAILABLE' | translate }}</span>
+      }
+      <span class="spacer"></span>
+      @if (auditAvailable()) {
+        <div class="segmented violet" role="group" [attr.aria-label]="'CHAT.MODE' | translate">
+          <button type="button" [class.active]="mode() === 'contextuel'" [attr.aria-pressed]="mode() === 'contextuel'" (click)="mode.set('contextuel')">
+            {{ 'CHAT.MODE_CONTEXT' | translate }}
+          </button>
+          <button type="button" [class.active]="mode() === 'audit'" [attr.aria-pressed]="mode() === 'audit'" (click)="mode.set('audit')">
+            {{ 'CHAT.MODE_AUDIT' | translate }}
+          </button>
+        </div>
+      }
+      @if (models().length) {
+        <label class="model">
+          <span class="sr-only">{{ 'CHAT.MODEL' | translate }}</span>
+          <select class="input" [value]="model()" (change)="model.set($any($event.target).value)">
+            @for (m of models(); track m.key) {
+              <option [value]="m.key" [selected]="m.key === model()">{{ m.label }}</option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+  }
+
+  <div class="chat-body" #scroller>
+    @if (!runId()) {
+      <hermes-empty-state icon="sparkles" title="CHAT.NO_RUN_TITLE" message="CHAT.NO_RUN" />
+    } @else {
+      @switch (view()) {
+        @case ('history') {
+          @if (historyLoading()) {
+            <app-spinner [overlay]="true" />
+          } @else if (historyError()) {
+            <div class="panel-error row">
+              <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="loadHistory()">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          } @else if (!conversations().length) {
+            <hermes-empty-state icon="history" title="CHAT.HISTORY_EMPTY" />
+          } @else {
+            @for (g of groups(); track g.period) {
+              <section class="history-group">
+                <p class="eyebrow">{{ 'CHAT.PERIOD.' + g.period | translate }}</p>
+                <ul>
+                  @for (c of g.items; track c.id) {
+                    <li class="history-item" [class.current]="conversation()?.id === c.id">
+                      @if (confirming() === c.id) {
+                        <span class="confirm-text">{{ 'CHAT.DELETE_ONE_CONFIRM' | translate }}</span>
+                        <span class="spacer"></span>
+                        <button type="button" class="btn btn-sm" (click)="confirming.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+                        <button type="button" class="btn btn-sm btn-danger" (click)="remove(c.id)">{{ 'COMMON.DELETE' | translate }}</button>
+                      } @else {
+                        <button type="button" class="history-open" (click)="select(c.id)">
+                          <span class="history-title truncate">{{ c.title || ('CHAT.UNTITLED' | translate) }}</span>
+                          <span class="history-preview truncate">{{ c.preview }}</span>
+                          <span class="history-meta">{{ c.updated_at | hDateTime }} · {{ 'CHAT.MESSAGES_COUNT' | translate: { count: c.message_count } }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-sm btn-icon"
+                          [attr.aria-label]="'CHAT.DELETE_ONE' | translate"
+                          [attr.title]="'CHAT.DELETE_ONE' | translate"
+                          (click)="confirming.set(c.id)"
+                        >
+                          <hermes-icon name="trash" [size]="14" />
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+            <div class="delete-all">
+              @if (confirming() === 'all') {
+                <span class="confirm-text">{{ 'CHAT.DELETE_ALL_CONFIRM' | translate }}</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-sm" (click)="confirming.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button type="button" class="btn btn-sm btn-danger" (click)="removeAll()">{{ 'CHAT.DELETE_ALL' | translate }}</button>
+              } @else {
+                <button type="button" class="btn btn-sm btn-danger" (click)="confirming.set('all')">
+                  <hermes-icon name="trash" [size]="14" />{{ 'CHAT.DELETE_ALL' | translate }}
+                </button>
+              }
+            </div>
+          }
+        }
+        @case ('evidence') {
+          @if (evidenceFor(); as ev) {
+            <hermes-chat-audit-evidence [conversationId]="ev.conversationId" [messageId]="ev.messageId" (closed)="view.set('chat')" />
+          }
+        }
+        @default {
+          @if (conversationLoading()) {
+            <app-spinner [overlay]="true" />
+          } @else if (conversationError()) {
+            <div class="panel-error row">
+              <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="loadHistory(true)">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          } @else {
+            @if (!messages().length && !pendingQuestion()) {
+              <hermes-empty-state icon="sparkles" title="CHAT.EMPTY_TITLE" message="CHAT.EMPTY" />
+            }
+            <ol class="messages" aria-live="polite">
+              @for (m of messages(); track m.id) {
+                <li class="msg" [class.user]="m.role === 'user'" [class.assistant]="m.role === 'assistant'">
+                  <div class="bubble md" [innerHTML]="m.content | markdown"></div>
+                  @if (m.artifacts.length) {
+                    <div class="artifacts">
+                      @for (a of m.artifacts; track a.name) {
+                        <a class="chip mono" [href]="artifactUrl(a.name)" download>
+                          <hermes-icon name="download" [size]="12" />{{ a.name }} · {{ a.size | hBytes }}
+                        </a>
+                      }
+                    </div>
+                  }
+                  <div class="meta">
+                    <span>{{ m.created_at | hDateTime }}</span>
+                    @if (m.role === 'assistant') {
+                      @if (m.model) {
+                        <span class="mono">{{ m.model }}</span>
+                      }
+                      <span class="spacer"></span>
+                      @if (m.audit_details) {
+                        @if (m.audit_evidence_unavailable) {
+                          <span class="chip chip-warn">{{ 'CHAT.EVIDENCE.UNAVAILABLE_SHORT' | translate }}</span>
+                        } @else {
+                          <button type="button" class="link-btn" (click)="showEvidence(m)">
+                            <hermes-icon name="shield-check" [size]="13" />{{ 'CHAT.EVIDENCE.OPEN' | translate }}
+                          </button>
+                        }
+                      }
+                      <button type="button" class="icon-btn" [attr.aria-label]="'CHAT.COPY' | translate" [attr.title]="'CHAT.COPY' | translate" (click)="copy(m.content)">
+                        <hermes-icon name="copy" [size]="13" />
+                      </button>
+                      @if (m.id === lastAssistantId()) {
+                        <button
+                          type="button"
+                          class="icon-btn"
+                          [disabled]="!canSend()"
+                          [attr.aria-label]="'CHAT.REGENERATE' | translate"
+                          [attr.title]="'CHAT.REGENERATE' | translate"
+                          (click)="regenerate()"
+                        >
+                          <hermes-icon name="refresh" [size]="13" />
+                        </button>
+                      }
+                    }
+                  </div>
+                </li>
+              }
+              @if (pendingQuestion(); as q) {
+                <li class="msg user pending">
+                  <div class="bubble md" [innerHTML]="q | markdown"></div>
+                </li>
+                <li class="msg assistant">
+                  <div class="bubble typing" role="status">
+                    <span></span><span></span><span></span>
+                    <span class="sr-only">{{ 'CHAT.THINKING' | translate }}</span>
+                  </div>
+                </li>
+              }
+            </ol>
+            @if (failed(); as f) {
+              <div class="panel-error row" role="alert">
+                <hermes-icon name="alert-circle" [size]="15" />
+                <span>{{ f.error | translate }}</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-sm" [disabled]="sending()" (click)="retry()">{{ 'COMMON.RETRY' | translate }}</button>
+              </div>
+            }
+          }
+        }
+      }
+    }
+  </div>
+
+  @if (runId() && view() === 'chat') {
+    <footer class="chat-foot">
+      @if (conversation()?.can_send === false) {
+        <p class="panel-warn">
+          {{ (conversation()?.can_send_reason === 'no_exploitable_run' ? 'CHAT.CANNOT_SEND_NO_RUN' : 'CHAT.CANNOT_SEND') | translate }}
+          <button type="button" class="link-btn" (click)="newConversation()">{{ 'CHAT.NEW' | translate }}</button>
+        </p>
+      }
+      <div class="composer">
+        <label class="sr-only" [for]="titleId + '-input'">{{ 'CHAT.PLACEHOLDER' | translate }}</label>
+        <textarea
+          #composer
+          class="input"
+          rows="2"
+          maxlength="4000"
+          [id]="titleId + '-input'"
+          [placeholder]="(mode() === 'audit' ? 'CHAT.PLACEHOLDER_AUDIT' : 'CHAT.PLACEHOLDER') | translate"
+          [value]="draft()"
+          [disabled]="conversation()?.can_send === false"
+          (input)="draft.set($any($event.target).value)"
+          (keydown)="onKeydown($event)"
+        ></textarea>
+        <button
+          type="button"
+          class="btn btn-primary btn-icon send"
+          [disabled]="!canSend() || !draft().trim()"
+          [attr.aria-label]="'CHAT.SEND' | translate"
+          (click)="send()"
+        >
+          <hermes-icon name="send" [size]="15" />
+        </button>
+      </div>
+      <p class="hint">{{ 'CHAT.HINT' | translate }}</p>
+    </footer>
+  }
+</ng-template>

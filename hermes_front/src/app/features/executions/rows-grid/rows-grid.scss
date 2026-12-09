@@ -1,0 +1,97 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.toolbar select.input {
+  height: 32px;
+  width: auto;
+  min-width: 180px;
+}
+.check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--body);
+}
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--violet-50);
+  border: 1px solid var(--violet-100);
+  font-size: var(--text-sm);
+  color: var(--violet-800);
+  animation: fade-in 0.2s both;
+}
+.table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.6);
+  transition: opacity var(--d-fast);
+}
+.table-wrap.busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.table th.check,
+.table td.check {
+  width: 36px;
+  padding-right: 0;
+}
+.table th .sort {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.table th[aria-sort='ascending'] .sort::after {
+  content: ' ↑';
+}
+.table th[aria-sort='descending'] .sort::after {
+  content: ' ↓';
+}
+.table tr.clickable {
+  cursor: pointer;
+}
+.table td.detail,
+.table td.cell {
+  max-width: 320px;
+}
+.table td.detail .truncate,
+.table td.cell .truncate {
+  display: block;
+}
+.table td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+:host(.compact) .table {
+  font-size: var(--text-xs);
+}
+:host(.compact) .table td,
+:host(.compact) .table th {
+  padding: 6px 8px;
+}
+:host(.compact) .table td.cell {
+  max-width: 200px;
+}

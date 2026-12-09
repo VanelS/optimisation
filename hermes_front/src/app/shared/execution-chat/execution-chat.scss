@@ -1,0 +1,196 @@
+@use 'src/styles/charte' as c;
+@use 'chat';
+
+:host {
+  display: block;
+}
+
+.fab hermes-icon {
+  margin-right: 2px;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.drawer.chat {
+  width: min(600px, 100vw);
+  background: linear-gradient(180deg, #fcfaff 0%, #f5effc 100%);
+}
+.embedded {
+  height: min(680px, 75vh);
+}
+
+/* ---------- Head ---------- */
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--grad-deep);
+  color: #fff;
+  box-shadow: var(--shadow-btn);
+}
+.title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.title h2 {
+  font-size: 16px;
+}
+.sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+.btn-icon.on {
+  background: var(--violet-50);
+  color: var(--violet-800);
+}
+
+/* ---------- Context bar ---------- */
+.context-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.55);
+}
+.context-bar .chip {
+  max-width: 100%;
+}
+.model select {
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  width: auto;
+}
+
+/* ---------- Body ---------- */
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@include chat.messages;
+
+/* ---------- History ---------- */
+.history-group .eyebrow {
+  margin: 0 0 6px;
+}
+.history-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 4px 4px 0;
+  border-radius: var(--radius);
+}
+.history-item.current {
+  background: var(--violet-50);
+}
+.history-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.history-open:hover {
+  background: rgba(255, 255, 255, 0.8);
+}
+.history-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.history-preview {
+  font-size: var(--text-xs);
+  color: var(--body);
+}
+.history-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+.confirm-text {
+  padding-left: 10px;
+  font-size: var(--text-xs);
+  color: var(--ko);
+}
+.delete-all {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Composer ---------- */
+.chat-foot {
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.6);
+}
+.chat-foot .panel-warn {
+  margin: 0 0 var(--space-2);
+}
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.composer textarea {
+  min-height: 44px;
+  max-height: 160px;
+  resize: none;
+  field-sizing: content;
+}
+.send {
+  flex: none;
+  height: 40px;
+  width: 40px;
+}
+.hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@include c.below(c.$bp-sm) {
+  .msg {
+    max-width: 100%;
+  }
+}

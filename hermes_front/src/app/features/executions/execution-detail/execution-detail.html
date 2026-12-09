@@ -1,0 +1,371 @@
+<section class="page">
+  <a class="back-link" routerLink="/executions"><hermes-icon name="arrow-left" [size]="12" />{{ 'NAV.EXECUTIONS' | translate }}</a>
+
+  @if (loadError()) {
+    <div class="card">
+      <hermes-empty-state icon="alert-circle" [title]="loadError()!" message="EXECUTIONS.DETAIL.LOAD_HINT">
+        <div class="row">
+          <button type="button" class="btn btn-sm" (click)="reloadExecution()">{{ 'COMMON.RETRY' | translate }}</button>
+          <a class="btn btn-sm" routerLink="/executions">{{ 'NAV.EXECUTIONS' | translate }}</a>
+        </div>
+      </hermes-empty-state>
+    </div>
+  } @else if (!exec()) {
+    <app-spinner [overlay]="true" />
+  } @else {
+    @let e = exec()!;
+    <header class="page-head">
+      <div class="title">
+        <p class="eyebrow">{{ 'EXECUTIONS.DETAIL.EYEBROW' | translate }}</p>
+        <h1 class="mono run-id">{{ e.run_id }}</h1>
+        <div class="meta">
+          <a class="mono" [routerLink]="['/controls', e.control_id]">{{ e.control_id }}</a>
+          <span class="chip mono">{{ e.control_version }}</span>
+          <hermes-status-badge [status]="e.status" />
+          @if (e.parent_run_id) {
+            <span class="small muted">
+              {{ 'EXECUTIONS.DETAIL.RERUN_OF' | translate }}
+              <a class="mono" [routerLink]="['/executions', e.parent_run_id]">{{ e.parent_run_id }}</a>
+            </span>
+          }
+        </div>
+      </div>
+      <div class="actions row">
+        @if (e.is_terminal) {
+          <a class="btn btn-sm" [routerLink]="['/executions', e.run_id, 'audit']">
+            <hermes-icon name="shield-check" [size]="14" />{{ 'EXECUTIONS.DETAIL.AUDIT' | translate }}
+          </a>
+        }
+        @if (e.excel_available) {
+          <a class="btn btn-sm" [href]="api.exportExcelUrl(e.run_id)" download>
+            <hermes-icon name="file-sheet" [size]="14" />{{ 'EXECUTIONS.DETAIL.EXPORT_EXCEL' | translate }}
+          </a>
+        }
+        @if (e.is_terminal) {
+          <button type="button" class="btn btn-primary btn-sm" (click)="rerunOpen.set(true)">
+            <hermes-icon name="refresh" [size]="14" />{{ 'EXECUTIONS.RERUN' | translate }}
+          </button>
+        }
+      </div>
+    </header>
+
+    <div class="card facts">
+      <dl class="facts-grid">
+        <div><dt>{{ 'EXECUTIONS.DETAIL.STARTED' | translate }}</dt><dd>{{ e.started_at | hDateTime }}</dd></div>
+        <div><dt>{{ 'EXECUTIONS.DETAIL.ENDED' | translate }}</dt><dd>{{ e.ended_at | hDateTime }}</dd></div>
+        <div><dt>{{ 'EXECUTIONS.COL_DURATION' | translate }}</dt><dd>{{ e.duration_s | hDuration }}</dd></div>
+        <div>
+          <dt>{{ 'EXECUTIONS.COL_LAUNCHED_BY' | translate }}</dt>
+          <dd class="truncate">{{ e.launched_by_name || e.launched_by || ('COMMON.NOT_RECORDED' | translate) }}</dd>
+        </div>
+        <div><dt>{{ 'EXECUTIONS.DETAIL.CONTROL_DATE' | translate }}</dt><dd>{{ e.control_date | hDate }}</dd></div>
+        <div><dt>{{ 'EXECUTIONS.COL_SEND' | translate }}</dt><dd>{{ e.send_status || '—' }}</dd></div>
+      </dl>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>{{ 'EXECUTIONS.DETAIL.PIPELINE' | translate }}</h2>
+          @if (!e.is_terminal && e.eta_s) {
+            <p class="sub">{{ 'EXECUTIONS.DETAIL.ETA' | translate: { time: (e.eta_s | hDuration) } }}</p>
+          }
+        </div>
+        @if (!e.is_terminal) {
+          <app-spinner [size]="16" label="EXECUTIONS.DETAIL.LIVE" />
+        }
+      </div>
+      <hermes-node-timeline [status]="e.status" [currentNode]="e.current_node" />
+      @if (e.is_stalled) {
+        <p class="panel-warn small stalled" role="status">
+          <hermes-icon name="alert-triangle" [size]="14" />
+          {{ 'EXECUTIONS.DETAIL.STALLED' | translate: { time: (e.last_heartbeat_at | hDateTime) } }}
+        </p>
+      }
+      @if (!succeeded() && steps().length) {
+        <ol class="steps">
+          @for (s of steps(); track s.step_key) {
+            <li class="step" [class.child]="s.depth > 0">
+              <div class="step-head">
+                <span class="step-label">{{ s.label || (s.step_key | formatLabel) }}</span>
+                <hermes-status-badge [status]="s.status" />
+                <span class="spacer"></span>
+                <span class="small muted mono">
+                  @if (s.total) {
+                    {{ s.done | hNumber }} / {{ s.total | hNumber }}
+                  } @else if (s.done) {
+                    {{ s.done | hNumber }}
+                  }
+                  {{ s.unit ?? '' }}
+                </span>
+              </div>
+              @if (s.pct !== null) {
+                <div class="bar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.label || s.step_key">
+                  <span [style.width.%]="s.pct"></span>
+                </div>
+              }
+              @if (s.message) {
+                <p class="small muted">{{ s.message }}</p>
+              }
+            </li>
+          }
+        </ol>
+      }
+    </section>
+
+    @if (e.status === 'failed') {
+      <section class="card failure" role="alert">
+        <div class="row">
+          <hermes-icon name="x-circle" [size]="20" class="text-ko" />
+          <h2>{{ 'EXECUTIONS.DETAIL.FAILED_TITLE' | translate }}</h2>
+        </div>
+        <pre class="error mono">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</pre>
+        @if (mappingError()) {
+          <p class="small">
+            {{ 'EXECUTIONS.DETAIL.MAPPING_HINT' | translate }}
+            <a [routerLink]="['/controls', e.control_id, 'synthese']" [queryParams]="{ launch: 1 }">
+              {{ 'EXECUTIONS.DETAIL.MAPPING_LINK' | translate }} →
+            </a>
+          </p>
+        }
+      </section>
+    }
+
+    @if (succeeded()) {
+      <div class="kpis">
+        <div class="card kpi">
+          <span class="kpi-icon tone-violet"><hermes-icon name="list" [size]="18" /></span>
+          <span><span class="kpi-value">{{ e.n_rows | hNumber }}</span><span class="kpi-label">{{ 'EXECUTIONS.DETAIL.KPI_ROWS' | translate }}</span></span>
+        </div>
+        <div class="card kpi">
+          <span class="kpi-icon tone-ok"><hermes-icon name="check-circle" [size]="18" /></span>
+          <span><span class="kpi-value">{{ e.n_ok | hNumber }}</span><span class="kpi-label">{{ 'STATUS.OK' | translate }}</span></span>
+        </div>
+        <div class="card kpi">
+          <span class="kpi-icon tone-ko"><hermes-icon name="x-circle" [size]="18" /></span>
+          <span><span class="kpi-value">{{ e.n_ko | hNumber }}</span><span class="kpi-label">{{ 'STATUS.KO' | translate }}</span></span>
+        </div>
+        <div class="card kpi">
+          <span class="kpi-icon tone-warn"><hermes-icon name="clock" [size]="18" /></span>
+          <span><span class="kpi-value">{{ e.n_pending | hNumber }}</span><span class="kpi-label">{{ 'STATUS.PENDING' | translate }}</span></span>
+        </div>
+        <div class="card kpi new-ko">
+          <span class="kpi-icon tone-solid"><hermes-icon name="flag" [size]="18" /></span>
+          <span>
+            <span class="kpi-value">{{ e.n_new_ko | hNumber }}</span>
+            <span class="kpi-label">{{ 'EXECUTIONS.DETAIL.KPI_NEW_KO' | translate }}</span>
+          </span>
+          @if (e.n_ko) {
+            <button type="button" class="link-btn small judge" (click)="focusDispositions(true)">{{ 'EXECUTIONS.DETAIL.JUDGE' | translate }} →</button>
+          }
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>{{ 'EXECUTIONS.DETAIL.RULES' | translate }}</h2>
+          @if (rules().data; as list) {
+            <span class="small muted">{{ 'EXECUTIONS.DETAIL.RULES_COUNT' | translate: { count: list.length } }}</span>
+          }
+        </div>
+        @if (rules().error) {
+          <div class="panel-error row">
+            <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+          </div>
+        } @else if (!rules().data) {
+          <app-spinner [overlay]="true" />
+        } @else if (!rulesSorted().length) {
+          <p class="empty">{{ 'EXECUTIONS.DETAIL.NO_RULES' | translate }}</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>{{ 'EXECUTIONS.GRID.RULE' | translate }}</th>
+                  <th class="num">{{ 'STATUS.OK' | translate }}</th>
+                  <th class="num">{{ 'STATUS.KO' | translate }}</th>
+                  <th class="num">{{ 'EXECUTIONS.DETAIL.TOTAL' | translate }}</th>
+                  <th class="pct">{{ 'EXECUTIONS.DETAIL.PCT_KO' | translate }}</th>
+                  <th>{{ 'EXECUTIONS.DETAIL.EXPECTED' | translate }}</th>
+                  <th>{{ 'EXECUTIONS.DETAIL.CURRENT' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rulesSorted(); track r.rule_name) {
+                  <tr>
+                    <td class="mono">{{ r.rule_name }}</td>
+                    <td class="num">{{ r.n_ok | hNumber }}</td>
+                    <td class="num" [class.text-ko]="r.n_ko > 0">{{ r.n_ko | hNumber }}</td>
+                    <td class="num">{{ r.n_total | hNumber }}</td>
+                    <td class="pct">
+                      <span class="meter" aria-hidden="true"><span [style.width.%]="r.pct_ko"></span></span>
+                      <span class="small mono">{{ r.pct_ko }}%</span>
+                    </td>
+                    <td class="small truncate-cell" [title]="r.expected_value ?? ''">{{ r.expected_value || '—' }}</td>
+                    <td class="small truncate-cell" [title]="r.current_value ?? ''">{{ r.current_value || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (isSectionSetting()) {
+        <section class="card">
+          <div class="card-head">
+            <h2>{{ 'EXECUTIONS.DETAIL.SECTIONS' | translate }}</h2>
+            @if (sections().data; as list) {
+              <span class="small muted">{{ 'EXECUTIONS.DETAIL.SECTIONS_COUNT' | translate: { count: list.length } }}</span>
+            }
+          </div>
+          @if (sections().error) {
+            <div class="panel-error row">
+              <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          } @else if (!sections().data) {
+            <app-spinner [overlay]="true" />
+          } @else if (!visibleSections().length) {
+            <p class="empty">{{ 'EXECUTIONS.DETAIL.NO_SECTIONS' | translate }}</p>
+          } @else {
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>{{ 'EXECUTIONS.DETAIL.SECTION' | translate }}</th>
+                    <th>{{ 'EXECUTIONS.DETAIL.SERVICE' | translate }}</th>
+                    <th>{{ 'EXECUTIONS.DETAIL.UNIT_MANAGER' | translate }}</th>
+                    <th>{{ 'EXECUTIONS.DETAIL.SECTION_MANAGER' | translate }}</th>
+                    <th>{{ 'EXECUTIONS.DETAIL.AREA' | translate }}</th>
+                    <th class="num">{{ 'STATUS.KO' | translate }}</th>
+                    <th>{{ 'EXECUTIONS.DETAIL.KO_RULES' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of visibleSections(); track s.identity_key) {
+                    <tr>
+                      <td class="mono">{{ s.identity_key }}</td>
+                      <td class="small">
+                        {{ s.service_actual || '—' }}
+                        @if (s.service_expected && s.service_expected !== s.service_actual) {
+                          <span class="muted"> → {{ s.service_expected }}</span>
+                        }
+                      </td>
+                      <td class="small">{{ s.unit_manager || '—' }}</td>
+                      <td class="small">{{ s.section_manager || '—' }}</td>
+                      <td class="small">{{ s.area || '—' }}</td>
+                      <td class="num" [class.text-ko]="s.n_ko_total > 0">{{ s.n_ko_total | hNumber }}</td>
+                      <td>
+                        <span class="rule-chips">
+                          @for (r of s.rules; track r.rule_name) {
+                            @if (r.status === 'ko') {
+                              <span class="chip chip-ko mono" [title]="r.detail ?? ''">{{ r.rule_name }}</span>
+                            }
+                          }
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (visibleSections().length < (sections().data?.length ?? 0)) {
+              <div class="more">
+                <button type="button" class="btn btn-sm" (click)="showMoreSections()">
+                  {{ 'EXECUTIONS.DETAIL.SHOW_MORE' | translate }}
+                </button>
+              </div>
+            }
+          }
+        </section>
+      }
+
+      <section class="card" id="dispositions">
+        <div class="card-head">
+          <div>
+            <h2>{{ 'EXECUTIONS.DETAIL.ROWS' | translate }}</h2>
+            <p class="sub">{{ (rowsMode() === 'judged' ? 'EXECUTIONS.DETAIL.ROWS_SUB' : 'EXECUTIONS.DETAIL.EVAL_ROWS_SUB') | translate }}</p>
+          </div>
+          @if (isCategorization()) {
+            <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.DETAIL.ROWS_MODE' | translate">
+              <button type="button" [class.active]="rowsMode() === 'judged'" [attr.aria-pressed]="rowsMode() === 'judged'" (click)="rowsMode.set('judged')">
+                {{ 'EXECUTIONS.DETAIL.MODE_JUDGED' | translate }}
+              </button>
+              <button type="button" [class.active]="rowsMode() === 'evaluation'" [attr.aria-pressed]="rowsMode() === 'evaluation'" (click)="rowsMode.set('evaluation')">
+                {{ 'EXECUTIONS.DETAIL.MODE_EVALUATION' | translate }}
+              </button>
+            </div>
+          }
+        </div>
+        <hermes-rows-grid
+          [runId]="e.run_id"
+          [isManualEntries]="isManualEntries()"
+          [evaluationMode]="rowsMode() === 'evaluation'"
+          [ruleNames]="ruleNames()"
+          [focusKo]="focusKo()"
+          (judgeRow)="openRows([$event])"
+          (bulkJudge)="openRows($event)"
+          (evaluateRow)="evaluateUid.set($event)"
+          (evaluationsChanged)="onEvaluationSaved()"
+        />
+      </section>
+
+      @if (isCategorization()) {
+        <section id="evaluations">
+          <hermes-categorization-evaluations [runId]="e.run_id" />
+        </section>
+      }
+    }
+
+    @if (e.is_terminal) {
+      <section class="card">
+        <div class="card-head"><h2>{{ 'EXECUTIONS.DETAIL.ARTIFACTS' | translate }}</h2></div>
+        @if (artifacts().error) {
+          <div class="panel-error row">
+            <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+          </div>
+        } @else if (!artifacts().data) {
+          <app-spinner [overlay]="true" />
+        } @else {
+          <ul class="artifacts">
+            @for (a of artifacts().data; track a.path) {
+              <li>
+                <hermes-icon [name]="a.is_dir ? 'folder' : 'file'" [size]="16" />
+                @if (a.is_dir) {
+                  <span class="mono">{{ a.name }}</span>
+                } @else {
+                  <a class="mono" [href]="api.artifactUrl(e.run_id, a.name)" download>{{ a.name }}</a>
+                }
+                <span class="spacer"></span>
+                <span class="small muted">{{ a.size | hBytes }}</span>
+              </li>
+            } @empty {
+              <li class="muted small">{{ 'EXECUTIONS.DETAIL.NO_ARTIFACTS' | translate }}</li>
+            }
+          </ul>
+        }
+      </section>
+    }
+
+    <hermes-execution-chat [runId]="e.run_id" [controlId]="e.control_id" />
+
+    @if (panelRows(); as rows) {
+      <hermes-disposition-panel
+        [runId]="e.run_id"
+        [rows]="rows"
+        (judged)="onJudged()"
+        (completed)="panelRows.set(null)"
+        (closed)="panelRows.set(null)"
+      />
+    }
+    @if (evaluateUid(); as uid) {
+      <hermes-evaluation-panel [runId]="e.run_id" [rowUid]="uid" (closed)="evaluateUid.set(null)" (saved)="onEvaluationSaved()" />
+    }
+    @if (rerunOpen()) {
+      <app-rerun-confirmation [runId]="e.run_id" (closed)="rerunOpen.set(false)" />
+    }
+  }
+</section>

@@ -1,0 +1,113 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.6);
+}
+.preview-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+}
+.panel-ok {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-brd);
+  color: var(--ok);
+  font-size: var(--text-sm);
+}
+.block {
+  display: block;
+  margin-top: 4px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 260px;
+  color: var(--muted);
+}
+.search hermes-icon {
+  position: absolute;
+  left: 10px;
+}
+.search .input {
+  height: 32px;
+  padding-left: 30px;
+}
+.conds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 460px;
+}
+.cond {
+  display: block;
+  font: 11px / 1.5 var(--font-mono);
+  color: var(--body);
+}
+tr.disabled td {
+  color: var(--muted);
+}
+.chip-btn {
+  border: none;
+  cursor: pointer;
+}
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.modal.edit {
+  width: min(720px, calc(100vw - 32px));
+}
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 64px);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  height: 38px;
+  font-size: var(--text-sm);
+}
+.json {
+  min-height: 180px;
+  font-size: 12px;
+}
+.dialog-preview {
+  font-size: var(--text-sm);
+}
+.dialog-preview:empty {
+  display: none;
+}
+.cond-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--violet-50);
+}

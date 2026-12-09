@@ -1,0 +1,139 @@
+<div class="stack">
+  <section class="card" aria-labelledby="ac-title">
+    <header class="card-head">
+      <div>
+        <h3 id="ac-title"><hermes-icon name="zap" [size]="16" />{{ 'WIZARD.ACTIONS.TITLE' | translate }}</h3>
+        <p class="sub">{{ 'WIZARD.ACTIONS.SUB' | translate }}</p>
+      </div>
+    </header>
+    <div class="add-row" role="group" [attr.aria-label]="'WIZARD.ACTIONS.ADD' | translate">
+      @for (t of types; track t) {
+        <button type="button" class="btn btn-sm" (click)="svc.addAction(t)">
+          <hermes-icon name="plus" [size]="13" />{{ 'WIZARD.ACTIONS.TYPE.' + t | translate }}
+        </button>
+      }
+    </div>
+
+    @for (a of actions(); track a.id) {
+      <article class="action animate-fade-in-up" [attr.aria-label]="'WIZARD.ACTIONS.TYPE.' + a.type | translate">
+        <header class="action-head">
+          <span class="type-icon"><hermes-icon [name]="icons[a.type]" [size]="15" /></span>
+          <strong>{{ 'WIZARD.ACTIONS.TYPE.' + a.type | translate }}</strong>
+          <span class="muted small">{{ 'WIZARD.ACTIONS.HELP.' + a.type | translate }}</span>
+          <span class="spacer"></span>
+          <label class="sr-only" [for]="a.id + '-trigger'">{{ 'WIZARD.ACTIONS.TRIGGER' | translate }}</label>
+          <select
+            class="input trigger"
+            [id]="a.id + '-trigger'"
+            (change)="setTrigger(a.id, triggerSel.value)"
+            #triggerSel
+          >
+            @for (t of triggers; track t) {
+              <option [value]="t" [selected]="a.trigger === t">{{ 'WIZARD.ACTIONS.TRIGGERS.' + t | translate }}</option>
+            }
+          </select>
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon btn-sm"
+            [attr.aria-label]="'WIZARD.ACTIONS.REMOVE' | translate"
+            (click)="svc.removeAction(a.id)"
+          >
+            <hermes-icon name="trash" [size]="14" />
+          </button>
+        </header>
+        <div class="form-grid">
+          @for (f of fields[a.type]; track f.key) {
+            <div class="field" [class.full]="f.kind === 'textarea'">
+              <label [for]="a.id + '-' + f.key">{{ 'WIZARD.ACTIONS.FIELD.' + f.key | translate }}</label>
+              @switch (f.kind) {
+                @case ('select') {
+                  <select class="input" [id]="a.id + '-' + f.key" (change)="svc.setActionConfig(a.id, f.key, sel.value)" #sel>
+                    @for (o of f.options ?? []; track o) {
+                      <option [value]="o" [selected]="a.config[f.key] === o">{{ 'WIZARD.ACTIONS.OPTION.' + o | translate }}</option>
+                    }
+                  </select>
+                }
+                @case ('textarea') {
+                  <textarea
+                    class="input"
+                    rows="2"
+                    [id]="a.id + '-' + f.key"
+                    [class.invalid]="error(a, f.key)"
+                    [value]="a.config[f.key] || ''"
+                    [placeholder]="'WIZARD.ACTIONS.PLACEHOLDER.' + f.key | translate"
+                    (input)="svc.setActionConfig(a.id, f.key, area.value)"
+                    #area
+                  ></textarea>
+                }
+                @default {
+                  <input
+                    class="input"
+                    [class.mono]="f.mono"
+                    [id]="a.id + '-' + f.key"
+                    [class.invalid]="error(a, f.key)"
+                    [attr.aria-invalid]="!!error(a, f.key)"
+                    [value]="a.config[f.key] || ''"
+                    [placeholder]="'WIZARD.ACTIONS.PLACEHOLDER.' + f.key | translate"
+                    (input)="svc.setActionConfig(a.id, f.key, text.value)"
+                    #text
+                  />
+                }
+              }
+              @if (error(a, f.key); as err) {
+                <p class="field-error"><hermes-icon name="alert-circle" [size]="13" />{{ err | translate }}</p>
+              }
+            </div>
+          }
+        </div>
+      </article>
+    } @empty {
+      <p class="empty-line">{{ 'WIZARD.ACTIONS.NONE' | translate }}</p>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="sc-title">
+    <header class="card-head">
+      <div>
+        <h3 id="sc-title"><hermes-icon name="calendar" [size]="16" />{{ 'WIZARD.SCHEDULING.TITLE' | translate }}</h3>
+        <p class="sub">
+          {{ 'WIZARD.SCHEDULING.SUB' | translate: { frequency: (frequency() ? ('WIZARD.FREQUENCY.' + frequency() | translate) : '—') } }}
+        </p>
+      </div>
+    </header>
+    <div class="sched-grid">
+      <label class="check">
+        <input type="checkbox" [checked]="scheduling().active" (change)="svc.setScheduling({ active: activeBox.checked })" #activeBox />
+        {{ 'WIZARD.SCHEDULING.ACTIVE' | translate }}
+      </label>
+      <div class="field">
+        <label for="sc-offset">{{ 'WIZARD.SCHEDULING.OFFSET' | translate }}</label>
+        <input
+          id="sc-offset"
+          class="input offset mono"
+          type="number"
+          min="0"
+          max="31"
+          step="1"
+          [disabled]="!scheduling().active"
+          [class.invalid]="!schedulingOk()"
+          [value]="scheduling().dueOffsetDays"
+          (input)="setOffset(offset.value)"
+          #offset
+        />
+      </div>
+      <label class="check">
+        <input
+          type="checkbox"
+          [disabled]="!scheduling().active"
+          [checked]="scheduling().dueInBusinessDays"
+          (change)="svc.setScheduling({ dueInBusinessDays: biz.checked })"
+          #biz
+        />
+        {{ 'WIZARD.SCHEDULING.BUSINESS_DAYS' | translate }}
+      </label>
+    </div>
+    @if (!schedulingOk()) {
+      <p class="field-error" role="alert"><hermes-icon name="alert-circle" [size]="13" />{{ 'WIZARD.SCHEDULING.ERR_OFFSET' | translate }}</p>
+    }
+  </section>
+</div>

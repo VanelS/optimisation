@@ -1,0 +1,83 @@
+<section class="page wizard" [class.wide]="step() === 1">
+  <header class="page-head">
+    <h1>{{ 'WIZARD.TITLE' | translate }}</h1>
+  </header>
+
+  <nav class="card stepper" [attr.aria-label]="'WIZARD.STEPS.LABEL' | translate">
+    <ol>
+      @for (s of steps; track s.label; let i = $index) {
+        <li [class.current]="i === step()" [class.done]="i < step()">
+          <button
+            type="button"
+            class="step"
+            [disabled]="i >= step()"
+            [attr.aria-current]="i === step() ? 'step' : null"
+            (click)="goTo(i)"
+          >
+            <span class="num mono">
+              @if (i < step() && svc.isStepValid(i)) {
+                <hermes-icon name="check" [size]="12" [stroke]="2.6" />
+              } @else {
+                {{ i < 9 ? '0' + (i + 1) : i + 1 }}
+              }
+            </span>
+            <span class="lbl">{{ s.label | translate }}</span>
+          </button>
+        </li>
+      }
+    </ol>
+  </nav>
+
+  <header class="step-head">
+    <h2>{{ current().title | translate }}</h2>
+    <p class="sub">{{ current().sub | translate }}</p>
+  </header>
+
+  <div class="step-body">
+    @switch (step()) {
+      @case (0) {
+        <app-step-naming [showErrors]="showErrors()" />
+      }
+      @case (1) {
+        <app-loader-page [embedded]="true" />
+        @if (showErrors() && !svc.isStepValid(1)) {
+          <p class="field-error" role="alert">
+            <hermes-icon name="alert-circle" [size]="13" />{{ 'WIZARD.INGESTION.ERR_NO_SOURCE' | translate }}
+          </p>
+        }
+      }
+      @case (2) {
+        <app-step-logic [showErrors]="showErrors()" />
+      }
+      @case (3) {
+        <app-step-actions [showErrors]="showErrors()" />
+      }
+    }
+  </div>
+
+  @if (createError(); as err) {
+    <div class="panel-error" role="alert">{{ err.key | translate: err.params }}</div>
+  }
+
+  <footer class="wizard-nav">
+    @if (step() > 0) {
+      <button type="button" class="btn" (click)="previous()">
+        <hermes-icon name="arrow-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
+      </button>
+    }
+    @if (step() < last) {
+      <button type="button" class="btn btn-primary" (click)="next()">
+        {{ 'COMMON.NEXT' | translate }}<hermes-icon name="arrow-right" [size]="14" />
+      </button>
+    } @else {
+      <button type="button" class="btn btn-primary" [disabled]="creating()" (click)="create()">
+        @if (creating()) {
+          <app-spinner [size]="14" />
+        } @else {
+          <hermes-icon name="check" [size]="14" />
+        }
+        {{ 'WIZARD.CREATE' | translate }}
+      </button>
+    }
+  </footer>
+</section>

@@ -1,0 +1,176 @@
+{
+  "PLANNING": {
+    "RISK_LEVEL": "Risk level",
+    "RISK_NONE": "— None —",
+    "RISK": {
+      "LOW": "Low",
+      "MEDIUM": "Medium",
+      "HIGH": "High",
+      "CRITICAL": "Critical"
+    },
+    "VIEW": {
+      "LABEL": "Planning view",
+      "GANTT": "Gantt",
+      "LIST": "List",
+      "CALENDAR": "Calendar"
+    },
+    "EXPORT_CSV": "Export CSV",
+    "SAVE": "Save planning",
+    "SAVING": "Saving…",
+    "SAVED": "Planning saved — champion version {{version}}",
+    "SAVE_ERROR": "Could not save the planning.",
+    "DIRTY": "Unsaved changes",
+    "INVALID": "Fix the highlighted steps before saving.",
+    "COL": {
+      "NAME": "Step",
+      "RESPONSIBLE": "Responsible",
+      "START": "Start",
+      "END": "End",
+      "STATUS": "Status",
+      "TRIGGER": "Trigger"
+    },
+    "STEP_STATUS": {
+      "pending": "Pending",
+      "in_progress": "In progress",
+      "done": "Done",
+      "blocked": "Blocked"
+    },
+    "TRIGGER": {
+      "NONE": "— None —",
+      "data_collection": "Data collection",
+      "execution": "Execution",
+      "anomaly_review": "Anomaly review",
+      "remediation": "Remediation",
+      "validation": "Validation",
+      "closure": "Closure"
+    },
+    "GANTT": {
+      "EMPTY": "No dates set — add dates in the List view to display the Gantt chart.",
+      "TODAY": "Today",
+      "UNDATED": "Steps without dates:"
+    },
+    "CALENDAR": {
+      "PREV": "Previous month",
+      "NEXT": "Next month",
+      "TODAY": "Today",
+      "MORE": "+{{count}} more"
+    },
+    "LIST": {
+      "ADD": "Add step",
+      "EMPTY": "No steps yet. Add the first step of this control's planning.",
+      "MOVE_UP": "Move up",
+      "MOVE_DOWN": "Move down",
+      "REMOVE": "Remove step",
+      "NAME_PLACEHOLDER": "Step name"
+    },
+    "ERR": {
+      "NAME_REQUIRED": "Name is required.",
+      "NAME_TOO_LONG": "200 characters maximum.",
+      "END_BEFORE_START": "End date must be on or after the start date."
+    },
+    "HISTORY": {
+      "TITLE": "Journal",
+      "SUB": "Business events recorded for this control, newest first.",
+      "COVERAGE": "Partial coverage: only events recorded since the journal was enabled are listed; earlier actions may be missing.",
+      "COVERAGE_SINCE": "Recorded since {{date}}.",
+      "EMPTY": "No event recorded for this control yet.",
+      "LOAD_MORE": "Load more",
+      "END": "End of journal",
+      "COL": {
+        "DATE": "Date",
+        "ACTION": "Action",
+        "AUTHOR": "Author",
+        "ORIGIN": "Origin",
+        "RESULT": "Result",
+        "DESCRIPTION": "Description",
+        "RUN": "Execution"
+      },
+      "ORIGIN": {
+        "user": "User",
+        "system": "System"
+      },
+      "ACTIONS": {
+        "execution": "Execution",
+        "rerun_submitted": "Rerun",
+        "execution_deleted": "Execution deleted",
+        "version_created": "Version created",
+        "version_deleted": "Version deleted",
+        "champion_changed": "Champion changed",
+        "control_created": "Control created",
+        "planning_updated": "Planning updated",
+        "rules_updated": "Rules updated",
+        "source_validated": "Source validated",
+        "dry_run": "Dry run",
+        "input_imported": "File imported",
+        "mapping_assistance": "Mapping assistance",
+        "mapping_corrected": "Mapping corrected",
+        "evidence_uploaded": "Evidence uploaded",
+        "evidence_downloaded": "Evidence downloaded",
+        "evidence_deleted": "Evidence deleted",
+        "disposition_created": "Judgement recorded",
+        "disposition_revoked": "Judgement revoked",
+        "export_excel": "Excel export",
+        "artifact_downloaded": "Artifact downloaded",
+        "assistant_execution_submitted": "Assistant execution"
+      },
+      "RESULTS": {
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "submitted": "Submitted",
+        "completed": "Completed",
+        "interrupted": "Interrupted"
+      }
+    },
+    "SS": {
+      "META_ERROR": "Results of this execution are not available.",
+      "KPI_LABEL": "Key figures",
+      "KPI": {
+        "SECTIONS": "Sections",
+        "CONFORMITY": "Service conformity",
+        "ANOM_SERVICE": "Service anomalies",
+        "ANOM_UNIT_MGR": "Unit mgr anomalies",
+        "ANOM_SEC_MGR": "Section mgr anomalies"
+      },
+      "GROUPS_LABEL": "Result groups",
+      "VIEWS_LABEL": "Views",
+      "SEARCH": "Search all columns…",
+      "CLEAR_FILTERS": "Clear filters",
+      "RANGE": "Rows {{from}}–{{to}} of {{total}}",
+      "DIAGNOSTIC": "Rule diagnostics",
+      "FILTER": "Filter…",
+      "FILTER_COL": "Filter {{col}}",
+      "RULE_COUNTS": "{{ko}} KO · {{pending}} pending · {{ok}} OK",
+      "EMPTY_FILTERED": "No row matches the search or filters.",
+      "EMPTY_VIEW": "This view has no rows for this execution.",
+      "PAGINATION": "Pagination",
+      "GROUP": {
+        "overview": "Overview",
+        "anomalies": "Anomalies",
+        "controls": "Controls",
+        "reporting": "Reporting"
+      },
+      "VIEW": {
+        "analysis_base": "Analysis base",
+        "anomalies_service": "Service",
+        "anomalies_unit_mgr": "Unit manager",
+        "anomalies_sec_mgr": "Section manager",
+        "reporting_service": "By service",
+        "reporting_carto_ccc": "By area",
+        "service_stats": "Service statistics",
+        "control_service": "Service check",
+        "control_manager": "Manager check",
+        "control_financing": "Financing tick",
+        "control_books": "Section/sub-section coherency"
+      },
+      "RULE": {
+        "service": "Service coherency",
+        "unit_mgr": "FDI unit manager",
+        "section_mgr": "FDI section manager",
+        "mgr_hierarchy": "Manager hierarchy",
+        "financing": "Financing tick",
+        "unit_mgr_authorized": "Authorised unit manager list",
+        "books_coherency": "Section/sub-section coherency"
+      }
+    }
+  }
+}

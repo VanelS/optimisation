@@ -1,0 +1,219 @@
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>{{ 'ANALYTICS.TITLE' | translate }}</h1>
+      <p class="range mono">{{ rangeLabel() }}</p>
+    </div>
+  </header>
+
+  <section class="card filters-card" [attr.aria-label]="'ANALYTICS.FILTERS' | translate">
+    <div class="filter-group" role="group" aria-labelledby="an-period">
+      <span class="eyebrow" id="an-period">{{ 'ANALYTICS.PERIOD.LABEL' | translate }}</span>
+      <div class="pill-group">
+        @for (p of periods; track p.value) {
+          <button type="button" class="pill" [class.active]="period() === p.value" [attr.aria-pressed]="period() === p.value" (click)="setPeriod(p.value)">
+            {{ p.key | translate }}
+          </button>
+        }
+      </div>
+    </div>
+    <span class="divider" aria-hidden="true"></span>
+    <div class="filter-group" role="group" aria-labelledby="an-group">
+      <span class="eyebrow" id="an-group">{{ 'ANALYTICS.GROUP.LABEL' | translate }}</span>
+      <div class="pill-group">
+        @for (g of groupings; track g.value) {
+          <button type="button" class="pill" [class.active]="grouping() === g.value" [attr.aria-pressed]="grouping() === g.value" (click)="grouping.set(g.value)">
+            {{ g.key | translate }}
+          </button>
+        }
+      </div>
+    </div>
+    @if (period() === 'custom') {
+      <div class="custom">
+        <div class="field">
+          <label for="an-from">{{ 'COMMON.FROM' | translate }}</label>
+          <input id="an-from" type="date" class="input" [class.invalid]="customInvalid()" [value]="customFrom()" [max]="customTo()" (change)="setCustom('from', $event)" />
+        </div>
+        <div class="field">
+          <label for="an-to">{{ 'COMMON.TO' | translate }}</label>
+          <input id="an-to" type="date" class="input" [class.invalid]="customInvalid()" [value]="customTo()" [min]="customFrom()" (change)="setCustom('to', $event)" />
+        </div>
+        @if (customInvalid()) {
+          <span class="field-error" role="alert">{{ 'ANALYTICS.PERIOD.INVALID' | translate }}</span>
+        }
+      </div>
+    }
+  </section>
+
+  @if (error()) {
+    <div class="panel-error error-row" role="alert">
+      <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span>
+      <button type="button" class="btn btn-sm" (click)="retry()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  }
+
+  <div class="kpis" [attr.aria-busy]="loading()">
+    <hermes-analytics-kpi-card tone="ok" icon="check-circle" label="STATUS.OK" [value]="totals().ok" />
+    <hermes-analytics-kpi-card tone="ko" icon="x-circle" label="STATUS.KO" [value]="totals().ko" />
+    <hermes-analytics-kpi-card tone="pending" icon="alert-circle" label="STATUS.PENDING" [value]="totals().pending" />
+    <hermes-analytics-kpi-card tone="total" icon="zap" label="ANALYTICS.KPI.EXECUTIONS" [value]="totals().executions" />
+  </div>
+
+  <section class="card controls-card">
+    <h2 class="eyebrow-title" id="an-controls">{{ 'ANALYTICS.CONTROLS.TITLE' | translate }}</h2>
+    @if (chips().length) {
+      <div class="chips" role="group" aria-labelledby="an-controls">
+        @for (c of chips(); track c.id) {
+          <button type="button" class="ctl-chip" [class.active]="selected().has(c.id)" [attr.aria-pressed]="selected().has(c.id)" (click)="toggleControl(c.id)">
+            @if (c.code) {
+              <span class="code mono">{{ c.code }}</span>
+            }
+            <span class="truncate">{{ c.label }}</span>
+          </button>
+        }
+      </div>
+    } @else if (!loading()) {
+      <p class="hint">{{ 'ANALYTICS.CONTROLS.NONE' | translate }}</p>
+    }
+    @if (selected().size) {
+      <p class="hint">
+        {{ 'ANALYTICS.CONTROLS.SELECTED' | translate: { count: selected().size } }}
+        <button type="button" class="link-btn" (click)="clearSelection()">{{ 'COMMON.CLEAR' | translate }}</button>
+      </p>
+    } @else {
+      <p class="hint">{{ 'ANALYTICS.CONTROLS.NO_FILTER' | translate }}</p>
+    }
+  </section>
+
+  <section class="card chart-card">
+    <header class="card-head">
+      <div>
+        <h2>{{ chartKeys().title | translate }}</h2>
+        <p class="sub">{{ chartKeys().sub | translate }}</p>
+      </div>
+      <span class="chip mono">{{ rangeLabel() }}</span>
+    </header>
+    @if (loading()) {
+      <app-spinner [overlay]="true" />
+    } @else if (!points().length) {
+      <hermes-empty-state icon="chart" message="ANALYTICS.CHART.EMPTY" />
+    } @else {
+      <hermes-analytics-chart [points]="points()" [title]="chartKeys().title | translate" />
+    }
+  </section>
+
+  <section id="reporting" class="section" aria-labelledby="an-reporting">
+    <header class="section-head">
+      <div>
+        <h2 id="an-reporting">{{ 'ANALYTICS.REPORTING.TITLE' | translate }}</h2>
+        <p class="sub">{{ 'ANALYTICS.REPORTING.SUB' | translate }}</p>
+      </div>
+      @if (ssRuns().length) {
+        <div class="run-select">
+          <label for="an-run" class="mono muted">{{ 'ANALYTICS.REPORTING.EXECUTION' | translate }}</label>
+          <select id="an-run" class="input mono" (change)="reportRun.set(selectValue($event))">
+            @for (r of ssRuns(); track r.run_id) {
+              <option [value]="r.run_id" [selected]="r.run_id === reportRun()">{{ runLabel(r.run_id) }}</option>
+            }
+          </select>
+        </div>
+      }
+    </header>
+
+    @if (ssRunsLoading()) {
+      <section class="card"><app-spinner [overlay]="true" /></section>
+    } @else if (ssRunsError()) {
+      <p class="panel-error" role="alert">{{ 'COMMON.LOAD_ERROR' | translate }}</p>
+    } @else if (!ssRuns().length) {
+      <section class="card"><hermes-empty-state icon="chart" message="ANALYTICS.REPORTING.NO_RUN" /></section>
+    } @else {
+      <div class="report-grid">
+        @for (card of reportCards(); track card.key) {
+          <section class="card report-card">
+            <header class="card-head">
+              <div>
+                <h3>{{ 'ANALYTICS.REPORTING.' + card.key + '_TITLE' | translate }}</h3>
+                <p class="sub">{{ 'ANALYTICS.REPORTING.' + card.key + '_SUB' | translate }}</p>
+              </div>
+              <span class="chip chip-ok mono"><hermes-icon name="check-circle" [size]="12" />section_setting</span>
+            </header>
+            @if (reportLoading()) {
+              <app-spinner [overlay]="true" />
+            } @else if (reportError()) {
+              <p class="panel-error" role="alert">{{ 'COMMON.LOAD_ERROR' | translate }}</p>
+            } @else if (!card.items.length) {
+              <hermes-empty-state icon="chart" message="ANALYTICS.REPORTING.EMPTY" />
+            } @else {
+              @let title = 'ANALYTICS.REPORTING.' + card.key + '_TITLE' | translate;
+              <hermes-analytics-bar-chart [items]="card.items" [title]="title" />
+              <hermes-analytics-donut class="donut" [items]="card.items" [title]="title" />
+            }
+          </section>
+        }
+      </div>
+
+      <section class="compare" aria-labelledby="an-compare">
+        <header class="section-head">
+          <div>
+            <h2 id="an-compare">{{ 'ANALYTICS.COMPARE.TITLE' | translate }}</h2>
+            <p class="sub">{{ 'ANALYTICS.COMPARE.SUB' | translate }}</p>
+          </div>
+        </header>
+        <div class="card compare-pickers">
+          <div class="field">
+            <label for="an-a" class="mono">{{ 'ANALYTICS.COMPARE.A' | translate }}</label>
+            <select id="an-a" class="input mono" (change)="compareA.set(selectValue($event))">
+              <option value="" [selected]="!compareA()">{{ 'COMMON.SELECT' | translate }}</option>
+              @for (r of ssRuns(); track r.run_id) {
+                <option [value]="r.run_id" [selected]="r.run_id === compareA()">{{ runLabel(r.run_id) }}</option>
+              }
+            </select>
+          </div>
+          <button type="button" class="btn btn-icon btn-ghost swap" (click)="swap()" [attr.aria-label]="'ANALYTICS.COMPARE.SWAP' | translate" [title]="'ANALYTICS.COMPARE.SWAP' | translate">
+            <hermes-icon name="compare" [size]="16" />
+          </button>
+          <div class="field">
+            <label for="an-b" class="mono">{{ 'ANALYTICS.COMPARE.B' | translate }}</label>
+            <select id="an-b" class="input mono" (change)="compareB.set(selectValue($event))">
+              <option value="" [selected]="!compareB()">{{ 'COMMON.SELECT' | translate }}</option>
+              @for (r of ssRuns(); track r.run_id) {
+                <option [value]="r.run_id" [selected]="r.run_id === compareB()">{{ runLabel(r.run_id) }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        @if (!compareReady()) {
+          <div class="compare-empty">
+            <hermes-empty-state icon="chart" message="ANALYTICS.COMPARE.EMPTY" />
+          </div>
+        } @else if (compareLoading()) {
+          <section class="card"><app-spinner [overlay]="true" /></section>
+        } @else if (compareError()) {
+          <p class="panel-error" role="alert">{{ 'COMMON.LOAD_ERROR' | translate }}</p>
+        } @else if (comparison(); as c) {
+          <div class="report-grid">
+            <section class="card">
+              <header class="card-head"><h3>{{ 'ANALYTICS.COMPARE.BY_SERVICE' | translate }}</h3></header>
+              <hermes-analytics-comparison-chart
+                [rows]="c.service"
+                [labelA]="runLabel(compareA())"
+                [labelB]="runLabel(compareB())"
+                [title]="'ANALYTICS.COMPARE.BY_SERVICE' | translate"
+              />
+            </section>
+            <section class="card">
+              <header class="card-head"><h3>{{ 'ANALYTICS.COMPARE.BY_AREA' | translate }}</h3></header>
+              <hermes-analytics-comparison-chart
+                [rows]="c.area"
+                [labelA]="runLabel(compareA())"
+                [labelB]="runLabel(compareB())"
+                [title]="'ANALYTICS.COMPARE.BY_AREA' | translate"
+              />
+            </section>
+          </div>
+        }
+      </section>
+    }
+  </section>
+</div>

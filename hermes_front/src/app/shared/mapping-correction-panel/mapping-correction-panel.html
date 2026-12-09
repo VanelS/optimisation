@@ -1,0 +1,128 @@
+@if (loading()) {
+  <app-spinner label="CONTROLS.MAPPING.LOADING" />
+} @else if (loadError()) {
+  <div class="panel-error row" role="alert">
+    <span>{{ loadError()! | translate }}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm" (click)="reload()">{{ 'COMMON.RETRY' | translate }}</button>
+  </div>
+} @else if (result(); as res) {
+  @if (res.status === 'valid') {
+    <p class="ok small">{{ 'CONTROLS.MAPPING.VALID' | translate }}</p>
+  } @else {
+    @let s = summary();
+    <section class="panel" [attr.aria-labelledby]="id + '-title'">
+      <header class="head">
+        <hermes-icon name="alert-triangle" [size]="16" />
+        <h3 [id]="id + '-title'">{{ 'CONTROLS.MAPPING.TITLE' | translate }}</h3>
+        <span class="muted small">{{ 'CONTROLS.MAPPING.SUMMARY' | translate: { total: s.total, macro: s.macro, submacro: s.submacro } }}</span>
+      </header>
+      <p class="muted small intro">{{ 'CONTROLS.MAPPING.INTRO' | translate }}</p>
+
+      <div class="row">
+        <button type="button" class="btn btn-sm" [disabled]="asking() || nextBatch() === 0" (click)="askNext()">
+          <hermes-icon name="sparkles" [size]="14" />
+          {{ (nextBatch() ? 'CONTROLS.MAPPING.ASK_AI' : 'CONTROLS.MAPPING.ALL_EXPLAINED') | translate: { n: nextBatch() } }}
+        </button>
+        @if (asking()) {
+          <app-spinner [size]="14" />
+        }
+        <span class="muted small">{{ 'CONTROLS.MAPPING.EXPLAINED' | translate: { done: assistance().size, total: s.total } }}</span>
+      </div>
+      @if (askError()) {
+        <p class="field-error" role="alert">{{ askError()! | translate }}</p>
+      }
+
+      <ul class="diags">
+        @for (d of diagnostics(); track d.diagnostic_id) {
+          @let a = assistance().get(d.diagnostic_id);
+          @let draft = drafts().get(d.diagnostic_id);
+          <li class="diag">
+            <div class="d-head">
+              <code class="cell">{{ d.sheet }}!{{ d.cell }}</code>
+              <span class="chip">{{ ('CONTROLS.MAPPING.DIM_' + d.dimension.toUpperCase()) | translate }}</span>
+              <span class="msg">{{ d.message }}</span>
+            </div>
+            <code class="formula" [class.struck]="!!draft">{{ d.original_formula }}</code>
+            @if (draft) {
+              <div class="draft">
+                <span class="chip chip-ok">{{ 'CONTROLS.MAPPING.CORRECTED' | translate }}</span>
+                <code class="formula">{{ draft }}</code>
+              </div>
+            }
+            @if (a) {
+              <div class="ai">
+                <p><hermes-icon name="sparkles" [size]="12" /> {{ a.explanation }}</p>
+                @if (a.suggested_formula) {
+                  <code class="formula">{{ a.suggested_formula }}</code>
+                }
+                <span [class]="'chip ' + (a.status === 'suggestion_valid' ? 'chip-ok' : a.status === 'suggestion_invalid' ? 'chip-ko' : '')">
+                  {{ ('CONTROLS.MAPPING.STATUS_' + a.status.toUpperCase()) | translate }}
+                </span>
+                @for (w of a.warnings; track $index) {
+                  <p class="warn small">{{ w }}</p>
+                }
+              </div>
+            }
+            <div class="d-actions">
+              @if (suggestion(d) && draft !== suggestion(d)) {
+                <button type="button" class="btn btn-sm" (click)="setDraft(d, suggestion(d))">{{ 'CONTROLS.MAPPING.USE_SUGGESTION' | translate }}</button>
+              }
+              <button type="button" class="btn btn-sm" (click)="openEdit(d)">
+                <hermes-icon name="edit" [size]="12" />{{ 'CONTROLS.MAPPING.EDIT' | translate }}
+              </button>
+              @if (draft) {
+                <button type="button" class="btn btn-sm btn-ghost" (click)="setDraft(d, null)">{{ 'CONTROLS.MAPPING.DISCARD' | translate }}</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+
+      <footer class="foot">
+        <label class="confirm">
+          <input type="checkbox" [checked]="confirmed()" [disabled]="!drafts().size" (change)="confirmed.set($any($event.target).checked)" />
+          {{ 'CONTROLS.MAPPING.CONFIRM' | translate: { n: drafts().size } }}
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!drafts().size || !confirmed() || publishing()" (click)="publish()">
+          {{ 'CONTROLS.MAPPING.PUBLISH' | translate }}
+        </button>
+      </footer>
+      @if (publishError()) {
+        <div class="panel-error" role="alert">{{ publishError()! | translate }}</div>
+      }
+    </section>
+  }
+}
+
+@if (editing(); as d) {
+  <div class="overlay" (click)="editing.set(null)"></div>
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="id + '-edit'"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="editing.set(null); $event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h2 [id]="id + '-edit'">{{ 'CONTROLS.MAPPING.EDIT_TITLE' | translate: { cell: d.sheet + '!' + d.cell } }}</h2>
+    </div>
+    <div class="modal-body">
+      <p class="small">{{ d.message }}</p>
+      <div class="field">
+        <span class="label">{{ 'CONTROLS.MAPPING.ORIGINAL' | translate }}</span>
+        <code class="formula">{{ d.original_formula }}</code>
+      </div>
+      <div class="field">
+        <label [for]="id + '-formula'">{{ 'CONTROLS.MAPPING.NEW_FORMULA' | translate }}</label>
+        <textarea [id]="id + '-formula'" class="input mono" rows="6" spellcheck="false" [value]="editText()" (input)="editText.set($any($event.target).value)"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" (click)="editing.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+      <button type="button" class="btn btn-primary" [disabled]="!editText().trim()" (click)="saveEdit()">{{ 'COMMON.SAVE' | translate }}</button>
+    </div>
+  </div>
+}

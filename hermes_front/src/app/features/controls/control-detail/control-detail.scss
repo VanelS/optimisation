@@ -1,0 +1,43 @@
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.head-main h1 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.id {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.head-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.tabs {
+  margin-top: calc(-1 * var(--space-2));
+}
+.tab {
+  text-decoration: none;
+}
+.tab:hover {
+  text-decoration: none;
+}
+.count {
+  color: var(--muted);
+  font-weight: 400;
+}
+.tab.active .count {
+  color: inherit;
+}

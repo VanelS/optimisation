@@ -1,0 +1,146 @@
+{
+  "WIZARD": {
+    "TITLE": "Créer un contrôle",
+    "CREATE": "Créer le contrôle",
+    "CREATED": "Contrôle {{id}} créé ({{version}})",
+    "ERR_EXISTS": "Un contrôle avec l'identifiant « {{id}} » existe déjà. Choisissez un autre identifiant technique.",
+    "ERR_CREATE": "Le contrôle n'a pas pu être créé. Veuillez réessayer.",
+    "STEPS": {
+      "LABEL": "Étapes de création",
+      "NAME": "Nom",
+      "INGESTION": "Ingestion",
+      "LOGIC": "Logique de contrôle",
+      "ACTIONS": "Actions"
+    },
+    "NAMING": {
+      "TITLE": "Nommer le contrôle",
+      "SUB": "Définissez les métadonnées clés de votre contrôle financier.",
+      "NAME": "Nom du contrôle",
+      "NAME_PLACEHOLDER": "Ex. : Rapprochement des positions JV3",
+      "CODE": "Code du contrôle",
+      "CONTROL_ID": "Identifiant technique",
+      "CONTROL_ID_PLACEHOLDER": "ex. : section_parameterization",
+      "DESCRIPTION": "Description",
+      "DESCRIPTION_PLACEHOLDER": "Décrivez l'objectif et le périmètre de ce contrôle…",
+      "FAMILY": "Famille de contrôle",
+      "CRITICALITY": "Criticité",
+      "FREQUENCY": "Fréquence",
+      "OWNER": "Propriétaire du contrôle",
+      "OWNER_PLACEHOLDER": "Prénom NOM",
+      "ERR_CODE": "Format attendu : 2 à 6 majuscules, un tiret, puis 3 à 10 majuscules ou chiffres (ex. UC-012)",
+      "ERR_ID": "Minuscules, chiffres et soulignés uniquement, en commençant par une lettre",
+      "ERR_TOO_LONG": "Trop long ({{max}} caractères maximum)"
+    },
+    "FAMILY": {
+      "reconciliation": "Rapprochement",
+      "completeness": "Exhaustivité",
+      "consistency": "Cohérence",
+      "referential": "Référentiel / paramétrage",
+      "valuation": "Valorisation",
+      "manual_entries": "Écritures manuelles"
+    },
+    "CRITICALITY": {
+      "low": "Faible",
+      "medium": "Moyenne",
+      "high": "Élevée",
+      "critical": "Critique"
+    },
+    "FREQUENCY": {
+      "monthly": "Mensuelle",
+      "quarterly": "Trimestrielle",
+      "semi-annual": "Semestrielle",
+      "annual": "Annuelle"
+    },
+    "INGESTION": {
+      "TITLE": "Charger les données",
+      "SUB": "Chaque jeu de données validé devient une source du contrôle.",
+      "ERR_NO_SOURCE": "Validez au moins un jeu de données pour continuer."
+    },
+    "LOGIC": {
+      "TITLE": "Définir la logique de contrôle",
+      "SUB": "Décrivez la règle, générez le SQL qui l'applique et choisissez les colonnes qui identifient une anomalie.",
+      "SPEC_TITLE": "Spécification métier",
+      "SPEC_SUB": "Expliquez simplement ce que le contrôle doit détecter.",
+      "SPEC_PLACEHOLDER": "Ex. : signaler chaque section sans section manager, ou dont le service diffère du référentiel des book managers.",
+      "SPEC_MIN": "{{min}} caractères minimum",
+      "CONTEXT": "{{sources}} source(s) · {{columns}} colonne(s) envoyée(s) comme contexte",
+      "GENERATE": "Générer",
+      "GENERATING": "Génération…",
+      "GEN_ERROR": "La génération SQL est indisponible pour le moment. Veuillez réessayer.",
+      "SQL_TITLE": "Transformation SQL",
+      "SQL_SUB": "Requête générée, relue et ajustée par vous. Sans SQL, une source unique est lue telle quelle.",
+      "SQL_REF": "Référence de la requête",
+      "NO_SQL": "Aucune transformation",
+      "SQL_PLACEHOLDER": "Générez d'abord une requête à partir de la spécification métier.",
+      "SQL_EDIT_HINT": "Le moteur exécute cette requête générée. Modifiez la règle métier et régénérez pour la changer.",
+      "CLEAR_SQL": "Retirer la requête",
+      "ERR_SQL": "Plusieurs sources doivent être combinées par une requête SQL générée.",
+      "IDENTITY_TITLE": "Colonnes d'identité",
+      "IDENTITY_SUB": "Colonnes qui identifient une anomalie d'une exécution à l'autre.",
+      "SELECTED": "{{count}} sélectionnée(s)",
+      "NO_SOURCES": "Aucune source pour l'instant",
+      "NO_SOURCES_HINT": "Validez des jeux de données à l'étape Ingestion pour choisir les colonnes d'identité.",
+      "ERR_IDENTITY": "Sélectionnez au moins une colonne d'identité."
+    },
+    "ACTIONS": {
+      "STEP_TITLE": "Choisir les actions",
+      "STEP_SUB": "Ce qui se passe après chaque exécution, et quand le contrôle est attendu.",
+      "TITLE": "Actions",
+      "SUB": "Le rapport Excel est toujours produit ; ajoutez des actions de suivi si besoin.",
+      "ADD": "Ajouter une action",
+      "NONE": "Aucune action de suivi : les résultats sont seulement écrits dans le rapport Excel.",
+      "REMOVE": "Retirer cette action",
+      "TRIGGER": "Déclenchement",
+      "TRIGGERS": {
+        "on_ko": "En cas d'anomalies",
+        "always": "Après chaque exécution"
+      },
+      "TYPE": {
+        "email": "E-mail",
+        "ticket": "Ticket",
+        "pdf_report": "Rapport PDF",
+        "webhook": "Webhook",
+        "block": "Bloquer la clôture"
+      },
+      "HELP": {
+        "email": "Envoyer le résultat à une liste de diffusion",
+        "ticket": "Ouvrir un ticket de remédiation",
+        "pdf_report": "Produire un PDF à partir d'un modèle de rapport",
+        "webhook": "Notifier un système externe",
+        "block": "Empêcher la clôture de la période"
+      },
+      "FIELD": {
+        "recipients": "Destinataires",
+        "subject": "Objet",
+        "queue": "File",
+        "priority": "Priorité",
+        "template_id": "Modèle de rapport",
+        "url": "URL",
+        "reason": "Message de blocage"
+      },
+      "PLACEHOLDER": {
+        "recipients": "controles@entreprise.fr; responsable@entreprise.fr",
+        "subject": "[Hermes] Résultat du contrôle",
+        "queue": "FIN-CONTROLES",
+        "template_id": "pack_controle_mensuel",
+        "url": "https://",
+        "reason": "Clôture bloquée tant que les anomalies ne sont pas justifiées."
+      },
+      "OPTION": {
+        "low": "Basse",
+        "medium": "Moyenne",
+        "high": "Haute"
+      },
+      "ERR_RECIPIENTS": "Saisissez des adresses e-mail valides séparées par des virgules ou des points-virgules",
+      "ERR_URL": "Saisissez une URL sécurisée commençant par https://"
+    },
+    "SCHEDULING": {
+      "TITLE": "Planification",
+      "SUB": "Fréquence : {{frequency}} (définie à l'étape Nom).",
+      "ACTIVE": "Planifier ce contrôle",
+      "OFFSET": "Échéance (jours après la fin de période)",
+      "BUSINESS_DAYS": "Compter uniquement les jours ouvrés",
+      "ERR_OFFSET": "Saisissez un nombre entier de jours entre 0 et 31."
+    }
+  }
+}

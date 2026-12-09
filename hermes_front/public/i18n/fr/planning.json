@@ -1,0 +1,176 @@
+{
+  "PLANNING": {
+    "RISK_LEVEL": "Niveau de risque",
+    "RISK_NONE": "— Aucun —",
+    "RISK": {
+      "LOW": "Bas",
+      "MEDIUM": "Moyen",
+      "HIGH": "Élevé",
+      "CRITICAL": "Critique"
+    },
+    "VIEW": {
+      "LABEL": "Vue du planning",
+      "GANTT": "Gantt",
+      "LIST": "Liste",
+      "CALENDAR": "Calendrier"
+    },
+    "EXPORT_CSV": "Exporter en CSV",
+    "SAVE": "Enregistrer le planning",
+    "SAVING": "Enregistrement…",
+    "SAVED": "Planning enregistré — version champion {{version}}",
+    "SAVE_ERROR": "Impossible d’enregistrer le planning.",
+    "DIRTY": "Modifications non enregistrées",
+    "INVALID": "Corrigez les étapes signalées avant d’enregistrer.",
+    "COL": {
+      "NAME": "Étape",
+      "RESPONSIBLE": "Responsable",
+      "START": "Début",
+      "END": "Fin",
+      "STATUS": "Statut",
+      "TRIGGER": "Déclencheur"
+    },
+    "STEP_STATUS": {
+      "pending": "En attente",
+      "in_progress": "En cours",
+      "done": "Terminée",
+      "blocked": "Bloquée"
+    },
+    "TRIGGER": {
+      "NONE": "— Aucun —",
+      "data_collection": "Collecte des données",
+      "execution": "Exécution",
+      "anomaly_review": "Revue des anomalies",
+      "remediation": "Remédiation",
+      "validation": "Validation",
+      "closure": "Clôture"
+    },
+    "GANTT": {
+      "EMPTY": "Aucune date renseignée — ajoutez des dates dans la vue Liste pour afficher le Gantt.",
+      "TODAY": "Aujourd’hui",
+      "UNDATED": "Étapes sans date :"
+    },
+    "CALENDAR": {
+      "PREV": "Mois précédent",
+      "NEXT": "Mois suivant",
+      "TODAY": "Aujourd’hui",
+      "MORE": "+{{count}} autre(s)"
+    },
+    "LIST": {
+      "ADD": "Ajouter une étape",
+      "EMPTY": "Aucune étape. Ajoutez la première étape du planning de ce contrôle.",
+      "MOVE_UP": "Monter",
+      "MOVE_DOWN": "Descendre",
+      "REMOVE": "Supprimer l’étape",
+      "NAME_PLACEHOLDER": "Nom de l’étape"
+    },
+    "ERR": {
+      "NAME_REQUIRED": "Le nom est obligatoire.",
+      "NAME_TOO_LONG": "200 caractères maximum.",
+      "END_BEFORE_START": "La date de fin doit être postérieure ou égale à la date de début."
+    },
+    "HISTORY": {
+      "TITLE": "Journal",
+      "SUB": "Événements métier enregistrés pour ce contrôle, du plus récent au plus ancien.",
+      "COVERAGE": "Couverture partielle : seuls les événements enregistrés depuis l’activation du journal sont listés ; des actions antérieures peuvent manquer.",
+      "COVERAGE_SINCE": "Enregistré depuis le {{date}}.",
+      "EMPTY": "Aucun événement enregistré pour ce contrôle.",
+      "LOAD_MORE": "Charger plus",
+      "END": "Fin du journal",
+      "COL": {
+        "DATE": "Date",
+        "ACTION": "Action",
+        "AUTHOR": "Auteur",
+        "ORIGIN": "Origine",
+        "RESULT": "Résultat",
+        "DESCRIPTION": "Description",
+        "RUN": "Exécution"
+      },
+      "ORIGIN": {
+        "user": "Utilisateur",
+        "system": "Système"
+      },
+      "ACTIONS": {
+        "execution": "Exécution",
+        "rerun_submitted": "Relance",
+        "execution_deleted": "Exécution supprimée",
+        "version_created": "Version créée",
+        "version_deleted": "Version supprimée",
+        "champion_changed": "Champion modifié",
+        "control_created": "Contrôle créé",
+        "planning_updated": "Planning mis à jour",
+        "rules_updated": "Règles mises à jour",
+        "source_validated": "Source validée",
+        "dry_run": "Test de compatibilité",
+        "input_imported": "Fichier importé",
+        "mapping_assistance": "Aide au mapping",
+        "mapping_corrected": "Mapping corrigé",
+        "evidence_uploaded": "Pièce ajoutée",
+        "evidence_downloaded": "Pièce téléchargée",
+        "evidence_deleted": "Pièce supprimée",
+        "disposition_created": "Jugement enregistré",
+        "disposition_revoked": "Jugement révoqué",
+        "export_excel": "Export Excel",
+        "artifact_downloaded": "Artefact téléchargé",
+        "assistant_execution_submitted": "Exécution via l’assistant"
+      },
+      "RESULTS": {
+        "succeeded": "Réussi",
+        "failed": "Échec",
+        "submitted": "Soumis",
+        "completed": "Terminé",
+        "interrupted": "Interrompu"
+      }
+    },
+    "SS": {
+      "META_ERROR": "Les résultats de cette exécution ne sont pas disponibles.",
+      "KPI_LABEL": "Chiffres clés",
+      "KPI": {
+        "SECTIONS": "Sections",
+        "CONFORMITY": "Conformité service",
+        "ANOM_SERVICE": "Anomalies service",
+        "ANOM_UNIT_MGR": "Anomalies unit mgr",
+        "ANOM_SEC_MGR": "Anomalies section mgr"
+      },
+      "GROUPS_LABEL": "Groupes de résultats",
+      "VIEWS_LABEL": "Vues",
+      "SEARCH": "Rechercher dans toutes les colonnes…",
+      "CLEAR_FILTERS": "Effacer les filtres",
+      "RANGE": "Lignes {{from}}–{{to}} sur {{total}}",
+      "DIAGNOSTIC": "Diagnostic des règles",
+      "FILTER": "Filtrer…",
+      "FILTER_COL": "Filtrer {{col}}",
+      "RULE_COUNTS": "{{ko}} KO · {{pending}} en attente · {{ok}} OK",
+      "EMPTY_FILTERED": "Aucune ligne ne correspond à la recherche ou aux filtres.",
+      "EMPTY_VIEW": "Cette vue ne contient aucune ligne pour cette exécution.",
+      "PAGINATION": "Pagination",
+      "GROUP": {
+        "overview": "Vue d’ensemble",
+        "anomalies": "Anomalies",
+        "controls": "Contrôles",
+        "reporting": "Reporting"
+      },
+      "VIEW": {
+        "analysis_base": "Base d’analyse",
+        "anomalies_service": "Service",
+        "anomalies_unit_mgr": "Unit manager",
+        "anomalies_sec_mgr": "Section manager",
+        "reporting_service": "Par service",
+        "reporting_carto_ccc": "Par zone",
+        "service_stats": "Statistiques service",
+        "control_service": "Contrôle service",
+        "control_manager": "Contrôle managers",
+        "control_financing": "Financing tick",
+        "control_books": "Cohérence section/sous-section"
+      },
+      "RULE": {
+        "service": "Cohérence service",
+        "unit_mgr": "Unit Manager FDI",
+        "section_mgr": "Section Manager FDI",
+        "mgr_hierarchy": "Cohérence hiérarchique",
+        "financing": "Financing tick",
+        "unit_mgr_authorized": "Unit Manager liste autorisée",
+        "books_coherency": "Cohérence section/sous-section"
+      }
+    }
+  }
+}

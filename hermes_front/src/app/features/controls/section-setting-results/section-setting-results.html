@@ -1,0 +1,251 @@
+@if (metaLoading()) {
+  <section class="card"><app-spinner [overlay]="true" /></section>
+} @else if (metaError()) {
+  <section class="card">
+    <p class="panel-error" role="alert">
+      {{ 'PLANNING.SS.META_ERROR' | translate }}
+      @if (metaDetail(); as d) {
+        <span class="mono">{{ d }}</span>
+      }
+    </p>
+  </section>
+} @else if (meta(); as m) {
+  <div class="ss">
+    <ul class="kpis" [attr.aria-label]="'PLANNING.SS.KPI_LABEL' | translate">
+      <li class="card kpi-tile">
+        <span class="v">{{ m.kpi.total_sections | hNumber }}</span>
+        <span class="l">{{ 'PLANNING.SS.KPI.SECTIONS' | translate }}</span>
+      </li>
+      <li class="card kpi-tile">
+        <span class="v">{{ m.kpi.conformity_pct | hNumber }}&nbsp;%</span>
+        <span class="l">{{ 'PLANNING.SS.KPI.CONFORMITY' | translate }}</span>
+      </li>
+      <li class="card kpi-tile ok">
+        <span class="v">{{ m.kpi.n_ok | hNumber }}</span>
+        <span class="l">{{ 'STATUS.OK' | translate }}</span>
+      </li>
+      <li class="card kpi-tile ko">
+        <span class="v">{{ m.kpi.n_ko | hNumber }}</span>
+        <span class="l">{{ 'STATUS.KO' | translate }}</span>
+      </li>
+      <li class="card kpi-tile pending">
+        <span class="v">{{ m.kpi.n_pending | hNumber }}</span>
+        <span class="l">{{ 'STATUS.PENDING' | translate }}</span>
+      </li>
+      <li class="card kpi-tile">
+        <span class="v">{{ m.kpi.total_anomalies_service | hNumber }}</span>
+        <span class="l">{{ 'PLANNING.SS.KPI.ANOM_SERVICE' | translate }}</span>
+      </li>
+      <li class="card kpi-tile">
+        <span class="v">{{ m.kpi.total_anomalies_unit_mgr | hNumber }}</span>
+        <span class="l">{{ 'PLANNING.SS.KPI.ANOM_UNIT_MGR' | translate }}</span>
+      </li>
+      <li class="card kpi-tile">
+        <span class="v">{{ m.kpi.total_anomalies_sec_mgr | hNumber }}</span>
+        <span class="l">{{ 'PLANNING.SS.KPI.ANOM_SEC_MGR' | translate }}</span>
+      </li>
+    </ul>
+
+    <section class="card flush">
+      <div class="tabs groups" role="tablist" [attr.aria-label]="'PLANNING.SS.GROUPS_LABEL' | translate">
+        @for (g of m.groups; track g.key) {
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            [class.active]="g.key === groupKey()"
+            [attr.aria-selected]="g.key === groupKey()"
+            (click)="selectGroup(g.key)"
+          >
+            {{ label('GROUP', g.key, g.label) }}
+            <span class="chip mono">{{ g.total_rows | hNumber }}</span>
+          </button>
+        }
+      </div>
+
+      @if (group(); as g) {
+        <div class="views pill-group" role="tablist" [attr.aria-label]="'PLANNING.SS.VIEWS_LABEL' | translate">
+          @for (v of g.views; track v.key) {
+            <button
+              type="button"
+              role="tab"
+              class="pill"
+              [class.active]="v.key === viewKey()"
+              [attr.aria-selected]="v.key === viewKey()"
+              (click)="selectView(v.key)"
+            >
+              {{ label('VIEW', v.key, v.label) }}
+              <span class="count mono">{{ v.row_count | hNumber }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      <div class="toolbar">
+        <label class="search">
+          <hermes-icon name="search" [size]="14" />
+          <span class="sr-only">{{ 'COMMON.SEARCH' | translate }}</span>
+          <input
+            class="input"
+            type="search"
+            maxlength="200"
+            [value]="searchText()"
+            [placeholder]="'PLANNING.SS.SEARCH' | translate"
+            (input)="onSearch($event)"
+          />
+        </label>
+        @if (hasFilters()) {
+          <button type="button" class="btn btn-sm btn-ghost" (click)="clearFilters()">
+            <hermes-icon name="x" [size]="13" />{{ 'PLANNING.SS.CLEAR_FILTERS' | translate }}
+          </button>
+        }
+        <span class="spacer"></span>
+        @if (pager(); as p) {
+          <span class="muted small" aria-live="polite">
+            {{ 'PLANNING.SS.RANGE' | translate: { from: (p.from | hNumber), to: (p.to | hNumber), total: (p.total | hNumber) } }}
+          </span>
+        }
+      </div>
+
+      @if (dataError()) {
+        <div class="state">
+          <p class="panel-error" role="alert">
+            {{ 'COMMON.LOAD_ERROR' | translate }}
+            @if (dataDetail(); as d) {
+              <span class="mono">{{ d }}</span>
+            }
+          </p>
+          <button type="button" class="btn btn-sm" (click)="retry()">{{ 'COMMON.RETRY' | translate }}</button>
+        </div>
+      } @else if (!page()) {
+        <app-spinner [overlay]="true" />
+      } @else {
+        @let p = page()!;
+        <div class="table-wrap" [class.busy]="dataLoading()" [attr.aria-busy]="dataLoading()">
+          <table class="table">
+            <thead>
+              <tr>
+                <th class="exp" scope="col"><span class="sr-only">{{ 'PLANNING.SS.DIAGNOSTIC' | translate }}</span></th>
+                @for (c of columns(); track c.name) {
+                  <th scope="col" [class.pinned]="c.name === p.pinned_column" [attr.aria-sort]="c.sortable ? ariaSort(c.name) : null">
+                    @if (c.sortable) {
+                      <button type="button" class="sort" (click)="toggleSort(c.name)">
+                        {{ c.name }}
+                        <hermes-icon
+                          [name]="ariaSort(c.name) === 'ascending' ? 'arrow-up' : ariaSort(c.name) === 'descending' ? 'arrow-down' : 'sort'"
+                          [size]="11"
+                        />
+                      </button>
+                    } @else {
+                      {{ c.name }}
+                    }
+                  </th>
+                }
+              </tr>
+              <tr class="filter-row">
+                <th class="exp"></th>
+                @for (c of columns(); track c.name) {
+                  <th [class.pinned]="c.name === p.pinned_column">
+                    @if (c.filterable) {
+                      <input
+                        class="input"
+                        maxlength="200"
+                        [value]="filterText()[c.name] ?? ''"
+                        [attr.aria-label]="'PLANNING.SS.FILTER_COL' | translate: { col: c.name }"
+                        [placeholder]="'PLANNING.SS.FILTER' | translate"
+                        (input)="onFilter(c.name, $event)"
+                      />
+                    }
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of p.rows; track $index; let i = $index) {
+                @let d = diagnostic(row);
+                <tr [class.open]="expanded().has(i)">
+                  <td class="exp">
+                    @if (d) {
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-icon btn-ghost"
+                        [attr.aria-expanded]="expanded().has(i)"
+                        [attr.aria-label]="'PLANNING.SS.DIAGNOSTIC' | translate"
+                        (click)="toggle(i)"
+                      >
+                        <hermes-icon [name]="expanded().has(i) ? 'chevron-down' : 'chevron-right'" [size]="14" />
+                      </button>
+                    }
+                  </td>
+                  @for (c of columns(); track c.name) {
+                    @let st = cellStatus(c.name, row[c.name]);
+                    <td [class.pinned]="c.name === p.pinned_column" [class.mono]="c.name === p.pinned_column">
+                      @if (st) {
+                        <span class="chip chip-{{ st === 'pending' ? 'warn' : st }}">{{ 'STATUS.' + st.toUpperCase() | translate }}</span>
+                      } @else {
+                        <span class="cell" [attr.title]="row[c.name]">{{ row[c.name] | formatCell }}</span>
+                      }
+                    </td>
+                  }
+                </tr>
+                @if (d && expanded().has(i)) {
+                  <tr class="diag-row">
+                    <td [attr.colspan]="columns().length + 1">
+                      <div class="diag">
+                        <p class="diag-head">
+                          <span class="mono">{{ d.section_code }}</span>
+                          <span class="chip {{ statusChip(d.section_status) }}">{{ d.section_status }}</span>
+                          <span class="muted small">
+                            {{ 'PLANNING.SS.RULE_COUNTS' | translate: { ko: d.n_ko, pending: d.n_pending, ok: d.n_ok } }}
+                          </span>
+                        </p>
+                        <ul class="rules">
+                          @for (r of d.rules; track r.rule_id) {
+                            <li>
+                              <span class="chip {{ statusChip(r.status) }}">{{ r.status }}</span>
+                              <span class="rule-label">{{ label('RULE', r.rule_id, r.label) }}</span>
+                              @if (r.detail) {
+                                <span class="rule-detail">{{ r.detail }}</span>
+                              }
+                              @if (r.actual || r.expected) {
+                                <span class="rule-values mono">
+                                  {{ r.actual || '—' }}
+                                  @if (r.expected) {
+                                    → {{ r.expected }}
+                                  }
+                                </span>
+                              }
+                            </li>
+                          }
+                        </ul>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (!p.rows.length) {
+          <hermes-empty-state
+            icon="search"
+            [message]="hasFilters() ? 'PLANNING.SS.EMPTY_FILTERED' : 'PLANNING.SS.EMPTY_VIEW'"
+          />
+        }
+        @if (pager(); as pg) {
+          @if (pg.pages > 1) {
+            <nav class="pager" [attr.aria-label]="'PLANNING.SS.PAGINATION' | translate">
+              <button type="button" class="btn btn-sm" [disabled]="pg.page <= 1 || dataLoading()" (click)="goTo(offset() - pageSize)">
+                <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
+              </button>
+              <span class="muted small">{{ 'COMMON.PAGE_OF' | translate: { page: pg.page, total: pg.pages } }}</span>
+              <button type="button" class="btn btn-sm" [disabled]="pg.page >= pg.pages || dataLoading()" (click)="goTo(offset() + pageSize)">
+                {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
+              </button>
+            </nav>
+          }
+        }
+      }
+    </section>
+  </div>
+}

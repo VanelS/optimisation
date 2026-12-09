@@ -1,0 +1,233 @@
+@use 'src/styles/charte' as c;
+
+:host {
+  display: block;
+}
+
+/* ---------- KPIs ---------- */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.kpi {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}
+.kpi-icon.violet {
+  background: var(--violet-50);
+  color: var(--violet-700);
+}
+.kpi-icon.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.kpi-icon.ko {
+  background: var(--ko-bg);
+  color: var(--ko);
+}
+.kpi-icon.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.kpi-icon.info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+
+/* ---------- Progress ---------- */
+.pct {
+  font: 700 var(--text-2xl) / 1 var(--font-brand);
+  color: var(--violet-800);
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  display: flex;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--neutral-bg);
+  overflow: hidden;
+}
+.seg {
+  height: 100%;
+  transition: width var(--d-base) var(--ease-out);
+}
+.seg + .seg {
+  border-left: 2px solid var(--surface);
+}
+.seg,
+.swatch {
+  &.done {
+    background: var(--ok);
+  }
+  &.in_progress {
+    background: var(--violet-600);
+  }
+  &.blocked {
+    background: var(--ko);
+  }
+  &.todo {
+    background: var(--violet-100);
+  }
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+  color: var(--body);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.section-title {
+  @include c.eyebrow;
+  margin: var(--space-5) 0 var(--space-2);
+}
+.freq {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px 0;
+  font-size: var(--text-sm);
+}
+.mini-bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--neutral-bg);
+  overflow: hidden;
+}
+.mini-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad-brand);
+}
+.team-progress {
+  display: grid;
+  grid-template-columns: minmax(60px, 1fr) 40px;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---------- Lists (milestones, alerts) ---------- */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.list li:last-child {
+  border-bottom: none;
+}
+.list.scroll {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.item-title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink);
+}
+a.item-title:hover {
+  color: var(--violet-700);
+}
+.m-icon {
+  color: var(--muted);
+}
+.milestone.done .m-icon {
+  color: var(--ok);
+}
+
+/* ---------- Tables ---------- */
+.card-head.pad {
+  padding: var(--space-5) var(--space-5) 0;
+}
+.rows-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.count {
+  font: 500 var(--text-xs) var(--font-mono);
+  margin-left: 6px;
+}
+.filters .input {
+  height: 34px;
+}
+.filters select.input {
+  width: 180px;
+}
+.filters .search {
+  width: 240px;
+}
+.sub-id {
+  font-size: 11px;
+  color: var(--muted);
+}
+.run-id {
+  display: block;
+  max-width: 130px;
+}
+
+@include c.below(1280px) {
+  .kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@include c.below(c.$bp-lg) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+@include c.below(c.$bp-sm) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters,
+  .filters .field,
+  .filters select.input,
+  .filters .search {
+    width: 100%;
+  }
+}

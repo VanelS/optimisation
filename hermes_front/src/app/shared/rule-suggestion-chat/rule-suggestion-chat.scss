@@ -1,0 +1,206 @@
+@use 'src/styles/charte' as c;
+@use '../execution-chat/chat';
+
+:host {
+  display: block;
+}
+
+.fab hermes-icon {
+  margin-right: 2px;
+}
+
+.drawer.rules-ai {
+  width: min(640px, 100vw);
+  background: linear-gradient(180deg, #fcfaff 0%, #f5effc 100%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--grad-deep);
+  color: #fff;
+  box-shadow: var(--shadow-btn);
+}
+.title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.title h2 {
+  font-size: 16px;
+}
+.sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+.intro {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--body);
+}
+.small {
+  font-size: var(--text-xs);
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--violet-700);
+}
+.dropzone:focus-within {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.drop-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  @include c.glass;
+}
+
+@include chat.messages;
+
+.data-files {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.data-files p {
+  margin: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.upload {
+  cursor: pointer;
+}
+.upload:focus-within {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+
+/* ---------- Suggested rules ---------- */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.suggestions .eyebrow {
+  margin: 0;
+}
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  border-left: 3px solid var(--border-mid);
+  @include c.glass;
+  transition:
+    border-color var(--d-fast),
+    opacity var(--d-fast);
+}
+.rule.accepted {
+  border-left-color: var(--ok);
+}
+.rule.rejected {
+  opacity: 0.55;
+  border-left-color: var(--ko);
+}
+.rule-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.rule-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-all;
+}
+.rule .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rationale {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--body);
+}
+.mode {
+  margin: 0;
+  font-size: 10px;
+}
+.conditions {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--text-xs);
+  color: var(--text);
+}
+.conditions li::marker {
+  color: var(--violet-600);
+}
+
+/* ---------- Footer ---------- */
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.6);
+}
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.composer textarea {
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  field-sizing: content;
+}
+.composer .btn {
+  height: 40px;
+}
+.create {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

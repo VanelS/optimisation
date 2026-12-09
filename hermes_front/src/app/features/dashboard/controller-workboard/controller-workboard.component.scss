@@ -1,0 +1,111 @@
+@use 'src/styles/charte' as c;
+
+:host {
+  display: block;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.kpi-icon.violet {
+  background: var(--violet-50);
+  color: var(--violet-700);
+}
+.kpi-icon.ko {
+  background: var(--ko-bg);
+  color: var(--ko);
+}
+.kpi-icon.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.kpi-icon.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ctl-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+.ctl-id,
+.run-id {
+  font-size: 11px;
+  color: var(--muted);
+}
+.run-id {
+  max-width: 120px;
+}
+.text-ko {
+  font-weight: 600;
+}
+.due {
+  white-space: nowrap;
+}
+.due.overdue {
+  color: var(--ko);
+  font-weight: 500;
+}
+.action-col {
+  text-align: right;
+}
+
+.anomalies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+.anomalies p {
+  margin: 0;
+}
+.rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rule-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--text);
+  font-size: var(--text-sm);
+  transition:
+    background var(--d-fast),
+    border-color var(--d-fast);
+}
+.rule-list a:hover {
+  text-decoration: none;
+  background: var(--violet-50);
+  border-color: var(--violet-300);
+}
+
+@include c.below(c.$bp-md) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@include c.below(c.$bp-xs) {
+  .kpis {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,185 @@
+<section [class.page]="!scoped()">
+  @if (!scoped()) {
+    <header class="page-head">
+      <div>
+        <h1>{{ 'EXECUTIONS.TITLE' | translate }}</h1>
+        <p class="sub">{{ 'EXECUTIONS.SUBTITLE' | translate }}</p>
+      </div>
+      <button type="button" class="btn btn-sm" (click)="load()" [disabled]="loading()">
+        <hermes-icon name="refresh" [size]="14" />{{ 'COMMON.REFRESH' | translate }}
+      </button>
+    </header>
+  }
+
+  <div [class.card]="!scoped()" class="list">
+    <div class="filters">
+      @if (!scoped()) {
+        <div class="field control">
+          <label for="exec-filter-control">{{ 'EXECUTIONS.FILTER_CONTROL' | translate }}</label>
+          <select id="exec-filter-control" class="input" [value]="controlFilter()" (change)="setFilter('control', $any($event.target).value)">
+            <option value="">{{ 'COMMON.ALL' | translate }}</option>
+            @for (c of controls(); track c.control_id) {
+              <option [value]="c.control_id">{{ c.control_id }}</option>
+            }
+          </select>
+        </div>
+      }
+      <div class="field status">
+        <label for="exec-filter-status">{{ 'EXECUTIONS.FILTER_STATUS' | translate }}</label>
+        <select id="exec-filter-status" class="input" [value]="statusFilter()" (change)="setFilter('status', $any($event.target).value)">
+          <option value="">{{ 'COMMON.ALL' | translate }}</option>
+          @for (s of statuses; track s) {
+            <option [value]="s">{{ 'STATUS.' + s.toUpperCase() | translate }}</option>
+          }
+        </select>
+      </div>
+      <div class="field date">
+        <label for="exec-filter-from">{{ 'COMMON.FROM' | translate }}</label>
+        <input id="exec-filter-from" class="input" type="date" [value]="from()" [attr.max]="to() || null" (change)="setFilter('from', $any($event.target).value)" />
+      </div>
+      <div class="field date">
+        <label for="exec-filter-to">{{ 'COMMON.TO' | translate }}</label>
+        <input id="exec-filter-to" class="input" type="date" [value]="to()" [attr.min]="from() || null" (change)="setFilter('to', $any($event.target).value)" />
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm btn-ghost" (click)="clear()" [disabled]="!hasFilters()">{{ 'COMMON.CLEAR' | translate }}</button>
+      @if (scoped()) {
+        <button type="button" class="btn btn-sm" (click)="load()" [disabled]="loading()">
+          <hermes-icon name="refresh" [size]="14" />{{ 'COMMON.REFRESH' | translate }}
+        </button>
+      }
+    </div>
+
+    @if (error()) {
+      <div class="panel-error row">
+        <hermes-icon name="alert-circle" [size]="16" />
+        <span>{{ error()! | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    } @else if (!loaded()) {
+      <app-spinner [overlay]="true" />
+    } @else if (!items().length) {
+      @if (hasFilters()) {
+        <hermes-empty-state icon="filter" title="EXECUTIONS.EMPTY_FILTERED_TITLE" message="EXECUTIONS.EMPTY_FILTERED">
+          <button type="button" class="btn btn-sm" (click)="clear()">{{ 'COMMON.CLEAR' | translate }}</button>
+        </hermes-empty-state>
+      } @else {
+        <hermes-empty-state icon="zap" title="EXECUTIONS.EMPTY_TITLE" message="EXECUTIONS.EMPTY" />
+      }
+    } @else {
+      <div class="table-wrap" [class.busy]="loading()">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>{{ 'EXECUTIONS.COL_CONTROL' | translate }}</th>
+              <th>{{ 'EXECUTIONS.COL_VERSION' | translate }}</th>
+              <th>{{ 'EXECUTIONS.COL_LAUNCHED_BY' | translate }}</th>
+              <th>{{ 'EXECUTIONS.COL_DATE' | translate }}</th>
+              <th class="num">{{ 'EXECUTIONS.COL_DURATION' | translate }}</th>
+              <th>{{ 'EXECUTIONS.COL_STATUS' | translate }}</th>
+              <th>{{ 'EXECUTIONS.COL_RESULTS' | translate }}</th>
+              <th>{{ 'EXECUTIONS.COL_SEND' | translate }}</th>
+              <th><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of items(); track e.run_id) {
+              <tr>
+                <td class="control">
+                  @for (part of e.control_id.split('_'); track $index) {@if (!$first) {_<wbr />}{{ part }}}
+                </td>
+                <td class="mono">{{ e.control_version }}</td>
+                <td class="who">
+                  @if (e.launched_by_name || e.launched_by; as who) {
+                    <span [title]="who">{{ who }}</span>
+                  } @else {
+                    <span class="muted">{{ 'COMMON.NOT_RECORDED' | translate }}</span>
+                  }
+                </td>
+                <td class="date">{{ e.started_at | hDateTime }}</td>
+                <td class="num duration">{{ e.duration_s | hDuration }}</td>
+                <td><hermes-status-badge [status]="e.status" /></td>
+                <td class="results">
+                  @if (e.status === 'failed') {
+                    <span class="error-text" [title]="e.error ?? ''">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</span>
+                  } @else if (e.status === 'succeeded') {
+                    <span class="chips">
+                      <span class="chip chip-ok"><hermes-icon name="check-circle" [size]="12" />{{ 'STATUS.OK' | translate }}<span class="sep"></span>{{ e.n_ok | hNumber }}</span>
+                      <span class="chip chip-ko"><hermes-icon name="x" [size]="12" />{{ 'STATUS.KO' | translate }}<span class="sep"></span>{{ e.n_ko | hNumber }}</span>
+                      @if (e.n_pending) {
+                        <span class="chip chip-warn"><hermes-icon name="clock" [size]="12" />{{ 'STATUS.PENDING' | translate }}<span class="sep"></span>{{ e.n_pending | hNumber }}</span>
+                      }
+                      @if (e.n_new_ko) {
+                        <span class="chip chip-solid">{{ 'EXECUTIONS.NEW_KO' | translate: { count: (e.n_new_ko | hNumber) } }}</span>
+                      }
+                    </span>
+                  } @else {
+                    <span class="muted small">
+                      {{ (e.current_node ? 'EXECUTIONS.NODES.' + e.current_node.toUpperCase() + '.LABEL' : 'EXECUTIONS.WAITING') | translate }}…
+                    </span>
+                  }
+                </td>
+                <td class="send small muted">{{ e.send_status || '—' }}</td>
+                <td class="actions">
+                  <a class="btn btn-sm" [routerLink]="['/executions', e.run_id]">{{ 'COMMON.OPEN' | translate }}</a>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="!isTerminal(e.status)"
+                    [title]="isTerminal(e.status) ? '' : ('EXECUTIONS.RERUN_RUNNING' | translate)"
+                    (click)="rerunId.set(e.run_id)"
+                  >
+                    {{ 'EXECUTIONS.RERUN' | translate }}
+                  </button>
+                  <button type="button" class="btn btn-sm btn-danger" (click)="askDelete(e)">{{ 'COMMON.DELETE' | translate }}</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (hasMore()) {
+        <div class="more">
+          <button type="button" class="btn btn-sm" (click)="loadMore()" [disabled]="loadingMore()">
+            @if (loadingMore()) {
+              <app-spinner [size]="14" />
+            }
+            {{ 'EXECUTIONS.LOAD_MORE' | translate }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</section>
+
+@if (rerunId(); as id) {
+  <app-rerun-confirmation [runId]="id" (closed)="rerunClosed()" />
+}
+
+@if (deleteTarget(); as target) {
+  <div class="overlay" (click)="cancelDelete()" aria-hidden="true"></div>
+  <div class="modal confirm" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-desc" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+    <header class="modal-head">
+      <h2 id="delete-title">{{ 'EXECUTIONS.DELETE_TITLE' | translate }}</h2>
+    </header>
+    <div class="modal-body">
+      <p id="delete-desc">
+        {{ 'EXECUTIONS.DELETE_CONFIRM' | translate }}
+        <span class="mono">{{ target.run_id }}</span> ({{ target.control_id }} · {{ target.started_at | hDateTime }})
+      </p>
+      @if (deleteError()) {
+        <p class="panel-error small" role="alert">{{ deleteError()! | translate }}</p>
+      }
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn" (click)="cancelDelete()" [disabled]="deleting()">{{ 'COMMON.CANCEL' | translate }}</button>
+      <button type="button" class="btn btn-danger" (click)="confirmDelete()" [disabled]="deleting()">
+        @if (deleting()) {
+          <app-spinner [size]="14" />
+        }
+        {{ 'COMMON.DELETE' | translate }}
+      </button>
+    </footer>
+  </div>
+}

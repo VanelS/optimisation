@@ -1,0 +1,976 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">{{ 'NAV.ADMIN' | translate }}</p>
+      <h1>{{ 'ML.TITLE' | translate }}</h1>
+      <p class="sub">{{ 'ML.SUBTITLE' | translate }}</p>
+    </div>
+    @if (!blocked() && deployment().data; as dep) {
+      <div class="current">
+        <span class="eyebrow">{{ 'ML.DEPLOY.CURRENT_MODE' | translate }}</span>
+        <span class="chip mode" [class.chip-info]="dep.mode === 'shadow'" [class.chip-solid]="dep.mode === 'assist'">
+          {{ modeKey(dep.mode) | translate }}
+        </span>
+        @if (dep.model_id) {
+          <span class="mono small muted">{{ dep.model_id }}</span>
+        }
+      </div>
+    }
+  </header>
+
+  @if (blocked(); as b) {
+    <section class="card">
+      <hermes-empty-state
+        [icon]="b === 'forbidden' ? 'lock' : 'alert-triangle'"
+        [title]="'ML.BLOCKED.' + b + '.TITLE'"
+        [message]="'ML.BLOCKED.' + b + '.MESSAGE'"
+      >
+        <button type="button" class="btn btn-sm" (click)="reloadAll()">
+          <hermes-icon name="refresh" [size]="13" />{{ 'COMMON.RETRY' | translate }}
+        </button>
+      </hermes-empty-state>
+    </section>
+  } @else {
+    <div class="tabs" role="tablist" [attr.aria-label]="'ML.TITLE' | translate">
+      @for (t of tabs; track t; let i = $index) {
+        <button
+          type="button"
+          class="tab"
+          role="tab"
+          [id]="'ml-tab-' + t"
+          [class.active]="tab() === t"
+          [attr.aria-selected]="tab() === t"
+          [attr.aria-controls]="'ml-panel-' + t"
+          [attr.tabindex]="tab() === t ? 0 : -1"
+          (click)="tab.set(t)"
+          (keydown)="onTabKey($event, i)"
+        >
+          <hermes-icon [name]="tabIcons[t]" [size]="14" />{{ 'ML.TABS.' + t | translate }}
+          @if (t === 'training' && activeJobs()) {
+            <span class="chip chip-violet mono count">{{ activeJobs() }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="panel" role="tabpanel" [id]="'ml-panel-' + tab()" [attr.aria-labelledby]="'ml-tab-' + tab()">
+      @switch (tab()) {
+        @case ('data') {
+          <div class="split">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>{{ 'ML.IMPORT.TITLE' | translate }}</h2>
+                  <p class="sub">{{ 'ML.IMPORT.HINT' | translate: { max: (maxBytes | hBytes), features: featureCount } }}</p>
+                </div>
+              </div>
+
+              <div class="segmented violet" role="radiogroup" [attr.aria-label]="'ML.IMPORT.KIND_LABEL' | translate">
+                @for (k of kinds; track k) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="importKind() === k"
+                    [class.active]="importKind() === k"
+                    [disabled]="importing()"
+                    (click)="setKind(k)"
+                  >
+                    {{ 'ML.IMPORT.KIND.' + k | translate }}
+                  </button>
+                }
+              </div>
+              <p class="muted small kind-hint">{{ 'ML.IMPORT.KIND_HINT.' + importKind() | translate }}</p>
+
+              <label
+                class="dropzone"
+                for="ml-file"
+                [class.over]="dragOver()"
+                (dragover)="$event.preventDefault(); dragOver.set(true)"
+                (dragleave)="dragOver.set(false)"
+                (drop)="onDrop($event)"
+              >
+                <hermes-icon name="upload" [size]="20" />
+                <span class="drop-title">{{ 'ML.IMPORT.DROP' | translate }}</span>
+                <span class="muted small">{{ 'ML.IMPORT.DROP_HINT' | translate: { max: (maxBytes | hBytes) } }}</span>
+              </label>
+              <input
+                #fileInput
+                id="ml-file"
+                class="sr-only"
+                type="file"
+                accept=".json,application/json"
+                [disabled]="importing()"
+                (change)="onFile(fileInput.files, fileInput)"
+              />
+
+              @if (file(); as f) {
+                <div class="file">
+                  <hermes-icon name="file" [size]="15" />
+                  <span class="mono truncate">{{ f.name }}</span>
+                  <span class="muted small nowrap">{{ f.size | hBytes }}</span>
+                  <span class="spacer"></span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm btn-icon"
+                    [disabled]="importing()"
+                    [attr.aria-label]="'ML.IMPORT.REMOVE_FILE' | translate"
+                    (click)="resetImport()"
+                  >
+                    <hermes-icon name="x" [size]="14" />
+                  </button>
+                </div>
+              }
+              @if (fileError()) {
+                <p class="field-error" role="alert"><hermes-icon name="alert-circle" [size]="13" />{{ fileError() | translate }}</p>
+              }
+
+              @if (preview().loading) {
+                <app-spinner class="block" label="ML.IMPORT.PREVIEWING" />
+              } @else if (preview().error; as e) {
+                <p class="panel-error" role="alert">
+                  {{ e.key | translate }}@if (e.detail) {<span class="mono"> — {{ e.detail }}</span>}
+                </p>
+              } @else if (preview().data; as p) {
+                <div class="preview animate-fade-in-up">
+                  <p class="eyebrow">{{ 'ML.IMPORT.PREVIEW' | translate }}</p>
+                  <dl class="kv">
+                    <dt>{{ 'ML.FIELDS.ROWS' | translate }}</dt>
+                    <dd class="mono">{{ p.rows | hNumber }}</dd>
+                    <dt>{{ 'ML.FIELDS.DOCUMENTS' | translate }}</dt>
+                    <dd class="mono">{{ p.documents | hNumber }}</dd>
+                    <dt>{{ 'ML.FIELDS.COUPLES' | translate }}</dt>
+                    <dd class="mono">{{ p.couples | hNumber }}</dd>
+                    <dt>{{ 'ML.FIELDS.EXCLUDED' | translate }}</dt>
+                    <dd class="mono">{{ p.excluded | hNumber }}</dd>
+                    <dt>{{ 'ML.FIELDS.DUPLICATES' | translate }}</dt>
+                    <dd class="mono">{{ p.duplicates | hNumber }}</dd>
+                    @if (p.snapshot_sha256) {
+                      <dt>{{ 'ML.FIELDS.SNAPSHOT' | translate }}</dt>
+                      <dd class="mono truncate" [title]="p.snapshot_sha256">{{ p.snapshot_sha256 }}</dd>
+                    }
+                  </dl>
+                  @if (p.features.length) {
+                    <p class="label">{{ 'ML.FIELDS.FEATURES' | translate }}</p>
+                    <div class="chips">
+                      @for (f of p.features; track f) {
+                        <span class="chip mono" [class.chip-ko]="p.unknown_features.includes(f)">{{ f }}</span>
+                      }
+                    </div>
+                  }
+                  @if (p.unknown_features.length) {
+                    <p class="panel-warn">{{ 'ML.IMPORT.UNKNOWN_FEATURES' | translate: { list: p.unknown_features.join(', ') } }}</p>
+                  }
+                  @if (p.warnings.length) {
+                    <ul class="panel-warn warnings">
+                      @for (w of p.warnings; track $index) {
+                        <li>{{ w }}</li>
+                      }
+                    </ul>
+                  }
+                  @if (importError(); as e) {
+                    <p class="panel-error" role="alert">
+                      {{ e.key | translate }}@if (e.detail) {<span class="mono"> — {{ e.detail }}</span>}
+                    </p>
+                  }
+                  <div class="actions">
+                    <button type="button" class="btn" [disabled]="importing()" (click)="resetImport()">
+                      {{ 'COMMON.CANCEL' | translate }}
+                    </button>
+                    <button type="button" class="btn btn-primary" [disabled]="importing()" (click)="confirmImport()">
+                      @if (importing()) {
+                        <app-spinner [size]="12" />
+                      } @else {
+                        <hermes-icon name="check" [size]="14" />
+                      }
+                      {{ 'ML.IMPORT.CONFIRM' | translate: { kind: ('ML.IMPORT.KIND.' + importKind() | translate) } }}
+                    </button>
+                  </div>
+                </div>
+              }
+            </section>
+
+            <div class="stack">
+              <section class="card flush">
+                <div class="card-head pad">
+                  <div class="row">
+                    <h2>{{ 'ML.DATASETS.TITLE' | translate }}</h2>
+                    @if (!datasets().loading && !datasets().error) {
+                      <span class="chip mono">{{ datasets().data.length }}</span>
+                    }
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm btn-icon" [disabled]="datasets().loading" [attr.aria-label]="'COMMON.REFRESH' | translate" (click)="loadDatasets()">
+                    <hermes-icon name="refresh" [size]="14" />
+                  </button>
+                </div>
+                @if (datasets().loading) {
+                  <app-spinner [overlay]="true" />
+                } @else if (datasets().error; as e) {
+                  <div class="state" role="alert">
+                    <p class="panel-error">{{ e.key | translate }}</p>
+                    <button type="button" class="btn btn-sm" (click)="loadDatasets()">{{ 'COMMON.RETRY' | translate }}</button>
+                  </div>
+                } @else if (!datasets().data.length) {
+                  <hermes-empty-state icon="database" title="ML.DATASETS.EMPTY" message="ML.DATASETS.EMPTY_HINT" />
+                } @else {
+                  <div class="table-wrap">
+                    <table class="table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'ML.FIELDS.DATASET' | translate }}</th>
+                          <th scope="col">{{ 'ML.FIELDS.KIND' | translate }}</th>
+                          <th scope="col" class="num">{{ 'ML.FIELDS.ROWS' | translate }}</th>
+                          <th scope="col">{{ 'ML.FIELDS.SNAPSHOT' | translate }}</th>
+                          <th scope="col">{{ 'ML.FIELDS.CREATED' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (d of datasets().data; track d.dataset_id) {
+                          <tr>
+                            <td>
+                              <span class="mono id">{{ d.dataset_id }}</span>
+                              @if (d.label) {
+                                <span class="muted small block-line truncate">{{ d.label }}</span>
+                              }
+                            </td>
+                            <td>
+                              @if (d.kind) {
+                                <span class="chip chip-violet">{{ d.kind }}</span>
+                              }
+                            </td>
+                            <td class="num mono">{{ d.rows | hNumber }}</td>
+                            <td class="mono muted small sha" [title]="d.snapshot_sha256 ?? ''">{{ d.snapshot_sha256?.slice(0, 12) ?? '—' }}</td>
+                            <td class="muted nowrap">
+                              {{ d.created_at | hDateTime }}
+                              @if (d.created_by) {
+                                <span class="small block-line truncate">{{ d.created_by }}</span>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              </section>
+
+              <section class="card flush">
+                <div class="card-head pad">
+                  <div class="row">
+                    <h2>{{ 'ML.CAMPAIGNS.TITLE' | translate }}</h2>
+                    @if (!campaigns().loading && !campaigns().error) {
+                      <span class="chip mono">{{ campaigns().data.length }}</span>
+                    }
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm btn-icon" [disabled]="campaigns().loading" [attr.aria-label]="'COMMON.REFRESH' | translate" (click)="loadCampaigns()">
+                    <hermes-icon name="refresh" [size]="14" />
+                  </button>
+                </div>
+                @if (campaigns().loading) {
+                  <app-spinner [overlay]="true" />
+                } @else if (campaigns().error; as e) {
+                  <div class="state" role="alert">
+                    <p class="panel-error">{{ e.key | translate }}</p>
+                    <button type="button" class="btn btn-sm" (click)="loadCampaigns()">{{ 'COMMON.RETRY' | translate }}</button>
+                  </div>
+                } @else if (!campaigns().data.length) {
+                  <hermes-empty-state icon="calendar" title="ML.CAMPAIGNS.EMPTY" />
+                } @else {
+                  <div class="table-wrap">
+                    <table class="table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'ML.FIELDS.CAMPAIGN' | translate }}</th>
+                          <th scope="col">{{ 'ML.FIELDS.PERIOD' | translate }}</th>
+                          <th scope="col" class="num">{{ 'ML.FIELDS.ROWS' | translate }}</th>
+                          <th scope="col">{{ 'ML.FIELDS.CREATED' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (c of campaigns().data; track c.campaign_id) {
+                          <tr>
+                            <td>
+                              <span class="mono id">{{ c.campaign_id }}</span>
+                              @if (c.label) {
+                                <span class="muted small block-line truncate">{{ c.label }}</span>
+                              }
+                            </td>
+                            <td class="mono">{{ c.period ?? '—' }}</td>
+                            <td class="num mono">{{ c.rows | hNumber }}</td>
+                            <td class="muted nowrap">{{ c.created_at | hDateTime }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              </section>
+            </div>
+          </div>
+        }
+
+        @case ('training') {
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>{{ 'ML.TRAINING.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'ML.TRAINING.HINT' | translate }}</p>
+              </div>
+            </div>
+            <form class="inline-form" [formGroup]="launchForm" (ngSubmit)="launch()" novalidate>
+              <div class="field grow">
+                <label for="ml-dataset">{{ 'ML.FIELDS.DATASET' | translate }}</label>
+                <select id="ml-dataset" class="input" formControlName="dataset_id" aria-describedby="ml-dataset-error">
+                  <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                  @for (d of datasets().data; track d.dataset_id) {
+                    <option [value]="d.dataset_id">{{ d.dataset_id }}{{ d.label ? ' — ' + d.label : '' }} ({{ d.rows | hNumber }})</option>
+                  }
+                </select>
+                <p class="field-error" id="ml-dataset-error">
+                  @if (launchForm.controls.dataset_id.touched && launchForm.controls.dataset_id.invalid) {
+                    {{ 'COMMON.REQUIRED' | translate }}
+                  }
+                </p>
+              </div>
+              <div class="field seed">
+                <label for="ml-seed">{{ 'ML.FIELDS.SEED' | translate }}</label>
+                <input id="ml-seed" class="input mono" type="number" min="0" step="1" formControlName="seed" aria-describedby="ml-seed-error" />
+                <p class="field-error" id="ml-seed-error">
+                  @if (launchForm.controls.seed.touched && launchForm.controls.seed.invalid) {
+                    {{ 'ML.TRAINING.SEED_INVALID' | translate }}
+                  }
+                </p>
+              </div>
+              <button type="submit" class="btn btn-primary submit" [disabled]="launching()">
+                @if (launching()) {
+                  <app-spinner [size]="12" />
+                } @else {
+                  <hermes-icon name="play" [size]="13" />
+                }
+                {{ 'ML.TRAINING.LAUNCH' | translate }}
+              </button>
+            </form>
+            @if (launchError(); as e) {
+              <p class="panel-error" role="alert">
+                {{ e.key | translate }}@if (e.detail) {<span class="mono"> — {{ e.detail }}</span>}
+              </p>
+            }
+            @if (!datasets().loading && !datasets().error && !datasets().data.length) {
+              <p class="muted small">{{ 'ML.TRAINING.NO_DATASET' | translate }}</p>
+            }
+          </section>
+
+          <section class="card flush">
+            <div class="card-head pad">
+              <div class="row">
+                <h2>{{ 'ML.TRAINING.JOBS' | translate }}</h2>
+                @if (activeJobs()) {
+                  <span class="chip chip-violet"><span class="dot pulse"></span>{{ 'ML.TRAINING.POLLING' | translate: { seconds: 3 } }}</span>
+                }
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm btn-icon" [disabled]="jobs().loading" [attr.aria-label]="'COMMON.REFRESH' | translate" (click)="loadJobs()">
+                <hermes-icon name="refresh" [size]="14" />
+              </button>
+            </div>
+            @if (jobs().loading) {
+              <app-spinner [overlay]="true" />
+            } @else if (jobs().error; as e) {
+              <div class="state" role="alert">
+                <p class="panel-error">{{ e.key | translate }}</p>
+                <button type="button" class="btn btn-sm" (click)="loadJobs()">{{ 'COMMON.RETRY' | translate }}</button>
+              </div>
+            } @else if (!jobs().data.length) {
+              <hermes-empty-state icon="zap" title="ML.TRAINING.EMPTY" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'ML.FIELDS.JOB' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.DATASET' | translate }}</th>
+                      <th scope="col" class="num">{{ 'ML.FIELDS.SEED' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.STATUS' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.PROGRESS' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.MODEL' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.CREATED' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (j of jobs().data; track j.job_id) {
+                      <tr>
+                        <td class="mono id">{{ j.job_id }}</td>
+                        <td class="mono">{{ j.dataset_id ?? '—' }}</td>
+                        <td class="num mono">{{ j.seed ?? '—' }}</td>
+                        <td>
+                          <hermes-status-badge [status]="j.status" />
+                          @if (j.error) {
+                            <span class="text-ko small block-line truncate" [title]="j.error">{{ j.error }}</span>
+                          }
+                        </td>
+                        <td>
+                          @if (j.progress !== null) {
+                            <div class="progress">
+                              <div
+                                class="bar"
+                                role="progressbar"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                                [attr.aria-valuenow]="j.progress * 100"
+                                [attr.aria-label]="'ML.FIELDS.PROGRESS' | translate"
+                              >
+                                <span [style.width.%]="j.progress * 100" [class.done]="j.status === 'succeeded'" [class.failed]="j.status === 'failed'"></span>
+                              </div>
+                              <span class="mono small muted">{{ pct(j.progress) }}</span>
+                            </div>
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                        <td>
+                          @if (j.model_id) {
+                            <button type="button" class="link-btn mono" (click)="openModel(j.model_id)">{{ j.model_id }}</button>
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                        <td class="muted nowrap">{{ j.created_at | hDateTime }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+        }
+
+        @case ('models') {
+          <section class="card flush">
+            <div class="card-head pad">
+              <div class="row">
+                <h2>{{ 'ML.MODELS.TITLE' | translate }}</h2>
+                @if (!models().loading && !models().error) {
+                  <span class="chip mono">{{ models().data.length }}</span>
+                }
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm btn-icon" [disabled]="models().loading" [attr.aria-label]="'COMMON.REFRESH' | translate" (click)="loadModels()">
+                <hermes-icon name="refresh" [size]="14" />
+              </button>
+            </div>
+            @if (models().loading) {
+              <app-spinner [overlay]="true" />
+            } @else if (models().error; as e) {
+              <div class="state" role="alert">
+                <p class="panel-error">{{ e.key | translate }}</p>
+                <button type="button" class="btn btn-sm" (click)="loadModels()">{{ 'COMMON.RETRY' | translate }}</button>
+              </div>
+            } @else if (!models().data.length) {
+              <hermes-empty-state icon="layers" title="ML.MODELS.EMPTY" message="ML.MODELS.EMPTY_HINT" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'ML.FIELDS.MODEL' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.DATASET' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.REPRESENTATION' | translate }}</th>
+                      <th scope="col" class="num">{{ 'ML.METRICS.couple_macro_f1' | translate }}</th>
+                      <th scope="col" class="num">{{ 'ML.METRICS.couple_accuracy' | translate }}</th>
+                      <th scope="col" class="num">{{ 'ML.METRICS.top_k_recall' | translate }}</th>
+                      <th scope="col" class="num">{{ 'ML.METRICS.abstention' | translate }}</th>
+                      <th scope="col">{{ 'ML.FIELDS.CREATED' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (m of models().data; track m.model_id) {
+                      <tr>
+                        <td>
+                          <button type="button" class="link-btn mono" (click)="openModel(m.model_id)">{{ m.model_id }}</button>
+                          @if (deployment().data?.model_id === m.model_id) {
+                            <span class="chip chip-solid deployed">{{ modeKey(deployment().data!.mode) | translate }}</span>
+                          }
+                        </td>
+                        <td class="mono">{{ m.dataset_id ?? '—' }}</td>
+                        <td>
+                          @if (m.representation) {
+                            <span class="chip mono">{{ m.representation }}</span>
+                          }
+                        </td>
+                        <td class="num mono strong">{{ pct(m.metrics.couple_macro_f1) }}</td>
+                        <td class="num mono">{{ pct(m.metrics.couple_accuracy) }}</td>
+                        <td class="num mono">{{ pct(m.metrics.top_k_recall) }}</td>
+                        <td class="num mono">{{ pct(m.metrics.abstention) }}</td>
+                        <td class="muted nowrap">{{ m.created_at | hDateTime }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>{{ 'ML.COMPARE.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'ML.COMPARE.HINT' | translate }}</p>
+              </div>
+            </div>
+            <form class="inline-form" [formGroup]="compareForm" (ngSubmit)="compare()" novalidate>
+              <div class="field grow">
+                <label for="ml-baseline">{{ 'ML.COMPARE.BASELINE' | translate }}</label>
+                <select id="ml-baseline" class="input mono" formControlName="baseline">
+                  <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                  @for (m of models().data; track m.model_id) {
+                    <option [value]="m.model_id">{{ m.model_id }}</option>
+                  }
+                </select>
+              </div>
+              <div class="field grow">
+                <label for="ml-candidate">{{ 'ML.COMPARE.CANDIDATE' | translate }}</label>
+                <select id="ml-candidate" class="input mono" formControlName="candidate">
+                  <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                  @for (m of models().data; track m.model_id) {
+                    <option [value]="m.model_id">{{ m.model_id }}</option>
+                  }
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary submit" [disabled]="comparison().loading || models().data.length < 2">
+                @if (comparison().loading) {
+                  <app-spinner [size]="12" />
+                } @else {
+                  <hermes-icon name="compare" [size]="14" />
+                }
+                {{ 'ML.COMPARE.RUN' | translate }}
+              </button>
+            </form>
+            @if (compareForm.touched && compareForm.invalid) {
+              <p class="field-error">{{ 'ML.COMPARE.PICK_TWO' | translate }}</p>
+            } @else if (compareSame()) {
+              <p class="field-error">{{ 'ML.COMPARE.SAME' | translate }}</p>
+            }
+            @if (comparison().error; as e) {
+              <p class="panel-error" role="alert">
+                {{ e.key | translate }}@if (e.detail) {<span class="mono"> — {{ e.detail }}</span>}
+              </p>
+            } @else if (comparisonJson() && !comparison().loading) {
+              <div class="report">
+                <div class="row report-head">
+                  <span class="eyebrow">{{ 'ML.COMPARE.REPORT' | translate }}</span>
+                  <span class="spacer"></span>
+                  <button type="button" class="btn btn-sm" (click)="downloadComparison()">
+                    <hermes-icon name="download" [size]="13" />{{ 'COMMON.DOWNLOAD' | translate }}
+                  </button>
+                </div>
+                <pre class="json mono" tabindex="0" [attr.aria-label]="'ML.COMPARE.REPORT' | translate">{{ comparisonJson() }}</pre>
+              </div>
+            }
+          </section>
+        }
+
+        @case ('deployment') {
+          <div class="split">
+            <section class="card">
+              <div class="card-head">
+                <h2>{{ 'ML.DEPLOY.TITLE' | translate }}</h2>
+                <button type="button" class="btn btn-ghost btn-sm btn-icon" [disabled]="deployment().loading" [attr.aria-label]="'COMMON.REFRESH' | translate" (click)="loadDeployment()">
+                  <hermes-icon name="refresh" [size]="14" />
+                </button>
+              </div>
+              @if (deployment().loading) {
+                <app-spinner [overlay]="true" />
+              } @else if (deployment().error; as e) {
+                <div class="state flat" role="alert">
+                  <p class="panel-error">{{ e.key | translate }}</p>
+                  <button type="button" class="btn btn-sm" (click)="loadDeployment()">{{ 'COMMON.RETRY' | translate }}</button>
+                </div>
+              } @else if (deployment().data; as dep) {
+                <div class="mode-row">
+                  <span class="mode-pill" [class.shadow]="dep.mode === 'shadow'" [class.assist]="dep.mode === 'assist'">
+                    {{ modeKey(dep.mode) | translate }}
+                  </span>
+                  @if (modeKey(dep.mode) !== dep.mode) {
+                    <p class="muted small">{{ ('ML.MODE_HINT.' + dep.mode) | translate }}</p>
+                  }
+                </div>
+                <dl class="kv">
+                  <dt>{{ 'ML.FIELDS.MODEL' | translate }}</dt>
+                  <dd class="mono">{{ dep.model_id ?? '—' }}</dd>
+                  <dt>{{ 'ML.FIELDS.VERSION' | translate }}</dt>
+                  <dd class="mono">{{ dep.version ?? '—' }}</dd>
+                  @if (dep.status) {
+                    <dt>{{ 'ML.FIELDS.STATUS' | translate }}</dt>
+                    <dd>{{ dep.status }}</dd>
+                  }
+                  <dt>{{ 'ML.FIELDS.UPDATED' | translate }}</dt>
+                  <dd>{{ dep.updated_at | hDateTime }}@if (dep.updated_by) {<span class="muted"> · {{ dep.updated_by }}</span>}</dd>
+                </dl>
+              }
+
+              <form class="promote" [formGroup]="promoteForm" (ngSubmit)="askPromote()" novalidate>
+                <p class="eyebrow">{{ 'ML.DEPLOY.CHANGE' | translate }}</p>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="ml-promote-model">{{ 'ML.FIELDS.MODEL' | translate }}</label>
+                    <select id="ml-promote-model" class="input mono" formControlName="model_id" aria-describedby="ml-promote-error">
+                      <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                      @for (m of models().data; track m.model_id) {
+                        <option [value]="m.model_id">{{ m.model_id }} · F1 {{ pct(m.metrics.couple_macro_f1) }}</option>
+                      }
+                    </select>
+                    <p class="field-error" id="ml-promote-error">
+                      @if (promoteForm.controls.model_id.touched && promoteForm.controls.model_id.invalid) {
+                        {{ 'COMMON.REQUIRED' | translate }}
+                      }
+                    </p>
+                  </div>
+                  <div class="field">
+                    <label for="ml-promote-mode">{{ 'ML.FIELDS.MODE' | translate }}</label>
+                    <select id="ml-promote-mode" class="input" formControlName="mode">
+                      <option value="shadow">{{ 'ML.MODES.shadow' | translate }}</option>
+                      <option value="assist">{{ 'ML.MODES.assist' | translate }}</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="actions">
+                  <button type="button" class="btn btn-danger" [disabled]="!deployment().data?.version" (click)="askRollback()">
+                    <hermes-icon name="history" [size]="14" />{{ 'ML.DEPLOY.ROLLBACK' | translate }}
+                  </button>
+                  <span class="spacer"></span>
+                  <button type="submit" class="btn btn-primary">
+                    <hermes-icon name="arrow-up" [size]="14" />{{ 'ML.DEPLOY.PROMOTE' | translate }}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section class="card flush">
+              <div class="card-head pad">
+                <h2>{{ 'ML.DEPLOY.HISTORY' | translate }}</h2>
+              </div>
+              @if (history().loading) {
+                <app-spinner [overlay]="true" />
+              } @else if (history().error; as e) {
+                <div class="state" role="alert">
+                  <p class="panel-error">{{ e.key | translate }}</p>
+                  <button type="button" class="btn btn-sm" (click)="loadDeployment()">{{ 'COMMON.RETRY' | translate }}</button>
+                </div>
+              } @else if (!history().data.length) {
+                <hermes-empty-state icon="history" title="ML.DEPLOY.HISTORY_EMPTY" />
+              } @else {
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th scope="col" class="num">{{ 'ML.FIELDS.VERSION' | translate }}</th>
+                        <th scope="col">{{ 'ML.FIELDS.ACTION' | translate }}</th>
+                        <th scope="col">{{ 'ML.FIELDS.MODE' | translate }}</th>
+                        <th scope="col">{{ 'ML.FIELDS.MODEL' | translate }}</th>
+                        <th scope="col">{{ 'ML.FIELDS.WHEN' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (h of history().data; track $index) {
+                        <tr>
+                          <td class="num mono">{{ h.version ?? '—' }}</td>
+                          <td>
+                            <span class="chip" [class.chip-violet]="h.action === 'promote'" [class.chip-warn]="h.action === 'rollback'">
+                              {{ ('ML.ACTIONS.' + h.action) | translate }}
+                            </span>
+                          </td>
+                          <td>{{ h.mode ? (modeKey(h.mode) | translate) : '—' }}</td>
+                          <td class="mono">{{ h.model_id ?? '—' }}</td>
+                          <td class="muted nowrap">
+                            {{ h.at | hDateTime }}
+                            @if (h.actor) {
+                              <span class="small block-line truncate">{{ h.actor }}</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </section>
+          </div>
+        }
+
+        @case ('drift') {
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>{{ 'ML.DRIFT.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'ML.DRIFT.HINT' | translate }}</p>
+              </div>
+            </div>
+            <form class="inline-form" [formGroup]="driftForm" (ngSubmit)="runDrift()" novalidate>
+              <div class="field grow">
+                <label for="ml-drift-campaign">{{ 'ML.FIELDS.CAMPAIGN' | translate }}</label>
+                <select id="ml-drift-campaign" class="input mono" formControlName="campaign_id" aria-describedby="ml-drift-campaign-error">
+                  <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                  @for (c of campaigns().data; track c.campaign_id) {
+                    <option [value]="c.campaign_id">{{ c.campaign_id }}{{ c.period ? ' · ' + c.period : '' }}</option>
+                  }
+                </select>
+                <p class="field-error" id="ml-drift-campaign-error">
+                  @if (driftForm.controls.campaign_id.touched && driftForm.controls.campaign_id.invalid) {
+                    {{ 'COMMON.REQUIRED' | translate }}
+                  }
+                </p>
+              </div>
+              <div class="field grow">
+                <label for="ml-drift-baseline">{{ 'ML.DRIFT.BASELINE' | translate }}</label>
+                <select id="ml-drift-baseline" class="input mono" formControlName="baseline_campaign_id">
+                  <option value="">{{ 'ML.DRIFT.NO_BASELINE' | translate }}</option>
+                  @for (c of campaigns().data; track c.campaign_id) {
+                    <option [value]="c.campaign_id">{{ c.campaign_id }}{{ c.period ? ' · ' + c.period : '' }}</option>
+                  }
+                </select>
+                <p class="field-error"></p>
+              </div>
+              <div class="field seed">
+                <label for="ml-drift-support">{{ 'ML.DRIFT.MIN_SUPPORT' | translate }}</label>
+                <input id="ml-drift-support" class="input mono" type="number" min="1" step="1" formControlName="min_support" aria-describedby="ml-drift-support-error" />
+                <p class="field-error" id="ml-drift-support-error">
+                  @if (driftForm.controls.min_support.touched && driftForm.controls.min_support.invalid) {
+                    {{ 'ML.DRIFT.SUPPORT_INVALID' | translate }}
+                  }
+                </p>
+              </div>
+              <button type="submit" class="btn btn-primary submit" [disabled]="drift().loading">
+                @if (drift().loading) {
+                  <app-spinner [size]="12" />
+                } @else {
+                  <hermes-icon name="trend" [size]="14" />
+                }
+                {{ 'ML.DRIFT.RUN' | translate }}
+              </button>
+            </form>
+            @if (!campaigns().loading && !campaigns().error && !campaigns().data.length) {
+              <p class="muted small">{{ 'ML.DRIFT.NO_CAMPAIGN' | translate }}</p>
+            }
+          </section>
+
+          @if (drift().error; as e) {
+            <p class="panel-error" role="alert">
+              {{ e.key | translate }}@if (e.detail) {<span class="mono"> — {{ e.detail }}</span>}
+            </p>
+          } @else if (drift().data; as d) {
+            <section class="card flush animate-fade-in-up">
+              <div class="kpis">
+                <div class="kpi">
+                  <div>
+                    <div class="kpi-value">{{ d.rows | hNumber }}</div>
+                    <div class="kpi-label">{{ 'ML.DRIFT.ROWS' | translate }} · {{ 'ML.DRIFT.REFERENCE' | translate }} {{ d.reference_rows | hNumber }}</div>
+                  </div>
+                </div>
+                <div class="kpi">
+                  <div>
+                    <div class="kpi-value">{{ pct(d.abstention) }}</div>
+                    <div class="kpi-label">{{ 'ML.METRICS.abstention' | translate }} · {{ 'ML.DRIFT.REFERENCE' | translate }} {{ pct(d.reference_abstention) }}</div>
+                  </div>
+                </div>
+              </div>
+              @if (!d.features.length) {
+                <hermes-empty-state icon="trend" title="ML.DRIFT.EMPTY" />
+              } @else {
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'ML.FIELDS.FEATURE' | translate }}</th>
+                        <th scope="col">{{ 'ML.FIELDS.STATUS' | translate }}</th>
+                        <th scope="col" class="num">{{ 'ML.DRIFT.PSI' | translate }}</th>
+                        <th scope="col" class="num">{{ 'ML.DRIFT.UNKNOWN_RATE' | translate }}</th>
+                        <th scope="col" class="num">{{ 'ML.DRIFT.CATEGORIES' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (f of d.features; track f.feature) {
+                        <tr>
+                          <td class="mono">{{ f.feature }}</td>
+                          <td><span class="chip" [class.chip-warn]="f.status !== 'exploratory'">{{ ('ML.DRIFT.STATUS.' + f.status) | translate }}</span></td>
+                          <td class="num mono strong">{{ f.psi === null ? '—' : f.psi.toFixed(3) }}</td>
+                          <td class="num mono">{{ pct(f.unknown_rate) }}</td>
+                          <td class="num mono">{{ f.categories | hNumber }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+              @if (d.limits.length) {
+                <div class="limits">
+                  <p class="eyebrow">{{ 'ML.LIMITS' | translate }}</p>
+                  <ul>
+                    @for (l of d.limits; track $index) {
+                      <li>{{ l }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+            </section>
+          }
+        }
+      }
+    </div>
+  }
+</section>
+
+<!-- Model detail drawer -->
+@if (detailOpen()) {
+  <div class="overlay" aria-hidden="true" (click)="closeModel()"></div>
+  <aside
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ml-model-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="closeModel()"
+  >
+    <header class="drawer-head">
+      <div>
+        <p class="eyebrow">{{ 'ML.FIELDS.MODEL' | translate }}</p>
+        <h2 id="ml-model-title" class="mono">{{ modelDetail().data?.model_id ?? '…' }}</h2>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closeModel()">
+        <hermes-icon name="x" [size]="16" />
+      </button>
+    </header>
+    <div class="drawer-body">
+      @if (modelDetail().loading) {
+        <app-spinner [overlay]="true" />
+      } @else if (modelDetail().error; as e) {
+        <p class="panel-error" role="alert">{{ e.key | translate }}</p>
+      } @else if (modelDetail().data; as m) {
+        <dl class="kv">
+          <dt>{{ 'ML.FIELDS.DATASET' | translate }}</dt>
+          <dd class="mono">{{ m.dataset_id ?? '—' }}</dd>
+          <dt>{{ 'ML.FIELDS.JOB' | translate }}</dt>
+          <dd class="mono">{{ m.job_id ?? '—' }}</dd>
+          <dt>{{ 'ML.FIELDS.REPRESENTATION' | translate }}</dt>
+          <dd class="mono">{{ m.representation ?? '—' }}</dd>
+          <dt>{{ 'ML.FIELDS.CREATED' | translate }}</dt>
+          <dd>{{ m.created_at | hDateTime }}</dd>
+          @if (m.model_sha256) {
+            <dt>{{ 'ML.FIELDS.MODEL_SHA' | translate }}</dt>
+            <dd class="mono truncate" [title]="m.model_sha256">{{ m.model_sha256 }}</dd>
+          }
+          @if (m.report_sha256) {
+            <dt>{{ 'ML.FIELDS.REPORT_SHA' | translate }}</dt>
+            <dd class="mono truncate" [title]="m.report_sha256">{{ m.report_sha256 }}</dd>
+          }
+        </dl>
+
+        <h3>{{ 'ML.MODELS.TEST_METRICS' | translate }}</h3>
+        <div class="metrics">
+          <div class="metric"><span class="kpi-value">{{ pct(m.metrics.couple_macro_f1) }}</span><span class="kpi-label">{{ 'ML.METRICS.couple_macro_f1' | translate }}</span></div>
+          <div class="metric"><span class="kpi-value">{{ pct(m.metrics.couple_accuracy) }}</span><span class="kpi-label">{{ 'ML.METRICS.couple_accuracy' | translate }}</span></div>
+          <div class="metric"><span class="kpi-value">{{ pct(m.metrics.macro_f1) }}</span><span class="kpi-label">{{ 'ML.METRICS.macro_f1' | translate }}</span></div>
+          <div class="metric"><span class="kpi-value">{{ pct(m.metrics.top_k_recall) }}</span><span class="kpi-label">{{ 'ML.METRICS.top_k_recall' | translate }}</span></div>
+          <div class="metric"><span class="kpi-value">{{ pct(m.metrics.abstention) }}</span><span class="kpi-label">{{ 'ML.METRICS.abstention' | translate }}</span></div>
+          <div class="metric"><span class="kpi-value">{{ m.metrics.rows | hNumber }}</span><span class="kpi-label">{{ 'ML.FIELDS.ROWS' | translate }}</span></div>
+        </div>
+
+        @if (m.features.length) {
+          <h3>{{ 'ML.FIELDS.FEATURES' | translate }}</h3>
+          <div class="chips">
+            @for (f of m.features; track f) {
+              <span class="chip mono">{{ f }}</span>
+            }
+          </div>
+        }
+
+        @if (m.classes.length) {
+          <h3>{{ 'ML.MODELS.CLASSES' | translate }}</h3>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ML.FIELDS.COUPLE' | translate }}</th>
+                  <th scope="col" class="num">{{ 'ML.FIELDS.ROWS' | translate }}</th>
+                  <th scope="col" class="num">{{ 'ML.FIELDS.RECALL' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of m.classes; track c.couple) {
+                  <tr>
+                    <td>{{ c.couple }}</td>
+                    <td class="num mono">{{ c.rows | hNumber }}</td>
+                    <td class="num mono" [class.text-ko]="c.recall !== null && c.recall < 0.5">{{ pct(c.recall) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        @if (m.limits.length) {
+          <div class="limits flat">
+            <p class="eyebrow">{{ 'ML.LIMITS' | translate }}</p>
+            <ul>
+              @for (l of m.limits; track $index) {
+                <li>{{ l }}</li>
+              }
+            </ul>
+          </div>
+        }
+      }
+    </div>
+  </aside>
+}
+
+<!-- Promote / rollback confirmation -->
+@if (confirm(); as action) {
+  <div class="overlay" aria-hidden="true" (click)="closeConfirm()"></div>
+  <section
+    class="modal confirm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ml-confirm-title"
+    aria-describedby="ml-confirm-desc"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="closeConfirm()"
+  >
+    <header class="modal-head">
+      <h2 id="ml-confirm-title">{{ ('ML.DEPLOY.CONFIRM_TITLE.' + action) | translate }}</h2>
+      <button type="button" class="btn btn-ghost btn-icon" [disabled]="deploying()" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closeConfirm()">
+        <hermes-icon name="x" [size]="16" />
+      </button>
+    </header>
+    <div class="modal-body">
+      @if (action === 'promote') {
+        <p id="ml-confirm-desc">
+          {{ 'ML.DEPLOY.CONFIRM_PROMOTE' | translate: { model: promoteForm.controls.model_id.value, mode: ('ML.MODES.' + promoteForm.controls.mode.value | translate) } }}
+        </p>
+        @if (promoteForm.controls.mode.value === 'assist') {
+          <p class="panel-warn">{{ 'ML.DEPLOY.ASSIST_WARNING' | translate }}</p>
+        }
+      } @else {
+        <p id="ml-confirm-desc">{{ 'ML.DEPLOY.CONFIRM_ROLLBACK' | translate: { version: deployment().data?.version ?? '—' } }}</p>
+      }
+      @if (deployError(); as e) {
+        <p class="panel-error" role="alert">
+          {{ e.key | translate }}@if (e.detail) {<span class="mono"> — {{ e.detail }}</span>}
+        </p>
+      }
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn" [disabled]="deploying()" (click)="closeConfirm()">{{ 'COMMON.CANCEL' | translate }}</button>
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="action === 'promote'"
+        [class.btn-danger]="action === 'rollback'"
+        [disabled]="deploying()"
+        (click)="runDeploy()"
+      >
+        @if (deploying()) {
+          <app-spinner [size]="12" />
+        }
+        {{ (action === 'promote' ? 'ML.DEPLOY.PROMOTE' : 'ML.DEPLOY.ROLLBACK') | translate }}
+      </button>
+    </footer>
+  </section>
+}

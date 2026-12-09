@@ -1,0 +1,38 @@
+{
+  "_comment": "Source de verite des fichiers proteges (AGENTS.md). Doit rester coherent avec les regles edit/ask de kilo.jsonc (verifie par check_protected.py).",
+  "protected": [
+    "Dockerfile",
+    "Jenkinsfile",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "pyproject.toml",
+    "pytest.ini",
+    "conftest.py",
+    "tests/conftest.py",
+    "app/config.py",
+    "app/config_control.py",
+    "app/api/app.py",
+    "app/api/auth.py",
+    "app/api/session.py",
+    "app/core/database.py",
+    "app/core/migrations/**",
+    "app/services/auth/**",
+    "app/schemas/**"
+  ],
+  "harness": [
+    ".githooks/**",
+    "scripts/validate.py",
+    "scripts/check_protected.py",
+    "scripts/install_hooks.py",
+    "scripts/protected-files.json",
+    "scripts/quality-baseline.json",
+    "tests/known-failures.txt",
+    "tests/unit/test_validate_scripts.py",
+    "kilo.jsonc",
+    ".kilo/agent/**",
+    ".kilo/command/**",
+    ".kilo/setup-script.ps1",
+    ".pre-commit-config.yaml"
+  ]
+}
+

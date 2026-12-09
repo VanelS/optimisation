@@ -1,0 +1,149 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">{{ 'NAV.ADMIN' | translate }}</p>
+      <h1>{{ 'PROFILES.TITLE' | translate }}</h1>
+      <p class="sub">{{ 'PROFILES.SUBTITLE' | translate }}</p>
+    </div>
+  </header>
+
+  @if (loadError() === 'forbidden') {
+    <section class="card">
+      <hermes-empty-state icon="lock" title="PROFILES.FORBIDDEN_TITLE" message="PROFILES.FORBIDDEN_MESSAGE" />
+    </section>
+  } @else {
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>{{ 'PROFILES.GRANT_TITLE' | translate }}</h2>
+          <p class="sub">{{ 'PROFILES.GRANT_HINT' | translate }}</p>
+        </div>
+      </div>
+      <form class="grant" [formGroup]="form" (ngSubmit)="grant()" novalidate>
+        <div class="field email">
+          <label for="up-email">{{ 'PROFILES.EMAIL' | translate }}</label>
+          <input
+            id="up-email"
+            class="input mono"
+            type="email"
+            formControlName="email"
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="'PROFILES.EMAIL_PLACEHOLDER' | translate"
+            [attr.aria-invalid]="form.controls.email.invalid && form.controls.email.touched"
+            aria-describedby="up-email-error"
+          />
+          <p class="field-error" id="up-email-error" aria-live="polite">
+            @if (form.controls.email.touched && form.controls.email.errors; as errors) {
+              <hermes-icon name="alert-circle" [size]="13" />
+              {{ (errors['required'] ? 'COMMON.REQUIRED' : 'PROFILES.EMAIL_INVALID') | translate }}
+            }
+          </p>
+        </div>
+        <div class="field">
+          <label for="up-profile">{{ 'PROFILES.PROFILE' | translate }}</label>
+          <select id="up-profile" class="input" formControlName="profile">
+            @for (k of kinds; track k) {
+              <option [value]="k">{{ 'PROFILES.KIND.' + k | translate }} — {{ 'PROFILES.KIND_HINT.' + k | translate }}</option>
+            }
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary submit" [disabled]="saving()">
+          @if (saving()) {
+            <app-spinner [size]="12" />
+          } @else {
+            <hermes-icon name="plus" [size]="14" />
+          }
+          {{ 'PROFILES.GRANT' | translate }}
+        </button>
+      </form>
+      @if (grantError()) {
+        <p class="panel-error" role="alert">{{ grantError() | translate }}</p>
+      }
+    </section>
+
+    <section class="card flush">
+      <div class="card-head list-head">
+        <div class="row">
+          <h2>{{ 'PROFILES.LIST_TITLE' | translate }}</h2>
+          @if (!loading() && !loadError()) {
+            <span class="chip mono">{{ profiles().length }}</span>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-icon"
+          [disabled]="loading()"
+          [attr.aria-label]="'COMMON.REFRESH' | translate"
+          [title]="'COMMON.REFRESH' | translate"
+          (click)="load()"
+        >
+          <hermes-icon name="refresh" [size]="14" />
+        </button>
+      </div>
+
+      @if (loading()) {
+        <app-spinner [overlay]="true" />
+      } @else if (loadError()) {
+        <div class="state">
+          <p class="panel-error" role="alert">{{ 'PROFILES.LOAD_ERROR' | translate }}</p>
+          <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
+        </div>
+      } @else if (!profiles().length) {
+        <hermes-empty-state icon="users" title="PROFILES.EMPTY_TITLE" message="PROFILES.EMPTY_MESSAGE" />
+      } @else {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'PROFILES.EMAIL' | translate }}</th>
+                <th scope="col">{{ 'PROFILES.PROFILE' | translate }}</th>
+                <th scope="col">{{ 'PROFILES.GRANTED_BY' | translate }}</th>
+                <th scope="col">{{ 'PROFILES.GRANTED_AT' | translate }}</th>
+                <th scope="col" class="actions-col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of profiles(); track p.id) {
+                <tr>
+                  <td class="mono">{{ p.email }}</td>
+                  <td>
+                    <span class="chip" [class.chip-violet]="p.profile === 'ccc'" [class.chip-info]="p.profile === 'datr'">
+                      {{ 'PROFILES.KIND.' + p.profile | translate }}
+                    </span>
+                  </td>
+                  <td class="mono muted small truncate by">{{ p.granted_by || '—' }}</td>
+                  <td class="muted nowrap">{{ p.granted_at | hDateTime }}</td>
+                  <td class="actions-col">
+                    @if (confirmId() === p.id) {
+                      <span class="confirm">
+                        <span class="text-ko small">{{ 'PROFILES.REVOKE_CONFIRM' | translate }}</span>
+                        <button type="button" class="btn btn-sm" (click)="confirmId.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+                        <button type="button" class="btn btn-danger btn-sm" (click)="revoke(p)">{{ 'PROFILES.REVOKE' | translate }}</button>
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        [disabled]="revokingId() === p.id"
+                        [attr.aria-label]="'PROFILES.REVOKE_FOR' | translate: { email: p.email, profile: ('PROFILES.KIND.' + p.profile | translate) }"
+                        (click)="confirmId.set(p.id)"
+                      >
+                        @if (revokingId() === p.id) {
+                          <app-spinner [size]="12" />
+                        } @else {
+                          <hermes-icon name="trash" [size]="13" />
+                        }
+                        {{ 'PROFILES.REVOKE' | translate }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</section>

@@ -1,8 +1,23 @@
-_a_supprimer/
-__pycache__/
-*.pyc
-.env
-.env.*
-.venv/
-venv/
-.DS_Store
+# Images
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.webp
+*.svg
+*.ico
+
+# iPhone formats
+*.heic
+*.heif
+*.HEIC
+*.HEIF
+*.dng
+*.mov
+*.MOV
+
+# Playwright MCP logs
+.playwright-mcp/

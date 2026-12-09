@@ -1,0 +1,181 @@
+<div class="overlay" (click)="close()" aria-hidden="true"></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rerun-title" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+  <header class="modal-head">
+    <div>
+      <p class="eyebrow">{{ 'EXECUTIONS.RERUN_FORM.EYEBROW' | translate }}</p>
+      <h2 id="rerun-title">{{ 'EXECUTIONS.RERUN_FORM.TITLE' | translate }}</h2>
+      <p class="mono small muted">{{ runId() }}</p>
+    </div>
+    <button type="button" class="btn btn-ghost btn-icon" (click)="close()" [attr.aria-label]="'COMMON.CLOSE' | translate">
+      <hermes-icon name="x" [size]="18" />
+    </button>
+  </header>
+
+  <div class="modal-body">
+    @if (loading()) {
+      <app-spinner [overlay]="true" />
+    } @else if (loadError()) {
+      <div class="panel-error row">
+        <hermes-icon name="alert-circle" [size]="16" />
+        <span>{{ loadError()! | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    } @else if (ctx(); as c) {
+      <p class="lead small">
+        {{ 'EXECUTIONS.RERUN_FORM.LEAD' | translate }}
+        <span class="mono">{{ c.control_id }}</span> · <span class="chip mono">{{ c.control_version }}</span>
+      </p>
+
+      @for (b of blockers(); track b.code) {
+        <div class="panel-error small row"><hermes-icon name="alert-triangle" [size]="16" />{{ issueKey(b) | translate }}</div>
+      }
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="rerun-date">{{ 'EXECUTIONS.RERUN_FORM.CONTROL_DATE' | translate }}</label>
+          <input id="rerun-date" class="input" type="date" [value]="controlDate()" (change)="controlDate.set($any($event.target).value)" />
+        </div>
+        @if (c.rules_source) {
+          <div class="field">
+            <span class="label" id="rerun-rules-label">{{ 'EXECUTIONS.RERUN_FORM.RULES_SOURCE' | translate }}</span>
+            <div class="segmented" role="group" aria-labelledby="rerun-rules-label">
+              @for (r of ['mapping', 'inline']; track r) {
+                <button type="button" [class.active]="rulesSource() === r" [attr.aria-pressed]="rulesSource() === r" (click)="setRulesSource($any(r))">
+                  {{ 'EXECUTIONS.RERUN_FORM.RULES_' + r.toUpperCase() | translate }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <h3>{{ 'EXECUTIONS.RERUN_FORM.SOURCES' | translate }}</h3>
+      <ul class="sources">
+        @for (s of sources(); track s.source_name) {
+          @let choice = choices()[s.source_name];
+          <li class="source">
+            <div class="source-head">
+              <strong>{{ s.source_name | formatSource }}</strong>
+              <span class="chip" [class.chip-violet]="s.required">{{ (s.required ? 'EXECUTIONS.RERUN_FORM.REQUIRED' : 'EXECUTIONS.RERUN_FORM.OPTIONAL') | translate }}</span>
+              <span class="chip" [class]="'state-' + s.state">{{ 'EXECUTIONS.RERUN_FORM.STATE_' + s.state.toUpperCase() | translate }}</span>
+            </div>
+            @if (s.filename) {
+              <p class="mono small muted truncate" [title]="s.filename">{{ s.filename }}</p>
+            }
+            @if (sourceBlocker(s.source_name); as b) {
+              <p class="small text-ko">{{ issueKey(b) | translate }}</p>
+            } @else if (s.reason) {
+              <p class="small muted">{{ s.reason }}</p>
+            }
+            <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.RERUN_FORM.ACTION_FOR' | translate: { source: s.source_name }">
+              @for (a of actions; track a) {
+                <button
+                  type="button"
+                  [class.active]="choice.action === a"
+                  [attr.aria-pressed]="choice.action === a"
+                  [disabled]="(a === 'reuse' && !canReuse(s)) || (a === 'remove' && s.required)"
+                  (click)="setAction(s, a)"
+                >
+                  {{ 'EXECUTIONS.RERUN_FORM.ACTION_' + a.toUpperCase() | translate }}
+                </button>
+              }
+            </div>
+            @if (choice.action === 'replace') {
+              <div class="upload row">
+                <label class="btn btn-sm" [class.disabled]="uploading()">
+                  <hermes-icon name="upload" [size]="14" />{{ 'EXECUTIONS.RERUN_FORM.CHOOSE_FILE' | translate }}
+                  <input type="file" class="sr-only" [accept]="accepted" [disabled]="!!uploading()" (change)="onFile(s, $event)" />
+                </label>
+                @if (uploading() === s.source_name) {
+                  <app-spinner [size]="14" label="EXECUTIONS.RERUN_FORM.UPLOADING" />
+                } @else if (choice.filename) {
+                  <span class="mono small truncate">{{ choice.filename }}</span>
+                  @if (choice.valid) {
+                    <span class="chip chip-ok">{{ 'EXECUTIONS.RERUN_FORM.VALID' | translate }}</span>
+                  }
+                }
+              </div>
+              @if (validations()[s.source_name]; as v) {
+                @for (err of v.errors; track $index) {
+                  <p class="field-error">{{ err }}</p>
+                }
+                @for (w of v.warnings; track $index) {
+                  <p class="small text-warn">{{ w }}</p>
+                }
+              }
+              @if (uploadError()[s.source_name]; as u) {
+                <p class="field-error">{{ u | translate }}</p>
+              }
+            }
+            @if (problems()[s.source_name]; as p) {
+              <p class="small muted">{{ p | translate }}</p>
+            }
+          </li>
+        } @empty {
+          <li class="muted small">{{ 'EXECUTIONS.RERUN_FORM.NO_SOURCES' | translate }}</li>
+        }
+      </ul>
+
+      @if (warningsFor(true).length) {
+        <fieldset class="acks">
+          <legend class="label">{{ 'EXECUTIONS.RERUN_FORM.ACKNOWLEDGE' | translate }}</legend>
+          @for (w of warningsFor(true); track w.code) {
+            <label class="ack">
+              <input type="checkbox" [checked]="acks().has(w.code)" (change)="toggleAck(w.code, $any($event.target).checked)" />
+              <span>{{ issueKey(w) | translate: { source: w.source_name } }}</span>
+            </label>
+          }
+        </fieldset>
+      }
+      @for (w of warningsFor(false); track w.code) {
+        <p class="panel-warn small">{{ issueKey(w) | translate: { source: w.source_name } }}</p>
+      }
+
+      @if (dryRun(); as d) {
+        <div [class]="d.ok ? 'panel-ok small' : 'panel-error small'" role="status">
+          {{ (d.ok ? 'EXECUTIONS.RERUN_FORM.DRY_RUN_OK' : 'EXECUTIONS.RERUN_FORM.DRY_RUN_KO') | translate: { rows: d.n_rows_sampled } }}
+          @if (d.missing_rule_columns.length) {
+            <br />{{ 'EXECUTIONS.RERUN_FORM.MISSING_RULE_COLUMNS' | translate }} <span class="mono">{{ d.missing_rule_columns.join(', ') }}</span>
+          }
+          @if (d.missing_identity_columns.length) {
+            <br />{{ 'EXECUTIONS.RERUN_FORM.MISSING_IDENTITY_COLUMNS' | translate }} <span class="mono">{{ d.missing_identity_columns.join(', ') }}</span>
+          }
+        </div>
+      }
+      @if (dryRunError()) {
+        <p class="panel-error small">{{ 'EXECUTIONS.RERUN_FORM.DRY_RUN_ERROR' | translate }}</p>
+      }
+
+      @if (submitError(); as e) {
+        <div class="panel-error small row" role="alert">
+          <span>{{ e.key | translate }}@if (e.message) { — {{ e.message }} }</span>
+          @if (e.refresh) {
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.REFRESH' | translate }}</button>
+          }
+        </div>
+      }
+    }
+  </div>
+
+  <footer class="modal-foot">
+    <button type="button" class="btn" (click)="close()">{{ 'COMMON.CANCEL' | translate }}</button>
+    @if (ctx()) {
+      <button type="button" class="btn" [disabled]="dryRunning() || !!uploading() || blockers().length > 0" (click)="runDryRun()">
+        @if (dryRunning()) {
+          <app-spinner [size]="14" />
+        }
+        {{ 'EXECUTIONS.RERUN_FORM.DRY_RUN' | translate }}
+      </button>
+      <button type="button" class="btn btn-primary" [disabled]="!canSubmit()" (click)="submit()">
+        @if (submitting()) {
+          <app-spinner [size]="14" />
+        } @else {
+          <hermes-icon name="play" [size]="14" />
+        }
+        {{ 'EXECUTIONS.RERUN_FORM.CONFIRM' | translate }}
+      </button>
+    }
+  </footer>
+</div>

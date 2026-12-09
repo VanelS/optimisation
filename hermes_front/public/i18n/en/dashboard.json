@@ -1,0 +1,135 @@
+{
+  "LOGIN": {
+    "ORG": "NATIXIS",
+    "PLATFORM": "Controls platform · LOD 1.2",
+    "CONNECT": "Connect with SSO",
+    "CONNECTING": "Connecting…",
+    "HELPER": "Single sign-on — access with your Natixis account.",
+    "HELP": "Need help?",
+    "HELP_TEXT": "Sign-in uses your Natixis network account; no separate password is needed. If access is refused, ask your manager to request the Hermes profile for you, or contact the Fin'sAIght team.",
+    "UNAUTHORIZED": "Your account does not have access to Hermes. Ask your manager to request the Hermes profile for you.",
+    "COPYRIGHT": "© 2026 · Fin'sAIght",
+    "LOD": "Line of Defense 1.2"
+  },
+  "DASHBOARD": {
+    "HELLO": "Hello {{name}}",
+    "WELCOME": "Welcome to your control workspace. Select a module from the menu to get started, or launch a new control.",
+    "NEW_CONTROL": "New control",
+    "OVERDUE": "(overdue)",
+    "KPI": {
+      "LABEL": "Key figures",
+      "ASSIGNED": "Assigned Controls",
+      "KO_TO_JUDGE": "KO to Analyze",
+      "DUE_48H": "Due ≤ 48 hrs",
+      "RUNS_30D": "My Runs (30 days)"
+    },
+    "TABS": {
+      "LABEL": "Task lists",
+      "TODAY": "My Tasks Today ({{count}})",
+      "ALL": "All My Controls ({{count}})",
+      "ANOMALIES": "My anomalies"
+    },
+    "ANOMALIES": {
+      "INTRO": "Unanalyzed KO by rule on the latest run of",
+      "OPEN_RUN": "Open run"
+    },
+    "COL": {
+      "CONTROL": "Control",
+      "CONTROL_ID": "Control ID",
+      "VERSION": "Version",
+      "LAST_RUN": "Last run",
+      "LAST_RUN_AT": "Last run date",
+      "STATUS": "Status",
+      "KO_UNJUDGED": "Unanalyzed KO",
+      "DUE": "Due date",
+      "ACTION": "Action",
+      "OWNER": "Owner",
+      "FREQUENCY": "Frequency",
+      "PERIOD": "Period"
+    },
+    "ACTION": {
+      "JUDGE": "Judge",
+      "RUN": "Run",
+      "RERUN": "Rerun",
+      "CLOSE": "Close",
+      "VALIDATE": "Validate",
+      "VIEW": "Results",
+      "OPEN": "Open"
+    },
+    "STATUS": {
+      "LATE": "Late",
+      "TO_JUDGE": "To judge",
+      "BLOCKED": "Blocked",
+      "IN_PROGRESS": "In Progress",
+      "TO_RUN": "To run",
+      "DONE": "Done"
+    },
+    "EMPTY": {
+      "TODAY_TITLE": "Nothing due today",
+      "TODAY_MESSAGE": "No control needs your attention in the next 48 hours.",
+      "ALL_TITLE": "No control assigned",
+      "ALL_MESSAGE": "No control occurrence is assigned to you for this closing."
+    },
+    "FREQ": {
+      "WEEKLY": "Weekly",
+      "MONTHLY": "Monthly",
+      "QUARTERLY": "Quarterly",
+      "SEMIANNUAL": "Half-yearly",
+      "ANNUAL": "Annual",
+      "AD_HOC": "Ad hoc"
+    },
+    "MANAGER": {
+      "TITLE": "Closing overview",
+      "SUBTITLE": "Closing · {{period}}",
+      "EXPORT": "Export CSV",
+      "KPI": {
+        "PLANNED": "Planned",
+        "DONE": "Done",
+        "IN_PROGRESS": "In progress",
+        "BLOCKED_OR_LATE": "Blocked or late",
+        "KO_TO_JUDGE": "KO to judge",
+        "TO_VALIDATE": "To validate"
+      },
+      "PROGRESS_TITLE": "Progress",
+      "PROGRESS_SUB": "{{done}} of {{planned}} occurrences done",
+      "PROGRESS": {
+        "DONE": "Done",
+        "IN_PROGRESS": "In progress",
+        "BLOCKED": "Blocked or late",
+        "TODO": "To do"
+      },
+      "BY_FREQUENCY": "By frequency",
+      "DONE_OF": "{{done}} / {{planned}}",
+      "NO_OCCURRENCES": "No control occurrence for this closing.",
+      "ROWS_TITLE": "Occurrences",
+      "ALL_STATUSES": "All statuses",
+      "SEARCH": "Control, ID or owner…",
+      "NO_MATCH": "No occurrence matches these filters."
+    },
+    "MILESTONE": {
+      "TITLE": "Closing milestones",
+      "DONE": "Done",
+      "PENDING": "Pending",
+      "MARK_DONE": "Mark done",
+      "REOPEN": "Reopen",
+      "EMPTY": "No milestone defined for this closing."
+    },
+    "ALERTS": {
+      "TITLE": "Alerts",
+      "EMPTY": "No alert: every control is on track.",
+      "KO_UNJUDGED": "KO to judge",
+      "LATE": "Late",
+      "BLOCKED": "Blocked"
+    },
+    "TEAM": {
+      "TITLE": "Team load",
+      "MEMBER": "Member",
+      "ASSIGNED": "Assigned",
+      "DONE": "Done",
+      "KO_TO_JUDGE": "KO to judge",
+      "LATE": "Late",
+      "PROGRESS": "Progress",
+      "EMPTY": "No assignment for this closing."
+    }
+  }
+}

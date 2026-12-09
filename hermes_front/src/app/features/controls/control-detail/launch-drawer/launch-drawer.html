@@ -1,0 +1,192 @@
+<div class="overlay" (click)="closed.emit()"></div>
+<aside
+  class="drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="launch-title"
+  cdkTrapFocus
+  [cdkTrapFocusAutoCapture]="true"
+  (keydown.escape)="closed.emit()"
+>
+  <div class="drawer-head">
+    <div>
+      <p class="eyebrow">{{ 'CONTROLS.LAUNCH.EYEBROW' | translate }}</p>
+      <h2 id="launch-title">{{ control().label }}</h2>
+      <span class="mono muted">{{ controlId() }}</span>
+    </div>
+    <button type="button" class="btn btn-ghost btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closed.emit()">
+      <hermes-icon name="x" [size]="16" />
+    </button>
+  </div>
+
+  <div class="drawer-body">
+    <div class="form-grid">
+      <label class="field">
+        <span>{{ 'CONTROLS.LAUNCH.VERSION' | translate }}</span>
+        <select class="input" [value]="version() ?? ''" (change)="setVersion($any($event.target).value)">
+          @for (v of store.versions(); track v) {
+            <option [value]="v">
+              {{ v }}@if (v === store.champion()) { · {{ 'CONTROLS.LAUNCH.CHAMPION' | translate }} }
+            </option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span>{{ 'CONTROLS.LAUNCH.CONTROL_DATE' | translate }}</span>
+        <input
+          class="input"
+          type="date"
+          [value]="store.controlDate()"
+          (change)="store.controlDate.set($any($event.target).value)"
+        />
+      </label>
+      @if (hasRulesSource()) {
+        <label class="field full">
+          <span>{{ 'CONTROLS.LAUNCH.RULES_SOURCE' | translate }}</span>
+          <select class="input" [value]="rulesSource()" (change)="setRulesSource($any($event.target).value)">
+            <option value="mapping">{{ 'CONTROLS.LAUNCH.RULES_MAPPING' | translate }}</option>
+            <option value="inline">{{ 'CONTROLS.LAUNCH.RULES_INLINE' | translate }}</option>
+          </select>
+        </label>
+      }
+    </div>
+    <p class="hint muted">{{ 'CONTROLS.LAUNCH.DATE_HINT' | translate }}</p>
+
+    <h3 class="eyebrow">{{ 'CONTROLS.LAUNCH.SOURCES' | translate }}</h3>
+    @for (src of sources(); track src.name) {
+      @let slot = slots()[src.name];
+      <section class="source" [attr.aria-label]="src.name">
+        <div class="source-head">
+          <span class="mono">{{ src.name | formatSource }}</span>
+          <span class="chip" [class.chip-info]="!src.required">
+            {{ (src.required ? 'CONTROLS.LAUNCH.REQUIRED' : 'CONTROLS.LAUNCH.OPTIONAL') | translate }}
+          </span>
+        </div>
+
+        @if (slot) {
+          <div class="file-row">
+            <hermes-icon name="file-sheet" [size]="16" />
+            <span class="truncate">{{ slot.label }}</span>
+            @switch (slot.state) {
+              @case ('uploading') {
+                <app-spinner />
+                <span class="muted">{{ 'CONTROLS.LAUNCH.UPLOADING' | translate }}</span>
+              }
+              @case ('validating') {
+                <app-spinner />
+                <span class="muted">{{ 'CONTROLS.LAUNCH.VALIDATING' | translate }}</span>
+              }
+              @case ('ok') {
+                <span class="chip chip-ok">{{ 'CONTROLS.LAUNCH.VALID' | translate }}</span>
+              }
+              @case ('invalid') {
+                <span class="chip chip-ko">{{ 'CONTROLS.LAUNCH.INVALID' | translate }}</span>
+              }
+              @default {
+                <span class="chip chip-ko">{{ 'CONTROLS.LAUNCH.FAILED' | translate }}</span>
+              }
+            }
+            <span class="spacer"></span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon btn-sm"
+              [attr.aria-label]="'CONTROLS.LAUNCH.REMOVE' | translate: { name: slot.label }"
+              (click)="clear(src.name)"
+            >
+              <hermes-icon name="trash" [size]="14" />
+            </button>
+          </div>
+          @if (slot.validation; as v) {
+            <p class="meta muted">
+              {{ v.size_mb }} MB
+              @if (v.n_rows != null) { · {{ 'CONTROLS.LAUNCH.ROWS' | translate: { n: (v.n_rows | hNumber) } }} }
+              @if (v.sheets_found.length) { · {{ 'CONTROLS.LAUNCH.SHEETS' | translate: { list: v.sheets_found.join(', ') } }} }
+            </p>
+            @if (v.errors.length) {
+              <ul class="panel-error" role="alert">
+                @for (e of v.errors; track $index) {
+                  <li>{{ e }}</li>
+                }
+              </ul>
+            }
+            @if (v.warnings.length) {
+              <ul class="panel-warn">
+                @for (w of v.warnings; track $index) {
+                  <li>{{ w }}</li>
+                }
+              </ul>
+            }
+          }
+          @if (slot.error) {
+            <p class="panel-error" role="alert">{{ slot.error | translate }}</p>
+          }
+          @if (src.name === mappingSource && slot.state === 'invalid' && slot.filename) {
+            <app-mapping-correction-panel
+              [controlId]="controlId()"
+              [filename]="slot.filename"
+              [version]="version() ?? null"
+              (published)="onMappingCorrected($event)"
+            />
+          }
+        }
+
+        @if (!slot || slot.state === 'error' || slot.state === 'invalid' || slot.state === 'ok') {
+          <label
+            class="dropzone"
+            [class.over]="dragOver() === src.name"
+            (dragover)="onDragOver(src.name, $event)"
+            (dragleave)="dragOver.set(null)"
+            (drop)="onDrop(src.name, $event)"
+          >
+            <hermes-icon name="upload" [size]="18" />
+            <span>{{ (slot ? 'CONTROLS.LAUNCH.REPLACE' : 'CONTROLS.LAUNCH.DROP') | translate }}</span>
+            <span class="formats muted">{{ 'CONTROLS.LAUNCH.FORMATS' | translate }}</span>
+            <input class="sr-only" type="file" [accept]="accept" (change)="onPick(src.name, $event)" />
+          </label>
+        }
+      </section>
+    } @empty {
+      <p class="muted">{{ 'CONTROLS.LAUNCH.NO_SOURCES' | translate }}</p>
+    }
+
+    @if (dryRun(); as d) {
+      <section class="dry" [class.ok]="d.ok" aria-live="polite">
+        <h3 class="eyebrow">{{ 'CONTROLS.LAUNCH.DRY_RUN_RESULT' | translate }}</h3>
+        <p>
+          <span class="chip" [class.chip-ok]="d.ok" [class.chip-ko]="!d.ok">
+            {{ (d.ok ? 'CONTROLS.LAUNCH.DRY_OK' : 'CONTROLS.LAUNCH.DRY_KO') | translate }}
+          </span>
+          {{ 'CONTROLS.LAUNCH.DRY_SUMMARY' | translate: { rows: (d.n_rows_sampled | hNumber), cols: d.columns.length, version: d.version } }}
+        </p>
+        @if (d.missing_rule_columns.length) {
+          <p class="panel-error">{{ 'CONTROLS.LAUNCH.MISSING_RULE_COLUMNS' | translate: { list: d.missing_rule_columns.join(', ') } }}</p>
+        }
+        @if (d.missing_identity_columns.length) {
+          <p class="panel-error">
+            {{ 'CONTROLS.LAUNCH.MISSING_IDENTITY_COLUMNS' | translate: { list: d.missing_identity_columns.join(', ') } }}
+          </p>
+        }
+      </section>
+    }
+    @if (dryRunError(); as e) {
+      <p class="panel-error" role="alert">{{ e | translate }}</p>
+    }
+    @if (launchError(); as e) {
+      <p class="panel-error" role="alert">{{ e | translate }}</p>
+    }
+  </div>
+
+  <div class="drawer-foot">
+    <button type="button" class="btn" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+    <button type="button" class="btn" [disabled]="!canRun() || dryRunning() || launching()" (click)="runDry()">
+      @if (dryRunning()) {
+        <app-spinner />
+      }
+      {{ 'CONTROLS.LAUNCH.DRY_RUN' | translate }}
+    </button>
+    <button type="button" class="btn btn-primary" [disabled]="!canRun() || launching()" (click)="launch()">
+      <hermes-icon name="play" [size]="14" />
+      {{ (launching() ? 'CONTROLS.LAUNCH.LAUNCHING' : 'CONTROLS.LAUNCH.LAUNCH') | translate }}
+    </button>
+  </div>
+</aside>

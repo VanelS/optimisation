@@ -1,0 +1,267 @@
+{
+  "SESSION": {
+    "WARNING_TITLE": "Your session is about to expire",
+    "WARNING_MESSAGE": "You have been inactive for a while. For your security, the session will be locked when the countdown ends.",
+    "REMAINING": "Time remaining: {{time}}",
+    "STAY_CONNECTED": "Stay connected",
+    "LOCKED_TAG": "Session locked",
+    "LOCKED_TITLE": "Your session is locked",
+    "LOCKED_MESSAGE": "Sign in again to continue. Work in progress was saved encrypted and can be resumed after you reconnect.",
+    "SAVING": "Saving your work in progress…",
+    "REDIRECTING": "Redirecting to sign-in…",
+    "RECONNECT": "Reconnect",
+    "DRAFTS_NOT_SAVED": "Some work in progress could not be saved before the lock. It may be lost."
+  },
+  "SSO": {
+    "TAGLINE": "Controls platform · LOD 1.2",
+    "CHECKING": "Checking your access…",
+    "ERROR_USER": "Your sign-in could not be verified. Please retry.",
+    "ERROR_DRAFTS": "Your saved work in progress could not be loaded. Retry, or continue without it.",
+    "DRAFTS_TITLE": "Resume your work",
+    "DRAFTS_INTRO": "{{count}} unfinished item(s) were saved when your last session ended.",
+    "UPDATED": "Saved {{date}}",
+    "RESUME": "Resume",
+    "DISCARD": "Discard",
+    "DISCARD_ONE": "Discard “{{label}}”",
+    "DISCARD_ALL": "Discard all",
+    "DISCARD_ALL_CONFIRM": "Discard all {{count}} saved item(s)? This cannot be undone.",
+    "CONTINUE": "Continue",
+    "NOT_RESUMABLE": "View only",
+    "NOT_RESUMABLE_HINT": "This kind of draft cannot be reopened from here.",
+    "ERROR_NOT_RESUMABLE": "This draft cannot be reopened: the page it belongs to is unknown.",
+    "ERROR_GONE": "This draft no longer exists (expired or already discarded).",
+    "ERROR_RESUME": "This draft could not be restored. It may have expired; you can discard it.",
+    "ERROR_DISCARD": "Some drafts could not be discarded. Please retry.",
+    "TYPES": {
+      "control-creation": "Control creation",
+      "dataset-store": "Data loader",
+      "control-detail": "Control edit",
+      "disposition": "Analysis"
+    }
+  },
+  "PROFILES": {
+    "TITLE": "User profiles",
+    "SUBTITLE": "Grant or revoke the CC&C and DATR business profiles. Changes apply at the user's next sign-in.",
+    "FORBIDDEN_TITLE": "Administrator allow-list required",
+    "FORBIDDEN_MESSAGE": "Managing profiles requires the admin role and an e-mail listed in the server's admin allow-list (data/admins.json). Ask a platform owner to add you.",
+    "GRANT_TITLE": "Grant a profile",
+    "GRANT_HINT": "The user is identified by the e-mail of their SSO account.",
+    "EMAIL": "E-mail",
+    "EMAIL_PLACEHOLDER": "firstname.lastname@company.com",
+    "EMAIL_INVALID": "Enter a valid e-mail address.",
+    "PROFILE": "Profile",
+    "KIND": {
+      "ccc": "CC&C",
+      "datr": "DATR"
+    },
+    "KIND_HINT": {
+      "ccc": "accounting control & certification",
+      "datr": "regulatory reporting"
+    },
+    "GRANT": "Grant",
+    "GRANTED": "Profile granted",
+    "LIST_TITLE": "Granted profiles",
+    "LOAD_ERROR": "The profiles could not be loaded. The list below is not shown until this succeeds.",
+    "EMPTY_TITLE": "No profile granted",
+    "EMPTY_MESSAGE": "Grant a first profile with the form above.",
+    "GRANTED_BY": "Granted by",
+    "GRANTED_AT": "Granted on",
+    "REVOKE": "Revoke",
+    "REVOKE_FOR": "Revoke {{profile}} from {{email}}",
+    "REVOKE_CONFIRM": "Revoke this profile?",
+    "REVOKED": "Profile revoked for {{email}}",
+    "ALREADY_REVOKED": "This profile was already revoked for {{email}}",
+    "ERROR_DUPLICATE": "This user already has this profile.",
+    "ERROR_INVALID": "The e-mail or profile was rejected by the server.",
+    "ERROR_FORBIDDEN": "Action refused: the admin allow-list is required.",
+    "ERROR_REVOKE": "The profile could not be revoked. Please retry."
+  },
+  "ML": {
+    "TITLE": "ML categorization",
+    "SUBTITLE": "Import attested datasets, train and compare models, deploy them and watch for drift.",
+    "LIMITS": "Known limits",
+    "TABS": {
+      "data": "Data",
+      "training": "Training",
+      "models": "Models",
+      "deployment": "Deployment",
+      "drift": "Drift"
+    },
+    "BLOCKED": {
+      "forbidden": {
+        "TITLE": "Administrator role required",
+        "MESSAGE": "The server refused access to ML administration. Only administrators can use this console."
+      },
+      "disabled": {
+        "TITLE": "ML administration is disabled",
+        "MESSAGE": "This server does not enable categorization ML administration (503). Ask the platform team to enable it."
+      }
+    },
+    "ERRORS": {
+      "NETWORK": "The server could not be reached.",
+      "INVALID": "The request was rejected as invalid.",
+      "FORBIDDEN": "Access refused.",
+      "NOT_FOUND": "Not found: it may have been removed.",
+      "CONFLICT": "Conflict with the current state: reload and retry.",
+      "DISABLED": "ML administration is disabled on this server.",
+      "GENERIC": "Something went wrong. Please retry."
+    },
+    "MODES": {
+      "off": "Off",
+      "shadow": "Shadow",
+      "assist": "Assist"
+    },
+    "MODE_HINT": {
+      "off": "The model is not used during categorization.",
+      "shadow": "The model predicts silently; predictions are logged but never shown or applied.",
+      "assist": "Model suggestions are shown to controllers during categorization."
+    },
+    "ACTIONS": {
+      "promote": "Promote",
+      "rollback": "Rollback"
+    },
+    "FIELDS": {
+      "ROWS": "Rows",
+      "DOCUMENTS": "Documents",
+      "COUPLES": "Category couples",
+      "EXCLUDED": "Excluded rows",
+      "DUPLICATES": "Technical duplicates",
+      "SNAPSHOT": "Snapshot",
+      "FEATURES": "Features",
+      "FEATURE": "Feature",
+      "DATASET": "Dataset",
+      "KIND": "Type",
+      "CREATED": "Created",
+      "CAMPAIGN": "Campaign",
+      "PERIOD": "Period",
+      "SEED": "Seed",
+      "JOB": "Job",
+      "STATUS": "Status",
+      "PROGRESS": "Progress",
+      "MODEL": "Model",
+      "REPRESENTATION": "Representation",
+      "VERSION": "Version",
+      "UPDATED": "Updated",
+      "MODE": "Mode",
+      "ACTION": "Action",
+      "WHEN": "When",
+      "MODEL_SHA": "Model SHA-256",
+      "REPORT_SHA": "Report SHA-256",
+      "COUPLE": "Couple",
+      "RECALL": "Recall"
+    },
+    "METRICS": {
+      "couple_macro_f1": "Macro F1 (couple)",
+      "couple_accuracy": "Accuracy (couple)",
+      "macro_f1": "Macro F1 (macro)",
+      "top_k_recall": "Top-k recall",
+      "abstention": "Abstention"
+    },
+    "IMPORT": {
+      "TITLE": "Import a dataset",
+      "HINT": "JSON file up to {{max}}. Feature columns must belong to the {{features}} allow-listed features.",
+      "KIND_LABEL": "Import type",
+      "KIND": {
+        "full": "Full dataset",
+        "campaigns": "Campaign attestations",
+        "labels": "Labels"
+      },
+      "KIND_HINT": {
+        "full": "Complete, independently attested examples: features, macro / sub-macro and attestations.",
+        "campaigns": "Attestations of a past categorization campaign, prepared into a dataset.",
+        "labels": "Validated labels to attach to existing rows."
+      },
+      "DROP": "Drop a .json file here or click to browse",
+      "DROP_HINT": "JSON only · max {{max}}",
+      "REMOVE_FILE": "Remove the file",
+      "PREVIEWING": "Analysing the file…",
+      "PREVIEW": "Preview — nothing is imported yet",
+      "UNKNOWN_FEATURES": "Columns outside the feature allow-list: {{list}}. They will be rejected or ignored.",
+      "CONFIRM": "Import as {{kind}}",
+      "DONE": "Dataset imported {{id}}",
+      "ERROR_TYPE": "Only .json files are accepted.",
+      "ERROR_EMPTY": "The file is empty.",
+      "ERROR_SIZE": "The file exceeds the 16 MiB limit.",
+      "ERROR_JSON": "The file is not valid JSON (an object or an array is expected)."
+    },
+    "DATASETS": {
+      "TITLE": "Datasets",
+      "EMPTY": "No dataset yet",
+      "EMPTY_HINT": "Import a JSON file to create the first one."
+    },
+    "CAMPAIGNS": {
+      "TITLE": "Campaigns",
+      "EMPTY": "No campaign available"
+    },
+    "TRAINING": {
+      "TITLE": "Launch a training",
+      "HINT": "Trains a model on a dataset. The same dataset and seed give the same partition and model.",
+      "LAUNCH": "Launch",
+      "LAUNCHED": "Training queued",
+      "SEED_INVALID": "Integer between 0 and 2147483647.",
+      "NO_DATASET": "No dataset yet: import one in the Data tab first.",
+      "JOBS": "Training jobs",
+      "POLLING": "Refreshing every {{seconds}} s",
+      "EMPTY": "No training job yet",
+      "SUCCEEDED": "Training finished: a new model is available",
+      "FAILED": "A training job failed"
+    },
+    "MODELS": {
+      "TITLE": "Models",
+      "EMPTY": "No model yet",
+      "EMPTY_HINT": "Launch a training to produce one.",
+      "TEST_METRICS": "Test metrics",
+      "CLASSES": "Recall per category couple"
+    },
+    "COMPARE": {
+      "TITLE": "Compare two models",
+      "HINT": "Produces a JSON report of metric deltas between a baseline and a candidate.",
+      "BASELINE": "Baseline",
+      "CANDIDATE": "Candidate",
+      "RUN": "Compare",
+      "PICK_TWO": "Pick a baseline and a candidate.",
+      "SAME": "Pick two different models.",
+      "REPORT": "Comparison report"
+    },
+    "DEPLOY": {
+      "TITLE": "Current deployment",
+      "CURRENT_MODE": "Mode",
+      "CHANGE": "Change the deployment",
+      "PROMOTE": "Promote",
+      "ROLLBACK": "Roll back",
+      "PROMOTED": "Model promoted",
+      "ROLLED_BACK": "Deployment rolled back",
+      "HISTORY": "Deployment history",
+      "HISTORY_EMPTY": "No deployment yet",
+      "CONFIRM_TITLE": {
+        "promote": "Promote this model?",
+        "rollback": "Roll back the deployment?"
+      },
+      "CONFIRM_PROMOTE": "Model {{model}} will be deployed in {{mode}} mode for the next categorization campaigns.",
+      "CONFIRM_ROLLBACK": "Deployment version {{version}} will be replaced by the previous one.",
+      "ASSIST_WARNING": "Assist mode shows model suggestions to controllers. Check the test metrics and the known limits first."
+    },
+    "DRIFT": {
+      "TITLE": "Drift report",
+      "HINT": "Compares feature distributions of a campaign with an optional baseline campaign. Exploratory: no alert threshold.",
+      "BASELINE": "Baseline campaign",
+      "NO_BASELINE": "None (distribution only)",
+      "MIN_SUPPORT": "Min. support",
+      "SUPPORT_INVALID": "Integer ≥ 1.",
+      "RUN": "Run",
+      "NO_CAMPAIGN": "No campaign available yet.",
+      "ROWS": "Rows",
+      "REFERENCE": "reference",
+      "EMPTY": "No feature in this report",
+      "PSI": "PSI",
+      "UNKNOWN_RATE": "Unknown rate",
+      "CATEGORIES": "Categories",
+      "STATUS": {
+        "exploratory": "Exploratory",
+        "reference_absent": "No reference",
+        "cardinality_unmeasured": "Too many categories",
+        "unknown": "Unknown"
+      }
+    }
+  }
+}

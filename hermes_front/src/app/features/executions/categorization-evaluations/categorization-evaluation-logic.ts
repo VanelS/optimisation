@@ -1,0 +1,328 @@
+/**
+ * Pure mirror of the back-end evaluation and workflow rules (app/domain/categorization_evaluations.py,
+ * app/core/categorization_workflow.py). It only shapes the UI: the server stays authoritative.
+ * Error values are i18n keys under EVALUATIONS.ERRORS.
+ */
+import {
+  ActingProfile,
+  AnalysisState,
+  CccChanges,
+  DatrChanges,
+  EvaluationFilters,
+  EvaluationPatch,
+  EvaluationRow,
+  EvaluationState,
+  EvaluationStatus,
+  JobStatus,
+  WorkflowDecision,
+} from './evaluation.model';
+
+export const CATEGORY_MAX = 200;
+export const REASON_MAX = 2000;
+export const TICKET_LINK_MAX = 2000;
+export const IMPORT_MAX_BYTES = 64 * 1024 * 1024;
+
+export interface Actor {
+  isCcc: boolean;
+  isDatr: boolean;
+  /** Identity compared with `proposed_by` (the server refuses deciding one's own proposal). */
+  id: string | null;
+}
+
+const text = (v: string | null | undefined): string | null => {
+  const t = (v ?? '').trim();
+  return t ? t : null;
+};
+const hasControlChars = (v: string) => [...v].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+
+/** Final pair once accepted, otherwise business, then DATR, then initial values (null never removes an initial category). */
+export function effectiveCategories(
+  state: Partial<EvaluationState> | null,
+  initialMacro: string | null,
+  initialSubmacro: string | null,
+): [string | null, string | null] {
+  const s = state ?? {};
+  if (s.status === 'accepted' && s.final_macro != null) return [s.final_macro, s.final_submacro ?? null];
+  const macro = text(s.business_macro) ?? text(s.datr_macro) ?? initialMacro;
+  const submacro = text(s.business_submacro) ?? text(s.datr_submacro) ?? initialSubmacro;
+  return [macro, submacro];
+}
+
+// ---------- Rights ----------
+export interface WorkflowRights {
+  canPropose: boolean;
+  canEditDatr: boolean;
+  canValidateCcc: boolean;
+  canKeepApplication: boolean;
+  canReturn: boolean;
+  blockedBy: 'closed' | 'frozen' | 'no_profile' | null;
+}
+
+/** Mirrors decide(): wrong workflow state, or deciding on one's own CC&C proposal. */
+export function canDecide(row: EvaluationRow, decision: WorkflowDecision, actor: Actor): boolean {
+  if (!actor.isDatr) return false;
+  const state = row.workflow_state;
+  const wrongState =
+    ((decision === 'ccc' || decision === 'return') && state !== 'proposee_ccc') ||
+    (decision === 'app' && state === 'validee');
+  const ownProposal = decision !== 'return' && row.proposed_by !== null && row.proposed_by === actor.id;
+  return !wrongState && !ownProposal;
+}
+
+export function workflowRights(row: EvaluationRow, actor: Actor, analysisClosed: boolean): WorkflowRights {
+  const none: WorkflowRights = {
+    canPropose: false,
+    canEditDatr: false,
+    canValidateCcc: false,
+    canKeepApplication: false,
+    canReturn: false,
+    blockedBy: null,
+  };
+  if (!actor.isCcc && !actor.isDatr) return { ...none, blockedBy: 'no_profile' };
+  if (analysisClosed) return { ...none, blockedBy: 'closed' };
+  const frozen = row.status === 'accepted';
+  return {
+    canPropose: actor.isCcc && !frozen,
+    canEditDatr: actor.isDatr && !frozen,
+    canValidateCcc: canDecide(row, 'ccc', actor),
+    canKeepApplication: canDecide(row, 'app', actor),
+    canReturn: canDecide(row, 'return', actor),
+    blockedBy: frozen ? 'frozen' : null,
+  };
+}
+
+/** Closing and reopening belong to DATR, the validating profile. */
+export function canCloseAnalysis(analysis: AnalysisState | null, actor: Actor): boolean {
+  return !!analysis && analysis.status === 'ouverte' && actor.isDatr;
+}
+
+export function canReopenAnalysis(analysis: AnalysisState | null, actor: Actor): boolean {
+  return !!analysis && analysis.status === 'cloturee' && actor.isDatr;
+}
+
+export function validateReopenReason(reason: string): string | null {
+  const t = reason.trim();
+  if (!t) return 'REASON_REQUIRED';
+  return t.length > REASON_MAX ? 'REASON_TOO_LONG' : null;
+}
+
+// ---------- Single-row draft ----------
+export interface EvaluationDraft {
+  status: EvaluationStatus;
+  macro: string;
+  submacro: string;
+  reason: string;
+  comment_code: string;
+  ticket_link: string;
+}
+export type DraftField = keyof EvaluationDraft;
+export type DraftErrors = Partial<Record<DraftField | 'form', string>>;
+export const DRAFT_FIELDS: DraftField[] = ['status', 'macro', 'submacro', 'comment_code', 'reason', 'ticket_link'];
+
+/** Form values as the profile sees them: CC&C edits its proposal, DATR edits the reference pair. */
+export function draftFromRow(row: EvaluationRow, profile: ActingProfile): EvaluationDraft {
+  const [macro, submacro] = effectiveCategories(row, row.initial_macro, row.initial_submacro);
+  if (profile === 'ccc') {
+    return {
+      status: row.status,
+      macro: row.business_macro ?? macro ?? '',
+      submacro: row.business_submacro ?? submacro ?? '',
+      reason: row.reason ?? '',
+      comment_code: row.comment_code ?? '',
+      ticket_link: row.ticket_link ?? '',
+    };
+  }
+  return {
+    status: row.status,
+    macro: macro ?? '',
+    submacro: submacro ?? '',
+    reason: row.datr_reason ?? '',
+    comment_code: row.datr_comment_code ?? '',
+    ticket_link: row.ticket_link ?? '',
+  };
+}
+
+const same = (a: string, b: string) => a.trim() === b.trim();
+
+/** Effective pair the save would produce, as merge_ccc / merge_datr compute it. */
+function resultingPair(draft: EvaluationDraft, row: EvaluationRow, profile: ActingProfile): [string | null, string | null] {
+  if (profile === 'datr') return [text(draft.macro), text(draft.submacro)];
+  return effectiveCategories(
+    { ...row, status: 'to_follow', business_macro: text(draft.macro), business_submacro: text(draft.submacro) },
+    row.initial_macro,
+    row.initial_submacro,
+  );
+}
+
+export function validateDraft(draft: EvaluationDraft, row: EvaluationRow, profile: ActingProfile): DraftErrors {
+  const errors: DraftErrors = {};
+  if (row.status === 'accepted') errors.form = 'FROZEN';
+  if (draft.macro.trim().length > CATEGORY_MAX) errors.macro = 'CATEGORY_TOO_LONG';
+  if (draft.submacro.trim().length > CATEGORY_MAX) errors.submacro = 'CATEGORY_TOO_LONG';
+  if (draft.reason.trim().length > REASON_MAX) errors.reason = 'REASON_TOO_LONG';
+  if (draft.ticket_link.trim().length > TICKET_LINK_MAX) errors.ticket_link = 'TICKET_TOO_LONG';
+  else if (hasControlChars(draft.ticket_link)) errors.ticket_link = 'TICKET_PLAIN_TEXT';
+
+  const [refMacro] = effectiveCategories(row, row.initial_macro, row.initial_submacro);
+  const [macro, submacro] = resultingPair(draft, row, profile);
+  // The server requires an explicit submacro whenever the effective macro changes.
+  if (macro !== refMacro && !text(draft.submacro)) errors.submacro ??= 'SUBMACRO_REQUIRED';
+  if (macro === null && submacro !== null) errors.submacro ??= 'SUBMACRO_WITHOUT_MACRO';
+
+  if (profile === 'datr') {
+    if (!['new', 'accepted', 'to_follow'].includes(draft.status)) errors.status = 'STATUS_INVALID';
+    else if (draft.status === 'to_follow' && row.status !== 'to_follow') errors.status = 'DATR_TO_FOLLOW';
+    if (draft.status === 'accepted' && (macro === null || submacro === null)) errors.form ??= 'ACCEPT_REQUIRES_PAIR';
+  }
+  return errors;
+}
+
+/** Only the fields the user changed; null when there is nothing to save. */
+export function buildPatch(
+  draft: EvaluationDraft,
+  row: EvaluationRow,
+  profile: ActingProfile,
+): EvaluationPatch | null {
+  const base = draftFromRow(row, profile);
+  const macroChanged = !same(draft.macro, base.macro);
+  const submacroChanged = macroChanged || !same(draft.submacro, base.submacro);
+  if (profile === 'ccc') {
+    const c: CccChanges = {};
+    if (macroChanged) c.business_macro = text(draft.macro);
+    if (submacroChanged) c.business_submacro = text(draft.submacro);
+    if (!same(draft.reason, base.reason)) c.reason = text(draft.reason);
+    if (draft.comment_code !== base.comment_code) c.comment_code = draft.comment_code || null;
+    if (!same(draft.ticket_link, base.ticket_link)) c.ticket_link = text(draft.ticket_link);
+    return Object.keys(c).length ? { profile, expected_version: row.version, ...c } : null;
+  }
+  const d: DatrChanges = {};
+  if (draft.status !== base.status) d.status = draft.status;
+  if (macroChanged) d.macro = text(draft.macro);
+  if (submacroChanged) d.submacro = text(draft.submacro);
+  if (!same(draft.reason, base.reason)) d.reason = text(draft.reason);
+  if (draft.comment_code !== base.comment_code) d.comment_code = draft.comment_code || null;
+  if (!same(draft.ticket_link, base.ticket_link)) d.ticket_link = text(draft.ticket_link);
+  return Object.keys(d).length ? { profile, expected_version: row.version, ...d } : null;
+}
+
+// ---------- 409 conflict ----------
+export interface FieldDiff {
+  field: DraftField;
+  mine: string;
+  saved: string;
+  /** Both sides changed the field to different values. */
+  conflict: boolean;
+}
+
+/** Fields touched by me or by the concurrent save, compared against the version I started from. */
+export function conflictDiff(
+  draft: EvaluationDraft,
+  base: EvaluationRow,
+  saved: EvaluationRow,
+  profile: ActingProfile,
+): FieldDiff[] {
+  const b = draftFromRow(base, profile);
+  const s = draftFromRow(saved, profile);
+  return DRAFT_FIELDS.flatMap((field) => {
+    const mineChanged = !same(draft[field], b[field]);
+    const savedChanged = !same(s[field], b[field]);
+    if (!mineChanged && !savedChanged) return [];
+    return [{ field, mine: draft[field], saved: s[field], conflict: mineChanged && savedChanged && !same(draft[field], s[field]) }];
+  });
+}
+
+/** "Reapply my changes": the saved version with my edited fields on top. */
+export function rebaseDraft(
+  draft: EvaluationDraft,
+  base: EvaluationRow,
+  saved: EvaluationRow,
+  profile: ActingProfile,
+): EvaluationDraft {
+  const b = draftFromRow(base, profile);
+  const next = draftFromRow(saved, profile);
+  for (const field of DRAFT_FIELDS) {
+    if (!same(draft[field], b[field])) (next as unknown as Record<string, string>)[field] = draft[field];
+  }
+  return next;
+}
+
+// ---------- Filters ----------
+export function filtersToParams(f: EvaluationFilters): Record<string, string | readonly string[] | null> {
+  return {
+    status: f.status,
+    categories_modified: f.categories_modified === null ? null : String(f.categories_modified),
+    origins: f.origins,
+    operator_id: f.my_lines ? null : f.operator_id,
+    my_lines: f.my_lines ? 'true' : null,
+  };
+}
+
+export function activeFilterCount(f: EvaluationFilters): number {
+  return (
+    (f.status ? 1 : 0) +
+    (f.categories_modified !== null ? 1 : 0) +
+    (f.origins.length ? 1 : 0) +
+    (f.operator_id && !f.my_lines ? 1 : 0) +
+    (f.my_lines ? 1 : 0)
+  );
+}
+
+// ---------- Bulk ----------
+export interface BulkCccForm {
+  macro: string;
+  submacro: string;
+  comment_code: string;
+  reason: string;
+  ticket_link: string;
+}
+
+/** Blank fields are left untouched on every target; a macro always travels with its submacro. */
+export function bulkCccChanges(form: BulkCccForm): CccChanges {
+  const c: CccChanges = {};
+  if (text(form.macro)) {
+    c.business_macro = text(form.macro);
+    c.business_submacro = text(form.submacro);
+  } else if (text(form.submacro)) c.business_submacro = text(form.submacro);
+  if (form.comment_code) c.comment_code = form.comment_code;
+  if (text(form.reason)) c.reason = text(form.reason);
+  if (text(form.ticket_link)) c.ticket_link = text(form.ticket_link);
+  return c;
+}
+
+export function validateBulkCcc(form: BulkCccForm): DraftErrors {
+  const errors: DraftErrors = {};
+  if (!Object.keys(bulkCccChanges(form)).length) errors.form = 'BULK_EMPTY';
+  if (text(form.macro) && !text(form.submacro)) errors.submacro = 'SUBMACRO_REQUIRED';
+  if (form.macro.trim().length > CATEGORY_MAX) errors.macro = 'CATEGORY_TOO_LONG';
+  if (form.submacro.trim().length > CATEGORY_MAX) errors.submacro = 'CATEGORY_TOO_LONG';
+  if (form.reason.trim().length > REASON_MAX) errors.reason = 'REASON_TOO_LONG';
+  if (form.ticket_link.trim().length > TICKET_LINK_MAX) errors.ticket_link = 'TICKET_TOO_LONG';
+  else if (hasControlChars(form.ticket_link)) errors.ticket_link = 'TICKET_PLAIN_TEXT';
+  return errors;
+}
+
+/** Rows a CC&C bulk proposal would be refused on (accepted rows are frozen). */
+export function frozenRows(rows: EvaluationRow[]): EvaluationRow[] {
+  return rows.filter((r) => r.status === 'accepted');
+}
+
+export function eligibleForDecision(rows: EvaluationRow[], decision: WorkflowDecision, actor: Actor): EvaluationRow[] {
+  return rows.filter((r) => canDecide(r, decision, actor));
+}
+
+// ---------- Files and jobs ----------
+export function validateImportFile(files: ArrayLike<File> | null | undefined): string | null {
+  if (!files || files.length === 0) return 'IMPORT_NO_FILE';
+  if (files.length > 1) return 'IMPORT_ONE_FILE';
+  const f = files[0];
+  if (!/\.xlsx$/i.test(f.name)) return 'IMPORT_XLSX_ONLY';
+  if (f.size === 0) return 'IMPORT_EMPTY';
+  return f.size > IMPORT_MAX_BYTES ? 'IMPORT_TOO_LARGE' : null;
+}
+
+export const isJobActive = (status: JobStatus): boolean => status === 'queued' || status === 'running';
+
+export function jobPercent(job: { total: number; processed: number; status: JobStatus }): number {
+  if (job.status === 'succeeded') return 100;
+  return job.total ? Math.min(100, Math.floor((100 * job.processed) / job.total)) : 0;
+}

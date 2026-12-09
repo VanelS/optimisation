@@ -1,0 +1,77 @@
+@let m = meta();
+<div class="main-grid">
+  <div class="col">
+    <section class="card">
+      <h2 class="eyebrow card-title">{{ 'CONTROLS.MAIN.METADATA' | translate }}</h2>
+      <dl class="kv meta">
+        <dt>{{ 'CONTROLS.MAIN.ID' | translate }}</dt>
+        <dd class="mono">{{ m.id }}</dd>
+        <dt>{{ 'CONTROLS.MAIN.CATEGORY' | translate }}</dt>
+        <dd>{{ m.category ?? '—' }}</dd>
+        <dt>{{ 'CONTROLS.MAIN.MANAGER' | translate }}</dt>
+        <dd>{{ m.manager ?? '—' }}</dd>
+        <dt>{{ 'CONTROLS.MAIN.OWNER' | translate }}</dt>
+        <dd>{{ m.owner ?? '—' }}</dd>
+        <dt>{{ 'CONTROLS.MAIN.CREATED_ON' | translate }}</dt>
+        <dd>{{ m.createdAt | hDate }}</dd>
+        <dt class="full">{{ 'CONTROLS.MAIN.DESCRIPTION' | translate }}</dt>
+        <dd class="full description">{{ m.description ?? '—' }}</dd>
+        <dt>{{ 'CONTROLS.MAIN.FREQUENCY' | translate }}</dt>
+        <dd>{{ frequencyKey() ? (frequencyKey()! | translate) : (m.frequency ?? '—') }}</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2 class="eyebrow card-title">{{ 'CONTROLS.MAIN.EDIT_DEADLINE' | translate }}</h2>
+      @if (editing()) {
+        <form class="deadline-form" (submit)="$event.preventDefault(); save()">
+          <div class="field">
+            <label for="deadline-input">{{ 'CONTROLS.MAIN.DEADLINE' | translate }}</label>
+            <input
+              id="deadline-input"
+              class="input"
+              type="date"
+              [value]="draft()"
+              (input)="draft.set($any($event.target).value)"
+              (keydown.escape)="editing.set(false)"
+            />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving()">{{ 'COMMON.SAVE' | translate }}</button>
+          <button type="button" class="btn btn-sm" (click)="editing.set(false)">{{ 'COMMON.CANCEL' | translate }}</button>
+        </form>
+        <p class="muted small hint">{{ 'CONTROLS.MAIN.DEADLINE_HINT' | translate }}</p>
+        @if (saveError()) {
+          <p class="field-error" role="alert">{{ saveError()! | translate }}</p>
+        }
+      } @else if (deadline()) {
+        <div class="row">
+          <hermes-icon name="calendar" [size]="14" />
+          <span>{{ 'CONTROLS.MAIN.DEADLINE_ON' | translate: { date: (deadline() | hDate) } }}</span>
+          <button type="button" class="link-btn small" (click)="edit()">{{ 'COMMON.EDIT' | translate }}</button>
+        </div>
+      } @else {
+        <button type="button" class="link-btn set-deadline" (click)="edit()">
+          <hermes-icon name="calendar" [size]="14" />{{ 'CONTROLS.MAIN.SET_DEADLINE' | translate }}
+        </button>
+      }
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2 class="eyebrow card-title">{{ 'CONTROLS.MAIN.BLACKLINE' | translate }}</h2>
+      <p class="note">{{ 'CONTROLS.MAIN.NO_BLACKLINE' | translate }}</p>
+    </section>
+    <section class="card">
+      <h2 class="eyebrow card-title">{{ 'CONTROLS.MAIN.PENDING_APPROVALS' | translate }}</h2>
+      <p class="note">{{ 'CONTROLS.MAIN.NO_PENDING' | translate }}</p>
+    </section>
+  </div>
+</div>
+
+<section class="space" #space id="control-space">
+  <p class="eyebrow">{{ 'CONTROLS.MAIN.CONTROL_SPACE_EYEBROW' | translate }}</p>
+  <h2 class="space-title">{{ 'CONTROLS.MAIN.CONTROL_SPACE_TITLE' | translate }}</h2>
+  <p class="muted small">{{ 'CONTROLS.MAIN.CONTROL_SPACE_SUB' | translate }}</p>
+  <hermes-executions-list [scopedControlId]="m.id" />
+</section>

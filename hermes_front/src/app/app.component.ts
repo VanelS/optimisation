@@ -1,0 +1,40 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
+import { SessionCoordinator } from './services/session-coordinator';
+import { SessionLockOverlayComponent } from './shared/session-lock-overlay/session-lock-overlay.component';
+import { ToastComponent } from './shared/toast.component';
+
+@Component({
+  selector: 'app-root',
+  imports: [RouterOutlet, ToastComponent, SessionLockOverlayComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <a class="skip-link" href="#main">Skip to content</a>
+    @if (!session.hidesContent()) {
+      <router-outlet />
+    }
+    <div id="toast" appToast></div>
+    <app-session-lock-overlay />
+  `,
+  styles: `
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 8px;
+      z-index: 2000;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--ink);
+      color: #fff;
+    }
+    .skip-link:focus {
+      left: 8px;
+    }
+  `,
+})
+export class AppComponent {
+  protected readonly session = inject(SessionCoordinator);
+  constructor() {
+    this.session.start();
+  }
+}

@@ -1,0 +1,127 @@
+@if (p(); as p) {
+  <section class="card config animate-fade-in-up" aria-labelledby="cfg-title">
+    <header class="card-head">
+      <div class="head-text">
+        <h3 id="cfg-title">
+          {{ (store.editingId() ? 'LOADER.CONFIG.EDIT_TITLE' : 'LOADER.CONFIG.NEW_TITLE') | translate }}
+        </h3>
+        <p class="sub mono truncate" [title]="p.fileName">
+          {{ p.fileName }}
+          @if (p.kind === 'excel') {
+            · {{ p.sheet }}!{{ p.range }}
+          }
+        </p>
+      </div>
+      <span class="chip chip-violet">{{ 'LOADER.KIND.' + p.kind | translate }}</span>
+    </header>
+
+    <div class="field">
+      <label for="cfg-name">{{ 'LOADER.CONFIG.NAME' | translate }}</label>
+      <input
+        id="cfg-name"
+        class="input"
+        [class.invalid]="error() === 'LOADER.CONFIG.ERR_NAME_REQUIRED' || error() === 'LOADER.CONFIG.ERR_NAME_TAKEN'"
+        maxlength="255"
+        [value]="p.name"
+        (input)="patch({ name: nameInput.value })"
+        #nameInput
+      />
+    </div>
+
+    @if (p.kind === 'db' && p.sql) {
+      <pre class="sql mono">{{ p.sql }}</pre>
+    }
+
+    <div>
+      <p class="label">{{ 'LOADER.CONFIG.PREVIEW' | translate }}</p>
+      @if (p.rows.length) {
+        <div class="table-wrap preview">
+          <table class="table">
+            <thead>
+              <tr>
+                @for (col of p.cols; track $index) {
+                  <th scope="col">{{ col.name }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of preview(); track $index) {
+                <tr>
+                  @for (cell of row; track $index) {
+                    <td [class.num]="p.cols[$index]?.type === 'nombre'">{{ cell | formatCell }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">
+          {{ 'LOADER.CONFIG.SIZE' | translate: { rows: p.rows.length, cols: p.cols.length } }}
+        </p>
+      } @else {
+        <p class="panel-warn">{{ 'LOADER.CONFIG.NO_ROWS' | translate }}</p>
+      }
+    </div>
+
+    <fieldset class="mapping">
+      <legend class="label">{{ 'LOADER.CONFIG.MAPPING' | translate }}</legend>
+      <p class="muted small">{{ 'LOADER.CONFIG.MAPPING_HINT' | translate }}</p>
+      @for (col of p.cols; track $index; let i = $index) {
+        <div class="map-row">
+          <span class="src mono truncate" [title]="col.name">{{ col.name }}</span>
+          <hermes-icon name="arrow-right" [size]="13" class="muted" />
+          <label class="sr-only" [for]="'map-' + i">{{ 'LOADER.CONFIG.TARGET_FOR' | translate: { col: col.name } }}</label>
+          <input
+            class="input mono"
+            [id]="'map-' + i"
+            [value]="p.mapping[col.name] || ''"
+            (input)="setTarget(col.name, target.value)"
+            #target
+          />
+          <label class="sr-only" [for]="'type-' + i">{{ 'LOADER.CONFIG.TYPE' | translate }}</label>
+          <select class="input type" [id]="'type-' + i" [value]="col.type" (change)="setType(i, typeSel.value)" #typeSel>
+            <option value="texte">{{ 'LOADER.CONFIG.TYPE_TEXT' | translate }}</option>
+            <option value="nombre">{{ 'LOADER.CONFIG.TYPE_NUMBER' | translate }}</option>
+          </select>
+        </div>
+      }
+    </fieldset>
+
+    <div class="reusable">
+      <label class="check">
+        <input type="checkbox" [checked]="p.saveAsReusable" (change)="patch({ saveAsReusable: reuse.checked })" #reuse />
+        <span>
+          <strong>{{ 'LOADER.CONFIG.SAVE_AS_REUSABLE' | translate }}</strong>
+          <span class="muted small">{{ 'LOADER.CONFIG.SAVE_AS_REUSABLE_HINT' | translate }}</span>
+        </span>
+      </label>
+      @if (p.saveAsReusable) {
+        <div class="field">
+          <label for="cfg-pattern">{{ 'LOADER.CONFIG.PATTERN' | translate }}</label>
+          <input
+            id="cfg-pattern"
+            class="input mono"
+            [value]="p.filenamePattern"
+            (input)="patch({ filenamePattern: pattern.value })"
+            aria-describedby="cfg-pattern-hint"
+            #pattern
+          />
+          <span id="cfg-pattern-hint" class="small" [class.text-ok]="patternMatches()" [class.text-warn]="!patternMatches()">
+            {{ (patternMatches() ? 'LOADER.CONFIG.PATTERN_MATCHES' : 'LOADER.CONFIG.PATTERN_NO_MATCH') | translate: { file: p.fileName } }}
+          </span>
+        </div>
+      }
+    </div>
+
+    @if (error(); as err) {
+      <p class="field-error" role="alert"><hermes-icon name="alert-circle" [size]="14" />{{ err | translate }}</p>
+    }
+
+    <footer class="foot">
+      <button type="button" class="btn btn-ghost" (click)="store.cancelPending()">{{ 'COMMON.CANCEL' | translate }}</button>
+      <button type="button" class="btn btn-primary" (click)="validate()">
+        <hermes-icon name="check" [size]="14" />{{ 'LOADER.CONFIG.VALIDATE' | translate }}
+      </button>
+    </footer>
+  </section>
+}

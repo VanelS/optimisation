@@ -1,0 +1,110 @@
+@let champion = store.champion();
+<section class="card">
+  <h2 class="eyebrow card-title">{{ 'CONTROLS.VERSIONS.TITLE' | translate }}</h2>
+  @if (versions().length === 0) {
+    <p class="empty">{{ 'CONTROLS.VERSIONS.EMPTY' | translate }}</p>
+  } @else {
+    <ul class="version-list">
+      @for (v of versions(); track v) {
+        <li class="version-row" [class.champion]="v === champion">
+          <span class="mono">{{ v }}</span>
+          @if (v === champion) {
+            <span class="chip chip-violet">{{ 'CONTROLS.VERSIONS.CHAMPION' | translate }}</span>
+          }
+          <span class="spacer"></span>
+          @if (v !== champion) {
+            <button type="button" class="btn btn-sm" (click)="pending.set({ kind: 'promote', version: v })">
+              {{ 'CONTROLS.VERSIONS.PROMOTE' | translate }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-icon btn-ghost"
+              (click)="pending.set({ kind: 'delete', version: v })"
+              [attr.aria-label]="'CONTROLS.VERSIONS.DELETE_LABEL' | translate: { version: v }"
+              [title]="'COMMON.DELETE' | translate"
+            >
+              <hermes-icon name="x" [size]="14" />
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+<section class="card">
+  <h2 class="eyebrow card-title">{{ 'CONTROLS.VERSIONS.COMPARE_TITLE' | translate }}</h2>
+  @if (versions().length < 2) {
+    <p class="note">{{ 'CONTROLS.VERSIONS.COMPARE_NEED_TWO' | translate }}</p>
+  } @else {
+    <form class="compare-form" (submit)="$event.preventDefault(); compare()">
+      <div class="field">
+        <label for="cmp-before">{{ 'CONTROLS.VERSIONS.BEFORE' | translate }}</label>
+        <select id="cmp-before" class="input" [value]="before()" (change)="before.set($any($event.target).value)">
+          @for (v of versions(); track v) {
+            <option [value]="v" [selected]="v === before()">{{ v }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="cmp-after">{{ 'CONTROLS.VERSIONS.AFTER' | translate }}</label>
+        <select id="cmp-after" class="input" [value]="after()" (change)="after.set($any($event.target).value)">
+          @for (v of versions(); track v) {
+            <option [value]="v" [selected]="v === after()">{{ v }}</option>
+          }
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm" [disabled]="!canCompare()">
+        <hermes-icon name="compare" [size]="14" />{{ 'CONTROLS.VERSIONS.COMPARE' | translate }}
+      </button>
+      @if (before() && before() === after()) {
+        <span class="muted small">{{ 'CONTROLS.VERSIONS.SAME_VERSION' | translate }}</span>
+      }
+    </form>
+
+    @if (comparing()) {
+      <app-spinner [overlay]="true" />
+    } @else if (compareError()) {
+      <div class="panel-error" role="alert">{{ 'CONTROLS.VERSIONS.COMPARE_ERROR' | translate }}</div>
+    } @else if (comparison(); as cmp) {
+      <div class="diff-stats" aria-live="polite">
+        <span class="mono">{{ cmp.before }} → {{ cmp.after }}</span>
+        <span class="text-ok">+{{ cmp.added }}</span>
+        <span class="text-ko">−{{ cmp.removed }}</span>
+        @if (cmp.added === 0 && cmp.removed === 0) {
+          <span class="muted">{{ 'CONTROLS.VERSIONS.IDENTICAL' | translate }}</span>
+        }
+      </div>
+      @if (cmp.fallback) {
+        <div class="panel-warn">{{ 'CONTROLS.VERSIONS.DIFF_TOO_LARGE' | translate }}</div>
+      }
+      <pre class="diff" tabindex="0" [attr.aria-label]="'CONTROLS.VERSIONS.DIFF_LABEL' | translate: { before: cmp.before, after: cmp.after }"><code>@for (l of cmp.lines; track $index) {<span [class]="l.op">{{ mark[l.op] }}{{ l.text }}</span>}</code></pre>
+    }
+  }
+</section>
+
+@if (suggesting()) {
+  <hermes-rule-suggestion-chat
+    [controlId]="store.controlId()"
+    [version]="champion"
+    (versionCreated)="onVersionCreated($event)"
+    (closed)="suggesting.set(false)"
+  />
+} @else {
+  <button type="button" class="btn btn-primary fab" (click)="suggesting.set(true)">
+    <hermes-icon name="sparkles" [size]="14" />{{ 'CONTROLS.VERSIONS.SUGGEST_RULES' | translate }}
+  </button>
+}
+
+@if (pending(); as p) {
+  <hermes-confirm-dialog
+    [title]="p.kind === 'promote' ? 'CONTROLS.VERSIONS.PROMOTE_TITLE' : 'CONTROLS.VERSIONS.DELETE_TITLE'"
+    [message]="p.kind === 'promote' ? 'CONTROLS.VERSIONS.PROMOTE_MESSAGE' : 'CONTROLS.VERSIONS.DELETE_MESSAGE'"
+    [confirmLabel]="p.kind === 'promote' ? 'CONTROLS.VERSIONS.PROMOTE' : 'COMMON.DELETE'"
+    [params]="{ version: p.version, champion: champion }"
+    [danger]="p.kind === 'delete'"
+    [busy]="busy()"
+    (confirmed)="confirm(p)"
+    (cancelled)="pending.set(null)"
+  />
+}

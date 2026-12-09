@@ -1,0 +1,41 @@
+<app-particle-field />
+
+<header class="top">
+  <span class="org">{{ 'LOGIN.ORG' | translate }}</span>
+  <app-language-switcher />
+</header>
+
+<main class="center">
+  <section class="login-card animate-fade-in-up" aria-labelledby="login-title">
+    <app-hermes-mark [size]="96" />
+    <h1 id="login-title" class="name">Hermes</h1>
+    <p class="platform">{{ 'LOGIN.PLATFORM' | translate }}</p>
+
+    @if (unauthorized) {
+      <div class="panel-error banner" role="alert">
+        <hermes-icon name="lock" [size]="15" />
+        <span>{{ 'LOGIN.UNAUTHORIZED' | translate }}</span>
+      </div>
+    }
+
+    <button type="button" class="btn btn-primary connect" [disabled]="loading()" [attr.aria-busy]="loading()" (click)="onSso()">
+      @if (loading()) {
+        <span class="ring" aria-hidden="true"></span>
+        {{ 'LOGIN.CONNECTING' | translate }}
+      } @else {
+        {{ 'LOGIN.CONNECT' | translate }}
+      }
+    </button>
+    <p class="helper">{{ 'LOGIN.HELPER' | translate }}</p>
+
+    <details class="help">
+      <summary>{{ 'LOGIN.HELP' | translate }}</summary>
+      <p>{{ 'LOGIN.HELP_TEXT' | translate }}</p>
+    </details>
+  </section>
+</main>
+
+<footer class="bottom">
+  <span>{{ 'LOGIN.COPYRIGHT' | translate }}</span>
+  <span class="lod">{{ 'LOGIN.LOD' | translate }}</span>
+</footer>

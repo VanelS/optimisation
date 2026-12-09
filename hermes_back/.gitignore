@@ -1,0 +1,47 @@
+# Secrets - ne jamais committer
+.env
+.gemini/
+GEMINI.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# SQLite databases (runtime data)
+*.db
+*.db-shm
+*.db-wal
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs & exports
+app_logs/
+audit_logs/
+tmp_exports/
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+untracked/
+
+# Data - fichiers générés et uploadés, SAUF contrôles (données métier)
+data/db/
+data/inputs/
+data/templates/
+# Mais data/controls/ est trackée - voir .gitkeep ou README dans le dossier
+
+# Local additions (kept from previous file)
+_a_supprimer/
+.env.*
+.DS_Store

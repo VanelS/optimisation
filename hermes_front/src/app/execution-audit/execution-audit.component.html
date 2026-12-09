@@ -1,0 +1,95 @@
+<div class="page">
+  <header class="page-head">
+    <div class="title">
+      <a class="back-link" [routerLink]="['/executions', runId()]">
+        <hermes-icon name="arrow-left" [size]="12" />{{ 'AUDIT.BACK' | translate }}
+      </a>
+      <h1>{{ 'AUDIT.TITLE' | translate }}</h1>
+      <p class="sub">
+        <span class="mono run-id">{{ runId() }}</span>
+        @if (audit(); as a) {
+          <span class="sep" aria-hidden="true">·</span>
+          <a class="mono" [routerLink]="['/controls', a.control_id]">{{ a.control_id }}</a>
+          <span class="chip mono">{{ a.control_version }}</span>
+        }
+      </p>
+    </div>
+    @if (audit(); as a) {
+      <dl class="meta">
+        <div>
+          <dt>{{ 'AUDIT.HEADER.STATUS' | translate }}</dt>
+          <dd><hermes-status-badge [status]="a.status || 'pending'" /></dd>
+        </div>
+        <div>
+          <dt>{{ 'AUDIT.HEADER.STARTED' | translate }}</dt>
+          <dd>{{ a.started_at | hDateTime }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'AUDIT.HEADER.DURATION' | translate }}</dt>
+          <dd class="mono">{{ a.duration_s | hDuration }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'AUDIT.HEADER.ROWS' | translate }}</dt>
+          <dd>{{ a.n_rows | hNumber }}</dd>
+        </div>
+        @if (counts().length) {
+          <div>
+            <dt>{{ 'AUDIT.HEADER.RESULTS' | translate }}</dt>
+            <dd class="counts">
+              @for (c of counts(); track c.key) {
+                <span class="chip" [class.chip-ok]="c.key === 'ok'" [class.chip-ko]="c.key === 'ko'" [class.chip-warn]="c.key === 'pending'">
+                  {{ 'STATUS.' + c.key.toUpperCase() | translate }} · {{ c.value | hNumber }}
+                </span>
+              }
+            </dd>
+          </div>
+        }
+      </dl>
+    }
+  </header>
+
+  @if (res.isLoading() && !audit()) {
+    <section class="card"><app-spinner [overlay]="true" label="AUDIT.LOADING" /></section>
+  } @else if (notFound()) {
+    <section class="card">
+      <hermes-empty-state icon="help" title="AUDIT.NOT_FOUND" message="AUDIT.NOT_FOUND_HINT">
+        <a class="btn" routerLink="/executions">{{ 'NAV.EXECUTIONS' | translate }}</a>
+      </hermes-empty-state>
+    </section>
+  } @else if (res.error()) {
+    <div class="panel-error row" role="alert">
+      <hermes-icon name="alert-circle" [size]="16" />
+      <span>{{ errorText() || ('AUDIT.LOAD_ERROR' | translate) }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm" (click)="res.reload()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  } @else if (audit(); as a) {
+    <app-audit-timeline [status]="a.status" [durations]="a.node_durations" />
+
+    @if (volumetry(); as v) {
+      <app-audit-volumetry [stats]="v" />
+    }
+
+    @if (campaign(); as c) {
+      <app-audit-funnel [summary]="c" />
+      <div class="two-cols">
+        <app-audit-coverage [final]="c.final" />
+        <app-audit-blockers [blockers]="c.blockers" />
+      </div>
+      <app-audit-ai-detail [ai]="c.ai" />
+      @if (c.rule_activity; as ra) {
+        <app-audit-rule-activity [activity]="ra" />
+      }
+    }
+
+    @if (hasManifest()) {
+      <app-execution-manifest [manifest]="a.execution_manifest" [replayAvailable]="a.replay_available" />
+    }
+
+    @if (a.rules_snapshot.length) {
+      <app-audit-rules-panel [rules]="a.rules_snapshot" />
+    }
+
+    <app-audit-data-preview [runId]="a.run_id" [parquetStages]="a.parquet_stages" [sources]="sourceNames()" />
+  }
+</div>

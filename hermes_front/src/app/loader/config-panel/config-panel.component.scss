@@ -1,0 +1,118 @@
+:host {
+  display: block;
+}
+.config {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-color: var(--violet-300);
+}
+.card-head {
+  margin-bottom: 0;
+  align-items: flex-start;
+}
+.head-text {
+  min-width: 0;
+}
+.label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--label);
+}
+.sql {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 140px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: #1f1530;
+  color: #e9defa;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.preview {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.85);
+  .table {
+    font-size: var(--text-xs);
+  }
+  .table th,
+  .table td {
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
+}
+.muted.small {
+  margin: 6px 0 0;
+}
+.mapping {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  legend {
+    padding: 0;
+  }
+  .muted.small {
+    margin: 0 0 4px;
+  }
+}
+.map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) 96px;
+  align-items: center;
+  gap: 6px;
+  .input {
+    height: 32px;
+    font-size: var(--text-xs);
+  }
+  .src {
+    font-size: var(--text-xs);
+    color: var(--ink);
+  }
+}
+.reusable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--violet-50);
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  input {
+    margin-top: 3px;
+    accent-color: var(--violet-700);
+  }
+  span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--text-sm);
+  }
+}
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 480px) {
+  .map-row {
+    grid-template-columns: 1fr;
+    hermes-icon {
+      display: none;
+    }
+  }
+}

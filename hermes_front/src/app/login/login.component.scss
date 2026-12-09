@@ -1,0 +1,138 @@
+@use 'src/styles/charte' as c;
+
+:host {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: auto;
+  background:
+    radial-gradient(42% 50% at 22% 38%, rgba(196, 160, 240, 0.55) 0%, transparent 70%),
+    radial-gradient(38% 45% at 84% 62%, rgba(186, 150, 236, 0.5) 0%, transparent 70%),
+    radial-gradient(60% 45% at 48% 108%, rgba(210, 180, 245, 0.6) 0%, transparent 70%),
+    radial-gradient(40% 35% at 60% 0%, rgba(240, 214, 236, 0.6) 0%, transparent 70%),
+    linear-gradient(160deg, #f5eff9 0%, #efe6f8 55%, #ebe0f6 100%);
+}
+
+.top,
+.center,
+.bottom {
+  position: relative;
+  z-index: 1;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px clamp(20px, 3vw, 40px);
+}
+.org {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--violet-800);
+}
+
+.center {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+.login-card {
+  @include c.glass;
+  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(340px, 100%);
+  padding: 36px 32px 22px;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+.name {
+  margin-top: 10px;
+  font: 700 30px / 1.1 var(--font-brand);
+  letter-spacing: -0.015em;
+  color: var(--violet-800);
+}
+.platform {
+  margin: 6px 0 0;
+  font: 400 11.5px var(--font-mono);
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: var(--space-4);
+  text-align: left;
+  font-size: var(--text-xs);
+}
+.connect {
+  width: 100%;
+  height: 42px;
+  margin-top: var(--space-6);
+  font-size: var(--text-sm);
+}
+.ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+.helper {
+  margin: var(--space-3) 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.help {
+  margin-top: var(--space-4);
+  width: 100%;
+  font-size: var(--text-xs);
+}
+.help summary {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--body);
+  cursor: pointer;
+  list-style: none;
+}
+.help summary::-webkit-details-marker {
+  display: none;
+}
+.help summary:hover {
+  color: var(--violet-700);
+  background: var(--violet-50);
+}
+.help p {
+  margin: var(--space-2) 0 0;
+  color: var(--body);
+  line-height: 1.5;
+}
+
+.bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 16px clamp(20px, 3vw, 40px);
+  font-size: 11px;
+  color: var(--muted);
+}
+.lod {
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+}
+
+@include c.below(c.$bp-xs) {
+  .login-card {
+    padding: 28px 20px 18px;
+  }
+}

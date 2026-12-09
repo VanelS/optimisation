@@ -1,0 +1,107 @@
+<section class="page">
+  <header class="head">
+    <div class="head-main">
+      <a class="back-link" [routerLink]="backLink()">
+        <hermes-icon name="arrow-left" [size]="12" />{{ 'CONTROLS.DETAIL.BACK' | translate }}
+      </a>
+      <h1>{{ store.control()?.label ?? controlId() }}</h1>
+      <span class="mono id">{{ controlId() }}</span>
+    </div>
+    <div class="head-side">
+      @if (store.champion(); as champion) {
+        <span class="muted small">{{ 'CONTROLS.DETAIL.CHAMPION' | translate: { version: champion } }}</span>
+      }
+      <button type="button" class="btn btn-primary btn-sm" [disabled]="!store.control()" (click)="openLaunch()">
+        <hermes-icon name="play" [size]="12" />{{ 'CONTROLS.DETAIL.RUN' | translate }}
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" [attr.aria-label]="'CONTROLS.DETAIL.TABS' | translate">
+    <a class="tab" [routerLink]="tabLink('main')" [class.active]="tab() === 'main'" [attr.aria-current]="tab() === 'main' ? 'page' : null">
+      {{ 'TABS.MAIN' | translate }}
+    </a>
+    <a class="tab" [routerLink]="tabLink('results')" [class.active]="tab() === 'results'" [attr.aria-current]="tab() === 'results' ? 'page' : null">
+      {{ 'TABS.RESULTS' | translate }}
+    </a>
+    <a
+      class="tab"
+      [routerLink]="tabLink('dispositions')"
+      [class.active]="tab() === 'dispositions'"
+      [attr.aria-current]="tab() === 'dispositions' ? 'page' : null"
+    >
+      {{ 'TABS.DISPOSITIONS' | translate }}
+      @if (store.activeDispositionCount()) {
+        <span class="count">({{ store.activeDispositionCount() }})</span>
+      }
+    </a>
+    <a class="tab" [routerLink]="tabLink('planning')" [class.active]="tab() === 'planning'" [attr.aria-current]="tab() === 'planning' ? 'page' : null">
+      {{ 'TABS.PLANNING' | translate }}
+    </a>
+    <a class="tab" [routerLink]="tabLink('evidence')" [class.active]="tab() === 'evidence'" [attr.aria-current]="tab() === 'evidence' ? 'page' : null">
+      {{ 'TABS.EVIDENCE' | translate }}
+      @if (store.evidence()?.files?.length) {
+        <span class="count">({{ store.evidence()!.files.length }})</span>
+      }
+    </a>
+    <hermes-tab-menu label="CONTROLS.DETAIL.CONFIGURATION" [items]="configItems()" />
+    <hermes-tab-menu label="CONTROLS.DETAIL.HISTORY_GROUP" [items]="historyItems()" />
+  </nav>
+
+  @if (store.error() === 'not_found') {
+    <section class="card">
+      <hermes-empty-state icon="search" title="CONTROLS.DETAIL.NOT_FOUND_TITLE" message="CONTROLS.DETAIL.NOT_FOUND_MESSAGE">
+        <a class="btn" routerLink="/controls">{{ 'CONTROLS.DETAIL.BACK_TO_LIST' | translate }}</a>
+      </hermes-empty-state>
+    </section>
+  } @else if (store.error() === 'load' && !store.control()) {
+    <div class="panel-error row" role="alert">
+      <span>{{ 'CONTROLS.DETAIL.LOAD_ERROR' | translate }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm" (click)="store.refreshControl()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  } @else if (!store.control()) {
+    <app-spinner [overlay]="true" />
+  } @else {
+    @if (store.error() === 'load') {
+      <div class="panel-error row" role="alert">
+        <span>{{ 'CONTROLS.DETAIL.REFRESH_ERROR' | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="store.refreshControl()">{{ 'COMMON.RETRY' | translate }}</button>
+      </div>
+    }
+    @switch (tab()) {
+      @case ('main') {
+        <hermes-control-main-tab [focusControlSpace]="resolved().anchor === 'control-space'" />
+      }
+      @case ('results') {
+        <hermes-control-results-tab [assistant]="assistantOpen()" />
+      }
+      @case ('dispositions') {
+        <hermes-control-dispositions-tab />
+      }
+      @case ('planning') {
+        <hermes-control-planning [control]="store.control()!" (saved)="store.refreshControl()" />
+      }
+      @case ('evidence') {
+        <hermes-control-evidence-tab />
+      }
+      @case ('rules') {
+        <hermes-control-rules-tab />
+      }
+      @case ('versions') {
+        <hermes-control-versions-tab />
+      }
+      @case ('occurrences') {
+        <hermes-control-occurrences-tab />
+      }
+      @case ('history') {
+        <hermes-control-history [controlId]="controlId()" />
+      }
+    }
+  }
+</section>
+
+@if (launchOpen() && store.control()) {
+  <hermes-launch-drawer [periodKey]="period()" (closed)="closeLaunch()" />
+}

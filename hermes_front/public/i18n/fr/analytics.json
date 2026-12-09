@@ -1,0 +1,63 @@
+{
+  "ANALYTICS": {
+    "TITLE": "Tendances & Analyses",
+    "FILTERS": "Filtres",
+    "PERIOD": {
+      "LABEL": "Période",
+      "7D": "7 jours",
+      "30D": "30 jours",
+      "90D": "90 jours",
+      "CUSTOM": "Personnalisée",
+      "INVALID": "La date de début doit précéder ou égaler la date de fin."
+    },
+    "GROUP": {
+      "LABEL": "Regrouper par",
+      "EXECUTION": "Par exécution",
+      "CONTROL": "Contrôle",
+      "ALL": "Vue globale"
+    },
+    "KPI": {
+      "EXECUTIONS": "Exécutions"
+    },
+    "CONTROLS": {
+      "TITLE": "Contrôles à afficher (vide = tous)",
+      "NONE": "Aucun contrôle n’a tourné sur cette période.",
+      "SELECTED": "{{count}} contrôle(s) sélectionné(s) —",
+      "NO_FILTER": "Aucun filtre actif — toutes les exécutions sont affichées."
+    },
+    "CHART": {
+      "TITLE_EXECUTION": "Comparaison par exécution",
+      "TITLE_CONTROL": "Comparaison par contrôle",
+      "TITLE_ALL": "Évolution quotidienne",
+      "SUB_EXECUTION": "Un point par exécution — OK, KO, En attente sans agrégation quotidienne",
+      "SUB_CONTROL": "OK, KO et En attente cumulés par contrôle sur la période",
+      "SUB_ALL": "OK, KO et En attente cumulés par jour, tous contrôles confondus",
+      "EMPTY": "Aucune exécution réussie sur cette période.",
+      "POINTS": "{{count}} points",
+      "POINT": "Point",
+      "CATEGORIES": "{{count}} catégories",
+      "TOTAL": "Total"
+    },
+    "REPORTING": {
+      "TITLE": "Tableaux de reporting",
+      "SUB": "Répartition issue de la dernière exécution section_setting réussie.",
+      "EXECUTION": "Exécution :",
+      "NO_RUN": "Aucune exécution section_setting réussie pour l’instant.",
+      "EMPTY": "Aucune donnée dans cette exécution.",
+      "SERVICE_TITLE": "Reporting Service",
+      "SERVICE_SUB": "Nombre de sections par service",
+      "AREA_TITLE": "Sections par zone",
+      "AREA_SUB": "Nombre de sections par zone géographique"
+    },
+    "COMPARE": {
+      "TITLE": "Comparer deux exécutions",
+      "SUB": "Sélectionnez deux exécutions section_setting pour comparer le nombre de sections par service et par zone.",
+      "A": "Exécution A",
+      "B": "Exécution B",
+      "SWAP": "Inverser les exécutions",
+      "EMPTY": "Sélectionnez deux exécutions différentes pour afficher la comparaison.",
+      "BY_SERVICE": "Sections par service",
+      "BY_AREA": "Sections par zone"
+    }
+  }
+}

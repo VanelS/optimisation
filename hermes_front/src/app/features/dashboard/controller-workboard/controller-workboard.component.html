@@ -1,0 +1,163 @@
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>{{ 'DASHBOARD.HELLO' | translate: { name: firstName() } }}</h1>
+      <p class="sub">{{ 'DASHBOARD.WELCOME' | translate }}</p>
+    </div>
+    <a class="btn btn-primary" routerLink="/parametres">
+      <hermes-icon name="plus" [size]="15" [stroke]="2.2" />
+      {{ 'DASHBOARD.NEW_CONTROL' | translate }}
+    </a>
+  </header>
+
+  @if (res.error()) {
+    <div class="panel-error row" role="alert">
+      <hermes-icon name="alert-circle" [size]="16" />
+      <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm" (click)="res.reload()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  } @else if (data(); as d) {
+    <section class="kpis" [attr.aria-label]="'DASHBOARD.KPI.LABEL' | translate">
+      @for (k of kpiTiles; track k.key) {
+        <div class="card kpi">
+          <span class="kpi-icon" [class]="k.tone"><hermes-icon [name]="k.icon" [size]="18" /></span>
+          <div>
+            <div class="kpi-value">{{ d.kpis[k.key] | hNumber }}</div>
+            <div class="kpi-label">{{ k.label | translate }}</div>
+          </div>
+        </div>
+      }
+    </section>
+
+    <section class="card flush board">
+      <div class="board-head">
+        <div class="pill-group" role="group" [attr.aria-label]="'DASHBOARD.TABS.LABEL' | translate">
+          <button
+            type="button"
+            class="pill solid"
+            [class.active]="tab() === 'today'"
+            [attr.aria-pressed]="tab() === 'today'"
+            (click)="selectTab('today')"
+          >
+            {{ 'DASHBOARD.TABS.TODAY' | translate: { count: d.today.length } }}
+          </button>
+          <button
+            type="button"
+            class="pill solid"
+            [class.active]="tab() === 'all'"
+            [attr.aria-pressed]="tab() === 'all'"
+            (click)="selectTab('all')"
+          >
+            {{ 'DASHBOARD.TABS.ALL' | translate: { count: d.all.length } }}
+          </button>
+          @if (anomalies()) {
+            <button
+              type="button"
+              class="pill solid"
+              [class.active]="tab() === 'anomalies'"
+              [attr.aria-pressed]="tab() === 'anomalies'"
+              (click)="selectTab('anomalies')"
+            >
+              {{ 'DASHBOARD.TABS.ANOMALIES' | translate }}
+            </button>
+          }
+        </div>
+        @if (res.isLoading()) {
+          <app-spinner [size]="14" />
+        }
+      </div>
+
+      @if (tab() === 'anomalies' && anomalies()) {
+        @let a = anomalies()!;
+        <div class="anomalies">
+          <div class="row">
+            <p class="muted small">
+              {{ 'DASHBOARD.ANOMALIES.INTRO' | translate }} <span class="mono">{{ a.control_id }}</span>
+            </p>
+            <span class="spacer"></span>
+            <a class="btn btn-sm" [routerLink]="['/executions', a.run_id]">
+              {{ 'DASHBOARD.ANOMALIES.OPEN_RUN' | translate }}
+              <hermes-icon name="arrow-right" [size]="13" />
+            </a>
+          </div>
+          <ul class="rule-list">
+            @for (r of a.by_rule; track r.rule) {
+              <li>
+                <a [routerLink]="['/executions', a.run_id]" fragment="dispositions">
+                  <span>{{ r.rule | formatLabel }}</span>
+                  <span class="chip chip-ko mono">{{ r.count | hNumber }} {{ 'STATUS.KO' | translate }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (rows().length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'DASHBOARD.COL.CONTROL' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.LAST_RUN' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.STATUS' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.KO_UNJUDGED' | translate }}</th>
+                <th scope="col">{{ 'DASHBOARD.COL.DUE' | translate }}</th>
+                <th scope="col" class="action-col">{{ 'DASHBOARD.COL.ACTION' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.occurrence_id) {
+                <tr>
+                  <td>
+                    <div class="ctl-name">{{ row.name }}</div>
+                    <div class="mono ctl-id">
+                      {{ row.control_id }}
+                      @if (row.version) {
+                        · {{ row.version }}
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    @if (row.last_run; as run) {
+                      <div>{{ run.at | hDate }}</div>
+                      <div class="mono run-id truncate" [title]="run.run_id">{{ run.run_id }}</div>
+                    } @else {
+                      <span class="muted">{{ 'COMMON.NEVER' | translate }}</span>
+                    }
+                  </td>
+                  <td><app-dashboard-status-pill [status]="toStatus(row.status)" /></td>
+                  <td [class.text-ko]="row.ko_unjudged > 0">{{ row.ko_unjudged | hNumber }}</td>
+                  <td class="due" [class.overdue]="isOverdue(row)">
+                    {{ row.due_at | hDate }}
+                    @if (isOverdue(row)) {
+                      <span class="sr-only">{{ 'DASHBOARD.OVERDUE' | translate }}</span>
+                    }
+                  </td>
+                  <td class="action-col">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [class.btn-primary]="row.primary_action === 'judge'"
+                      [attr.aria-label]="('DASHBOARD.ACTION.' + row.primary_action.toUpperCase() | translate) + ' — ' + row.name"
+                      (click)="onAction(row)"
+                    >
+                      {{ 'DASHBOARD.ACTION.' + row.primary_action.toUpperCase() | translate }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <hermes-empty-state
+          icon="check-circle"
+          [title]="tab() === 'today' ? 'DASHBOARD.EMPTY.TODAY_TITLE' : 'DASHBOARD.EMPTY.ALL_TITLE'"
+          [message]="tab() === 'today' ? 'DASHBOARD.EMPTY.TODAY_MESSAGE' : 'DASHBOARD.EMPTY.ALL_MESSAGE'"
+        />
+      }
+    </section>
+  } @else {
+    <app-spinner [overlay]="true" />
+  }
+</div>

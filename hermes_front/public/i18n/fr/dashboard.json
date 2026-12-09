@@ -1,0 +1,135 @@
+{
+  "LOGIN": {
+    "ORG": "NATIXIS",
+    "PLATFORM": "Plateforme de contrôles · LOD 1.2",
+    "CONNECT": "Se connecter avec le SSO",
+    "CONNECTING": "Connexion…",
+    "HELPER": "Authentification unique — accès avec votre compte Natixis.",
+    "HELP": "Besoin d'aide ?",
+    "HELP_TEXT": "La connexion utilise votre compte réseau Natixis ; aucun mot de passe supplémentaire n'est demandé. Si l'accès est refusé, demandez à votre manager de solliciter le profil Hermes pour vous, ou contactez l'équipe Fin'sAIght.",
+    "UNAUTHORIZED": "Votre compte n'a pas accès à Hermes. Demandez à votre manager de solliciter le profil Hermes pour vous.",
+    "COPYRIGHT": "© 2026 · Fin'sAIght",
+    "LOD": "Line of Defense 1.2"
+  },
+  "DASHBOARD": {
+    "HELLO": "Bonjour {{name}}",
+    "WELCOME": "Bienvenue dans votre espace de contrôle. Choisissez un module dans le menu pour commencer, ou lancez un nouveau contrôle.",
+    "NEW_CONTROL": "Nouveau contrôle",
+    "OVERDUE": "(en retard)",
+    "KPI": {
+      "LABEL": "Chiffres clés",
+      "ASSIGNED": "Contrôles assignés",
+      "KO_TO_JUDGE": "KO à analyser",
+      "DUE_48H": "Échéance ≤ 48 h",
+      "RUNS_30D": "Mes exécutions (30 jours)"
+    },
+    "TABS": {
+      "LABEL": "Listes de tâches",
+      "TODAY": "Mes tâches du jour ({{count}})",
+      "ALL": "Tous mes contrôles ({{count}})",
+      "ANOMALIES": "Mes anomalies"
+    },
+    "ANOMALIES": {
+      "INTRO": "KO non analysés par règle sur la dernière exécution de",
+      "OPEN_RUN": "Ouvrir l'exécution"
+    },
+    "COL": {
+      "CONTROL": "Contrôle",
+      "CONTROL_ID": "ID du contrôle",
+      "VERSION": "Version",
+      "LAST_RUN": "Dernière exécution",
+      "LAST_RUN_AT": "Date de dernière exécution",
+      "STATUS": "Statut",
+      "KO_UNJUDGED": "KO non analysés",
+      "DUE": "Échéance",
+      "ACTION": "Action",
+      "OWNER": "Responsable",
+      "FREQUENCY": "Fréquence",
+      "PERIOD": "Période"
+    },
+    "ACTION": {
+      "JUDGE": "Juger",
+      "RUN": "Lancer",
+      "RERUN": "Relancer",
+      "CLOSE": "Clôturer",
+      "VALIDATE": "Valider",
+      "VIEW": "Résultats",
+      "OPEN": "Ouvrir"
+    },
+    "STATUS": {
+      "LATE": "En retard",
+      "TO_JUDGE": "À juger",
+      "BLOCKED": "Bloqué",
+      "IN_PROGRESS": "En cours",
+      "TO_RUN": "À lancer",
+      "DONE": "Terminé"
+    },
+    "EMPTY": {
+      "TODAY_TITLE": "Rien à faire aujourd'hui",
+      "TODAY_MESSAGE": "Aucun contrôle ne requiert votre attention dans les 48 prochaines heures.",
+      "ALL_TITLE": "Aucun contrôle assigné",
+      "ALL_MESSAGE": "Aucune occurrence de contrôle ne vous est assignée pour cet arrêté."
+    },
+    "FREQ": {
+      "WEEKLY": "Hebdomadaire",
+      "MONTHLY": "Mensuelle",
+      "QUARTERLY": "Trimestrielle",
+      "SEMIANNUAL": "Semestrielle",
+      "ANNUAL": "Annuelle",
+      "AD_HOC": "Ponctuelle"
+    },
+    "MANAGER": {
+      "TITLE": "Vue d'ensemble de l'arrêté",
+      "SUBTITLE": "Arrêté · {{period}}",
+      "EXPORT": "Exporter en CSV",
+      "KPI": {
+        "PLANNED": "Planifiés",
+        "DONE": "Terminés",
+        "IN_PROGRESS": "En cours",
+        "BLOCKED_OR_LATE": "Bloqués ou en retard",
+        "KO_TO_JUDGE": "KO à juger",
+        "TO_VALIDATE": "À valider"
+      },
+      "PROGRESS_TITLE": "Avancement",
+      "PROGRESS_SUB": "{{done}} occurrences terminées sur {{planned}}",
+      "PROGRESS": {
+        "DONE": "Terminé",
+        "IN_PROGRESS": "En cours",
+        "BLOCKED": "Bloqué ou en retard",
+        "TODO": "À faire"
+      },
+      "BY_FREQUENCY": "Par fréquence",
+      "DONE_OF": "{{done}} / {{planned}}",
+      "NO_OCCURRENCES": "Aucune occurrence de contrôle pour cet arrêté.",
+      "ROWS_TITLE": "Occurrences",
+      "ALL_STATUSES": "Tous les statuts",
+      "SEARCH": "Contrôle, ID ou responsable…",
+      "NO_MATCH": "Aucune occurrence ne correspond à ces filtres."
+    },
+    "MILESTONE": {
+      "TITLE": "Jalons de l'arrêté",
+      "DONE": "Atteint",
+      "PENDING": "À venir",
+      "MARK_DONE": "Marquer atteint",
+      "REOPEN": "Rouvrir",
+      "EMPTY": "Aucun jalon défini pour cet arrêté."
+    },
+    "ALERTS": {
+      "TITLE": "Alertes",
+      "EMPTY": "Aucune alerte : tous les contrôles sont dans les temps.",
+      "KO_UNJUDGED": "KO à juger",
+      "LATE": "En retard",
+      "BLOCKED": "Bloqué"
+    },
+    "TEAM": {
+      "TITLE": "Charge de l'équipe",
+      "MEMBER": "Membre",
+      "ASSIGNED": "Assignés",
+      "DONE": "Terminés",
+      "KO_TO_JUDGE": "KO à juger",
+      "LATE": "En retard",
+      "PROGRESS": "Avancement",
+      "EMPTY": "Aucune assignation pour cet arrêté."
+    }
+  }
+}
