@@ -172,6 +172,42 @@
         "financing": "Financing tick",
         "unit_mgr_authorized": "Authorised unit manager list",
         "books_coherency": "Section/sub-section coherency"
+      },
+      "CONTROL_RESULT": "{{control}} result",
+      "SECTION_STATUS": "Section status (all controls)",
+      "OTHER_CONTROLS": "Other controls",
+      "ACTUAL": "Actual",
+      "EXPECTED": "Expected",
+      "APPLIED_RULE": "Applied rule",
+      "DEFAULT_RULE": "Default rule used (level: {{level}})",
+      "LEVEL": {
+        "section_label": "section label",
+        "bu5": "Business unit 5",
+        "bu3": "Business unit 3",
+        "bu2": "Business unit 2",
+        "entity": "entity",
+        "entity_prefix": "entity prefix"
+      },
+      "EXPLAIN": {
+        "service": {
+          "KO": "The actual service ({{actual}}) differs from the expected service ({{expected}}).",
+          "PENDING": "No settings rule gives the expected service for this entity and these business units."
+        },
+        "mgr_hierarchy": {
+          "KO": "The unit manager ({{actual}}) is not the line manager of the section manager (expected: {{expected}}).",
+          "PENDING": "Hierarchy cannot be checked: one of the managers is missing from the RPG reference."
+        },
+        "unit_mgr_authorized": {
+          "KO": "The unit manager ({{actual}}) is not on the authorised list ({{expected}})."
+        }
+      },
+      "HELP": {
+        "TITLE": "How is the result calculated?",
+        "CONTROLS": "Each section is checked by four controls. A control groups one or more rules:",
+        "PRECEDENCE": "A control is KO as soon as one of its rules is KO, otherwise Pending as soon as one rule is pending, otherwise OK. Each rule's own result stays visible in the row detail.",
+        "SECTION": "The section status applies the same priority (KO, then Pending, then OK) to all the rules of the four controls.",
+        "NOT_APPLICABLE": "A rule that does not apply to the section (for example the authorised list for a section outside FDI) currently counts as OK.",
+        "DEFAULT_RULE": "The expected service comes from the first settings rule that matches, in this order: section, section label, Business unit 5, Business unit 3, Business unit 2, then entity. Any rule broader than a rule set on the section is flagged as a default rule, with its level."
       }
     }
   }

@@ -172,6 +172,42 @@
         "financing": "Financing tick",
         "unit_mgr_authorized": "Unit Manager liste autorisée",
         "books_coherency": "Cohérence section/sous-section"
+      },
+      "CONTROL_RESULT": "Résultat du contrôle {{control}}",
+      "SECTION_STATUS": "Statut de la section (tous contrôles)",
+      "OTHER_CONTROLS": "Autres contrôles",
+      "ACTUAL": "Constaté",
+      "EXPECTED": "Attendu",
+      "APPLIED_RULE": "Règle appliquée",
+      "DEFAULT_RULE": "Règle par défaut utilisée (niveau : {{level}})",
+      "LEVEL": {
+        "section_label": "libellé de section",
+        "bu5": "Business unit 5",
+        "bu3": "Business unit 3",
+        "bu2": "Business unit 2",
+        "entity": "entité",
+        "entity_prefix": "préfixe d’entité"
+      },
+      "EXPLAIN": {
+        "service": {
+          "KO": "Le service constaté ({{actual}}) diffère du service attendu ({{expected}}).",
+          "PENDING": "Aucune règle du paramétrage ne donne le service attendu pour cette entité et ces business units."
+        },
+        "mgr_hierarchy": {
+          "KO": "Le responsable d’unité ({{actual}}) n’est pas le responsable hiérarchique du responsable de section (attendu : {{expected}}).",
+          "PENDING": "Hiérarchie non vérifiable : un des responsables est introuvable dans le référentiel RPG."
+        },
+        "unit_mgr_authorized": {
+          "KO": "Le responsable d’unité ({{actual}}) ne figure pas dans la liste autorisée ({{expected}})."
+        }
+      },
+      "HELP": {
+        "TITLE": "Comment le résultat est-il calculé ?",
+        "CONTROLS": "Chaque section est vérifiée par quatre contrôles. Un contrôle regroupe une ou plusieurs règles :",
+        "PRECEDENCE": "Le résultat d’un contrôle est KO dès qu’une de ses règles est KO, sinon « En attente » dès qu’une règle est en attente, sinon OK. Le résultat de chaque règle reste consultable dans le détail de la ligne.",
+        "SECTION": "Le statut de la section applique la même priorité (KO, puis En attente, puis OK) à l’ensemble des règles des quatre contrôles.",
+        "NOT_APPLICABLE": "Une règle qui ne s’applique pas à la section (par exemple la liste autorisée pour une section hors FDI) compte aujourd’hui comme OK.",
+        "DEFAULT_RULE": "Le service attendu vient de la première règle du paramétrage qui correspond, dans cet ordre : section, libellé de section, Business unit 5, Business unit 3, Business unit 2, puis entité. Toute règle plus large qu’une règle posée sur la section est signalée comme règle par défaut, avec son niveau."
       }
     }
   }

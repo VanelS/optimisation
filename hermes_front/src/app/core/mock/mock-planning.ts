@@ -273,7 +273,9 @@ function datasetFor(runId: string, date: string, ok: number, ko: number, pending
       books_coherency: 'Sous-sections incohérentes avec la section',
     };
     const actual: Record<string, string> = { service: s.service, unit_mgr: s.unitMgr, section_mgr: s.secMgr, mgr_hierarchy: s.unitMgr, financing: s.financing, unit_mgr_authorized: s.unitMgr, books_coherency: s.code };
-    const expected: Record<string, string> = { service: s.serviceExpected, unit_mgr: s.unitMgrExpected, section_mgr: s.secMgrExpected };
+    const expected: Record<string, string> = { service: s.serviceExpected, unit_mgr: s.unitMgrExpected, section_mgr: s.secMgrExpected, mgr_hierarchy: s.unitMgrExpected, unit_mgr_authorized: '(FDI Paris list)' };
+    // Which settings rule decided the expected service: one section in four has its own rule.
+    const level = pick(['section', 'bu5', 'bu3', 'bu2', 'entity_prefix'] as const);
     const order = { KO: 0, PENDING: 1, OK: 2 };
     s.rules = RULES.map(([id, label]) => {
       const st = ko.has(id) ? 'KO' : pendingRule === id ? 'PENDING' : 'OK';
@@ -284,6 +286,11 @@ function datasetFor(runId: string, date: string, ok: number, ko: number, pending
         detail: st === 'KO' ? detail[id] : st === 'PENDING' ? 'Référentiel manager indisponible — vérification en attente' : '',
         actual: actual[id] ?? '',
         expected: expected[id] ?? '',
+        ...(id === 'service' && {
+          applied_rule: level === 'section' ? `${s.serviceExpected} - ${s.code}` : `Default: ${s.serviceExpected}`,
+          is_default: level !== 'section',
+          default_level: level === 'section' ? '' : level,
+        }),
       };
     }).sort((a, b) => order[a.status as keyof typeof order] - order[b.status as keyof typeof order]);
     return s;
@@ -584,6 +591,11 @@ function ssMeta(runId: string): SSResultsMeta | MockReply {
           .map((id) => ({ label: RULE_EN[id], count: ds.secs.filter((s) => ruleStatus(s, id) === 'KO').length }))
           .filter((r) => r.count)
           .sort((a, b) => b.count - a.count),
+        rule_counts: rules.map((id) => ({
+          rule_id: id,
+          label: RULE_EN[id],
+          n_ko: ds.secs.filter((s) => ruleStatus(s, id) === 'KO').length,
+        })),
       };
     }),
   };

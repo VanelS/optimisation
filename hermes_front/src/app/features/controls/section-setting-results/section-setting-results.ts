@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -8,7 +9,16 @@ import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
-import { SSColumnMeta, SSDataPage, SSFamilyMeta, SSResultsMeta, SSRow, SSStatus } from './section-setting.models';
+import {
+  SSColumnMeta,
+  SSDataPage,
+  SSFamilyMeta,
+  SSResultsMeta,
+  SSRow,
+  SSRowDiagnostic,
+  SSRuleDiag,
+  SSStatus,
+} from './section-setting.models';
 
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
@@ -18,7 +28,7 @@ type Sort = { col: string; dir: 'asc' | 'desc' };
 /** Results of a section_setting run: summary, the control families, then the server-paginated detail (search, filters, sort, rule diagnostics). */
 @Component({
   selector: 'hermes-section-setting-results',
-  imports: [TranslatePipe, IconComponent, EmptyStateComponent, SpinnerComponent, ...FORMAT_PIPES],
+  imports: [NgTemplateOutlet, TranslatePipe, IconComponent, EmptyStateComponent, SpinnerComponent, ...FORMAT_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './section-setting-results.html',
   styleUrl: './section-setting-results.scss',
@@ -265,6 +275,26 @@ export class SectionSettingResults {
   }
   protected statusChip(status: SSStatus): string {
     return status === 'OK' ? 'chip-ok' : status === 'KO' ? 'chip-ko' : 'chip-warn';
+  }
+
+  /** The open family's own result for a row: it can differ from the section status, which spans every control. */
+  protected familyResult(row: SSRow): SSStatus | null {
+    const col = this.family() && this.view()?.columns.find((c) => c.kind === 'result')?.name;
+    return col ? String(row[col] ?? '') || null : null;
+  }
+
+  /** The open family's rules first; the other controls' rules after. */
+  protected rulesOf(d: SSRowDiagnostic): { own: SSRuleDiag[]; other: SSRuleDiag[] } {
+    const ids = new Set(this.family()?.rule_counts?.map((r) => r.rule_id));
+    if (!ids.size) return { own: d.rules, other: [] };
+    return { own: d.rules.filter((r) => ids.has(r.rule_id)), other: d.rules.filter((r) => !ids.has(r.rule_id)) };
+  }
+
+  /** A business sentence when one exists for this rule and status, else the back end's detail. */
+  protected explain(r: SSRuleDiag): string {
+    const k = `PLANNING.SS.EXPLAIN.${r.rule_id}.${r.status}`;
+    const text = this.translate.instant(k, { actual: r.actual || '—', expected: r.expected || '—' }) as string;
+    return text && text !== k ? text : r.detail;
   }
 
   protected label(prefix: string, key: string, fallback: string): string {

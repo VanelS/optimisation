@@ -72,6 +72,29 @@
       </ul>
     }
 
+    @if (families().length) {
+      <details class="card help">
+        <summary>{{ 'PLANNING.SS.HELP.TITLE' | translate }}</summary>
+        <div class="help-body">
+          <p>{{ 'PLANNING.SS.HELP.CONTROLS' | translate }}</p>
+          <ul>
+            @for (f of families(); track f.key) {
+              <li>
+                <strong>{{ f.label }}</strong>
+                @for (r of f.rule_counts ?? []; track r.rule_id) {
+                  <span class="chip">{{ label('RULE', r.rule_id, r.label) }}</span>
+                }
+              </li>
+            }
+          </ul>
+          <p>{{ 'PLANNING.SS.HELP.PRECEDENCE' | translate }}</p>
+          <p>{{ 'PLANNING.SS.HELP.SECTION' | translate }}</p>
+          <p>{{ 'PLANNING.SS.HELP.NOT_APPLICABLE' | translate }}</p>
+          <p>{{ 'PLANNING.SS.HELP.DEFAULT_RULE' | translate }}</p>
+        </div>
+      </details>
+    }
+
     <section class="card flush">
       <details class="raw" [open]="groupKey() !== 'families'">
         <summary>{{ 'PLANNING.SS.RAW_VIEWS' | translate }}</summary>
@@ -229,30 +252,28 @@
                       <div class="diag">
                         <p class="diag-head">
                           <span class="mono">{{ d.section_code }}</span>
-                          <span class="chip {{ statusChip(d.section_status) }}">{{ d.section_status }}</span>
+                          @if (family(); as f) {
+                            @if (familyResult(row); as fr) {
+                              <span class="status-pair">
+                                <span class="muted small">{{ 'PLANNING.SS.CONTROL_RESULT' | translate: { control: f.label } }}</span>
+                                <span class="chip {{ statusChip(fr) }}">{{ 'STATUS.' + fr | translate }}</span>
+                              </span>
+                            }
+                          }
+                          <span class="status-pair">
+                            <span class="muted small">{{ 'PLANNING.SS.SECTION_STATUS' | translate }}</span>
+                            <span class="chip {{ statusChip(d.section_status) }}">{{ 'STATUS.' + d.section_status | translate }}</span>
+                          </span>
                           <span class="muted small">
                             {{ 'PLANNING.SS.RULE_COUNTS' | translate: { ko: d.n_ko, pending: d.n_pending, ok: d.n_ok } }}
                           </span>
                         </p>
-                        <ul class="rules">
-                          @for (r of d.rules; track r.rule_id) {
-                            <li>
-                              <span class="chip {{ statusChip(r.status) }}">{{ r.status }}</span>
-                              <span class="rule-label">{{ label('RULE', r.rule_id, r.label) }}</span>
-                              @if (r.detail) {
-                                <span class="rule-detail">{{ r.detail }}</span>
-                              }
-                              @if (r.actual || r.expected) {
-                                <span class="rule-values mono">
-                                  {{ r.actual || '—' }}
-                                  @if (r.expected) {
-                                    → {{ r.expected }}
-                                  }
-                                </span>
-                              }
-                            </li>
-                          }
-                        </ul>
+                        @let split = rulesOf(d);
+                        <ng-container *ngTemplateOutlet="ruleList; context: { $implicit: split.own }" />
+                        @if (split.other.length) {
+                          <p class="diag-other">{{ 'PLANNING.SS.OTHER_CONTROLS' | translate }}</p>
+                          <ng-container *ngTemplateOutlet="ruleList; context: { $implicit: split.other }" />
+                        }
                       </div>
                     </td>
                   </tr>
@@ -284,3 +305,40 @@
     </section>
   </div>
 }
+
+<ng-template #ruleList let-rules>
+  <ul class="rules">
+    @for (r of rules; track r.rule_id) {
+      <li>
+        <span class="chip {{ statusChip(r.status) }}">{{ 'STATUS.' + r.status | translate }}</span>
+        <span class="rule-label">{{ label('RULE', r.rule_id, r.label) }}</span>
+        <span class="rule-body">
+          @if (explain(r); as text) {
+            <span class="rule-detail">{{ text }}</span>
+          }
+          @if (r.actual || r.expected) {
+            <span class="rule-values">
+              <span class="k">{{ 'PLANNING.SS.ACTUAL' | translate }}</span>
+              <span class="mono">{{ r.actual || '—' }}</span>
+              @if (r.expected) {
+                <span class="k">{{ 'PLANNING.SS.EXPECTED' | translate }}</span>
+                <span class="mono">{{ r.expected }}</span>
+              }
+            </span>
+          }
+          @if (r.applied_rule) {
+            <span class="rule-values">
+              <span class="k">{{ 'PLANNING.SS.APPLIED_RULE' | translate }}</span>
+              {{ r.applied_rule }}
+            </span>
+          }
+          @if (r.is_default) {
+            <span class="chip chip-violet">
+              {{ 'PLANNING.SS.DEFAULT_RULE' | translate: { level: label('LEVEL', r.default_level ?? '', r.default_level ?? '') } }}
+            </span>
+          }
+        </span>
+      </li>
+    }
+  </ul>
+</ng-template>

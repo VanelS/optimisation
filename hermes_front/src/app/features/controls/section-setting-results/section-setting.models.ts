@@ -20,6 +20,8 @@ export interface SSFamilyMeta {
   n_ko: number;
   n_pending: number;
   reasons: { label: string; count: number }[];
+  /** The family's rules with their KO count; absent on an older back end. */
+  rule_counts?: { rule_id: string; label: string; n_ko: number }[];
 }
 
 export interface SSKpi {
@@ -73,6 +75,11 @@ export interface SSRuleDiag {
   detail: string;
   actual: string;
   expected: string;
+  /** Settings rule that decided the result (service rule only). */
+  applied_rule?: string;
+  is_default?: boolean;
+  /** section_label | bu5 | bu3 | bu2 | entity | entity_prefix */
+  default_level?: string;
 }
 
 export interface SSRowDiagnostic {
