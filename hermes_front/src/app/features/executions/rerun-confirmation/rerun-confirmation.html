@@ -15,7 +15,7 @@
     @if (loading()) {
       <app-spinner [overlay]="true" />
     } @else if (loadError()) {
-      <div class="panel-error row">
+      <div class="panel-error row" role="alert">
         <hermes-icon name="alert-circle" [size]="16" />
         <span>{{ loadError()! | translate }}</span>
         <span class="spacer"></span>
@@ -28,7 +28,7 @@
       </p>
 
       @for (b of blockers(); track b.code) {
-        <div class="panel-error small row"><hermes-icon name="alert-triangle" [size]="16" />{{ issueKey(b) | translate }}</div>
+        <div class="panel-error small row" role="alert"><hermes-icon name="alert-triangle" [size]="16" />{{ issueKey(b) | translate }}</div>
       }
 
       <div class="form-grid">
@@ -144,7 +144,7 @@
         </div>
       }
       @if (dryRunError()) {
-        <p class="panel-error small">{{ 'EXECUTIONS.RERUN_FORM.DRY_RUN_ERROR' | translate }}</p>
+        <p class="panel-error small" role="alert">{{ 'EXECUTIONS.RERUN_FORM.DRY_RUN_ERROR' | translate }}</p>
       }
 
       @if (submitError(); as e) {

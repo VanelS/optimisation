@@ -65,7 +65,7 @@ const C = 2 * Math.PI * R;
       fill: var(--ink);
     }
     .cap {
-      font: 500 8px var(--font-mono);
+      font: 500 10px var(--font-mono); /* viewBox units: 12px on screen at 168px */
       letter-spacing: 0.08em;
       fill: var(--muted);
     }

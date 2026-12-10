@@ -174,7 +174,7 @@ import { STEP_STATUSES, fmtDay, ganttLayout, localIsoDay } from './planning-logi
       border-radius: 4px;
       background: var(--warn-bg);
       color: var(--warn);
-      font: 600 10px/16px var(--font-mono);
+      font: 600 11px/16px var(--font-mono);
       white-space: nowrap;
     }
     .range,

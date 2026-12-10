@@ -126,11 +126,13 @@
       "KPI_LABEL": "Chiffres clés",
       "KPI": {
         "SECTIONS": "Sections",
-        "CONFORMITY": "Conformité service",
-        "ANOM_SERVICE": "Anomalies service",
-        "ANOM_UNIT_MGR": "Anomalies unit mgr",
-        "ANOM_SEC_MGR": "Anomalies section mgr"
+        "CONFORMITY": "Sections OK"
       },
+      "FAMILIES_LABEL": "Familles de contrôle",
+      "KO_REASONS": "Motifs de KO",
+      "NO_KO": "Aucun KO dans cette famille.",
+      "RAW_VIEWS": "Vues de données brutes",
+      "LEGEND_COMPUTED": "Valeur calculée",
       "GROUPS_LABEL": "Groupes de résultats",
       "VIEWS_LABEL": "Vues",
       "SEARCH": "Rechercher dans toutes les colonnes…",

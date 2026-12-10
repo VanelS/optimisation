@@ -126,11 +126,13 @@
       "KPI_LABEL": "Key figures",
       "KPI": {
         "SECTIONS": "Sections",
-        "CONFORMITY": "Service conformity",
-        "ANOM_SERVICE": "Service anomalies",
-        "ANOM_UNIT_MGR": "Unit mgr anomalies",
-        "ANOM_SEC_MGR": "Section mgr anomalies"
+        "CONFORMITY": "Sections OK"
       },
+      "FAMILIES_LABEL": "Control families",
+      "KO_REASONS": "KO reasons",
+      "NO_KO": "No KO in this family.",
+      "RAW_VIEWS": "Raw data views",
+      "LEGEND_COMPUTED": "Calculated value",
       "GROUPS_LABEL": "Result groups",
       "VIEWS_LABEL": "Views",
       "SEARCH": "Search all columns…",

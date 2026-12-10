@@ -25,7 +25,7 @@
         @if (searching() && !results().length) {
           <app-spinner [overlay]="true" />
         } @else if (searchError()) {
-          <div class="panel-error row">
+          <div class="panel-error row" role="alert">
             <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
             <button type="button" class="btn btn-sm" (click)="runSearch()">{{ 'COMMON.RETRY' | translate }}</button>
           </div>
@@ -73,7 +73,7 @@
           @if (detailLoading()) {
             <app-spinner [overlay]="true" />
           } @else if (detailError()) {
-            <div class="panel-error row">
+            <div class="panel-error row" role="alert">
               <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
               <button type="button" class="btn btn-sm" (click)="loadDetail()">{{ 'COMMON.RETRY' | translate }}</button>
             </div>
@@ -98,7 +98,7 @@
               </div>
             }
             @for (b of d.blockers; track $index) {
-              <p class="panel-error issue">{{ issueKey(b.code) | translate: { code: b.code } }} @if (b.source) {<span class="mono">({{ b.source }})</span>}</p>
+              <p class="panel-error issue" role="alert">{{ issueKey(b.code) | translate: { code: b.code } }} @if (b.source) {<span class="mono">({{ b.source }})</span>}</p>
             }
             @for (w of d.warnings; track $index) {
               <p class="panel-warn issue">{{ issueKey(w.code) | translate: { code: w.code } }} @if (w.source) {<span class="mono">({{ w.source }})</span>}</p>
@@ -224,10 +224,10 @@
           <table class="table">
             <thead>
               <tr>
-                <th>{{ 'ASSISTANT.RUN.SOURCE' | translate }}</th>
-                <th>{{ 'ASSISTANT.RUN.FILE' | translate }}</th>
-                <th class="num">{{ 'ASSISTANT.RUN.ROWS' | translate }}</th>
-                <th>SHA-256</th>
+                <th scope="col">{{ 'ASSISTANT.RUN.SOURCE' | translate }}</th>
+                <th scope="col">{{ 'ASSISTANT.RUN.FILE' | translate }}</th>
+                <th scope="col" class="num">{{ 'ASSISTANT.RUN.ROWS' | translate }}</th>
+                <th scope="col">SHA-256</th>
               </tr>
             </thead>
             <tbody>
@@ -260,7 +260,7 @@
           </div>
         }
         @for (b of p.blockers; track $index) {
-          <p class="panel-error issue">{{ issueKey(b.code) | translate: { code: b.code } }} @if (b.source) {<span class="mono">({{ b.source }})</span>}</p>
+          <p class="panel-error issue" role="alert">{{ issueKey(b.code) | translate: { code: b.code } }} @if (b.source) {<span class="mono">({{ b.source }})</span>}</p>
         }
         @for (w of p.warnings; track $index) {
           <p class="panel-warn issue">{{ issueKey(w.code) | translate: { code: w.code } }} @if (w.source) {<span class="mono">({{ w.source }})</span>}</p>
@@ -320,7 +320,7 @@
           }
         </div>
         @if (s.error_code) {
-          <p class="panel-error">{{ issueKey(s.error_code) | translate: { code: s.error_code } }}</p>
+          <p class="panel-error" role="alert">{{ issueKey(s.error_code) | translate: { code: s.error_code } }}</p>
         }
       } @else if (!status()?.is_terminal) {
         <p class="muted small">{{ 'ASSISTANT.RUN.FOLLOWING' | translate }}</p>

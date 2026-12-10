@@ -25,7 +25,7 @@
         <span>{{ 'CONTROLS.LAUNCH.VERSION' | translate }}</span>
         <select class="input" [value]="version() ?? ''" (change)="setVersion($any($event.target).value)">
           @for (v of store.versions(); track v) {
-            <option [value]="v">
+            <option [value]="v" [selected]="v === version()">
               {{ v }}@if (v === store.champion()) { · {{ 'CONTROLS.LAUNCH.CHAMPION' | translate }} }
             </option>
           }
@@ -39,18 +39,18 @@
           [value]="store.controlDate()"
           (change)="store.controlDate.set($any($event.target).value)"
         />
+        <small class="hint muted">{{ 'CONTROLS.LAUNCH.DATE_HINT' | translate }}</small>
       </label>
       @if (hasRulesSource()) {
         <label class="field full">
           <span>{{ 'CONTROLS.LAUNCH.RULES_SOURCE' | translate }}</span>
           <select class="input" [value]="rulesSource()" (change)="setRulesSource($any($event.target).value)">
-            <option value="mapping">{{ 'CONTROLS.LAUNCH.RULES_MAPPING' | translate }}</option>
-            <option value="inline">{{ 'CONTROLS.LAUNCH.RULES_INLINE' | translate }}</option>
+            <option value="mapping" [selected]="rulesSource() === 'mapping'">{{ 'CONTROLS.LAUNCH.RULES_MAPPING' | translate }}</option>
+            <option value="inline" [selected]="rulesSource() === 'inline'">{{ 'CONTROLS.LAUNCH.RULES_INLINE' | translate }}</option>
           </select>
         </label>
       }
     </div>
-    <p class="hint muted">{{ 'CONTROLS.LAUNCH.DATE_HINT' | translate }}</p>
 
     <h3 class="eyebrow">{{ 'CONTROLS.LAUNCH.SOURCES' | translate }}</h3>
     @for (src of sources(); track src.name) {
@@ -98,7 +98,7 @@
           </div>
           @if (slot.validation; as v) {
             <p class="meta muted">
-              {{ v.size_mb }} MB
+              {{ 'CONTROLS.LAUNCH.SIZE_MB' | translate: { n: v.size_mb } }}
               @if (v.n_rows != null) { · {{ 'CONTROLS.LAUNCH.ROWS' | translate: { n: (v.n_rows | hNumber) } }} }
               @if (v.sheets_found.length) { · {{ 'CONTROLS.LAUNCH.SHEETS' | translate: { list: v.sheets_found.join(', ') } }} }
             </p>
@@ -159,10 +159,10 @@
           {{ 'CONTROLS.LAUNCH.DRY_SUMMARY' | translate: { rows: (d.n_rows_sampled | hNumber), cols: d.columns.length, version: d.version } }}
         </p>
         @if (d.missing_rule_columns.length) {
-          <p class="panel-error">{{ 'CONTROLS.LAUNCH.MISSING_RULE_COLUMNS' | translate: { list: d.missing_rule_columns.join(', ') } }}</p>
+          <p class="panel-error" role="alert">{{ 'CONTROLS.LAUNCH.MISSING_RULE_COLUMNS' | translate: { list: d.missing_rule_columns.join(', ') } }}</p>
         }
         @if (d.missing_identity_columns.length) {
-          <p class="panel-error">
+          <p class="panel-error" role="alert">
             {{ 'CONTROLS.LAUNCH.MISSING_IDENTITY_COLUMNS' | translate: { list: d.missing_identity_columns.join(', ') } }}
           </p>
         }
@@ -177,14 +177,35 @@
   </div>
 
   <div class="drawer-foot">
+    @if (!canRun() && !busy()) {
+      <span class="blocked muted" id="launch-blocked">
+        @if (missingRequired(); as n) {
+          {{ 'CONTROLS.LAUNCH.MISSING_REQUIRED' | translate: { count: n } }}
+        } @else {
+          {{ 'CONTROLS.LAUNCH.NEED_VALID_FILE' | translate }}
+        }
+      </span>
+    }
     <button type="button" class="btn" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
-    <button type="button" class="btn" [disabled]="!canRun() || dryRunning() || launching()" (click)="runDry()">
+    <button
+      type="button"
+      class="btn"
+      [disabled]="!canRun() || dryRunning() || launching()"
+      [attr.aria-describedby]="canRun() ? null : 'launch-blocked'"
+      (click)="runDry()"
+    >
       @if (dryRunning()) {
         <app-spinner />
       }
       {{ 'CONTROLS.LAUNCH.DRY_RUN' | translate }}
     </button>
-    <button type="button" class="btn btn-primary" [disabled]="!canRun() || launching()" (click)="launch()">
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="!canRun() || launching()"
+      [attr.aria-describedby]="canRun() ? null : 'launch-blocked'"
+      (click)="launch()"
+    >
       <hermes-icon name="play" [size]="14" />
       {{ (launching() ? 'CONTROLS.LAUNCH.LAUNCHING' : 'CONTROLS.LAUNCH.LAUNCH') | translate }}
     </button>

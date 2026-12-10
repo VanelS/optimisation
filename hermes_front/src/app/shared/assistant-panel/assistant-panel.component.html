@@ -31,7 +31,7 @@
           <app-spinner [overlay]="true" />
         } @else if (capsError()) {
           <div class="center">
-            <div class="panel-error row">
+            <div class="panel-error row" role="alert">
               <span>{{ 'ASSISTANT.CAPS_ERROR' | translate }}</span><span class="spacer"></span>
               <button type="button" class="btn btn-sm" (click)="loadCapabilities()">{{ 'COMMON.RETRY' | translate }}</button>
             </div>
@@ -55,7 +55,7 @@
               @if (listLoading() && !conversations().length) {
                 <app-spinner [overlay]="true" />
               } @else if (listError()) {
-                <div class="panel-error small">
+                <div class="panel-error small" role="alert">
                   {{ 'COMMON.LOAD_ERROR' | translate }}
                   <button type="button" class="link-btn" (click)="loadConversations()">{{ 'COMMON.RETRY' | translate }}</button>
                 </div>
@@ -85,7 +85,7 @@
               @if (currentLoading()) {
                 <app-spinner [overlay]="true" />
               } @else if (currentError()) {
-                <div class="panel-error row">
+                <div class="panel-error row" role="alert">
                   <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
                   <button type="button" class="btn btn-sm" (click)="loadConversations(true)">{{ 'COMMON.RETRY' | translate }}</button>
                 </div>
@@ -204,7 +204,7 @@
                   </hermes-empty-state>
                 </div>
                 @if (turnError(); as err) {
-                  <p class="panel-error">{{ err.key | translate: { code: err.code } }}</p>
+                  <p class="panel-error" role="alert">{{ err.key | translate: { code: err.code } }}</p>
                 }
               }
             </section>

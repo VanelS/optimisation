@@ -52,7 +52,6 @@
       "NO_BLACKLINE": "Aucune certification BlackLine associée.",
       "PENDING_APPROVALS": "Validations en attente",
       "NO_PENDING": "Aucune demande en attente.",
-      "CONTROL_SPACE_EYEBROW": "Espace du contrôle",
       "CONTROL_SPACE_TITLE": "Espace du contrôle",
       "CONTROL_SPACE_SUB": "Ce qui a tourné, et ce qui a été trouvé."
     },
@@ -309,6 +308,9 @@
       "UPLOAD_ERROR": "Impossible d’envoyer le fichier.",
       "VALIDATE_ERROR": "Impossible de vérifier le fichier.",
       "NO_SOURCES": "Ce contrôle ne déclare aucune source.",
+      "SIZE_MB": "{{n}} Mo",
+      "MISSING_REQUIRED": "Fichiers obligatoires manquants : {{count}}",
+      "NEED_VALID_FILE": "Ajoutez au moins un fichier valide, et corrigez ou retirez tout fichier invalide.",
       "MAPPING_CORRECTED": "Mapping corrigé {{name}} publié",
       "DRY_RUN": "Test à blanc",
       "DRY_RUN_RESULT": "Test à blanc",

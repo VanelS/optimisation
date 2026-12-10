@@ -32,56 +32,88 @@
         <span class="v">{{ m.kpi.n_pending | hNumber }}</span>
         <span class="l">{{ 'STATUS.PENDING' | translate }}</span>
       </li>
-      <li class="card kpi-tile">
-        <span class="v">{{ m.kpi.total_anomalies_service | hNumber }}</span>
-        <span class="l">{{ 'PLANNING.SS.KPI.ANOM_SERVICE' | translate }}</span>
-      </li>
-      <li class="card kpi-tile">
-        <span class="v">{{ m.kpi.total_anomalies_unit_mgr | hNumber }}</span>
-        <span class="l">{{ 'PLANNING.SS.KPI.ANOM_UNIT_MGR' | translate }}</span>
-      </li>
-      <li class="card kpi-tile">
-        <span class="v">{{ m.kpi.total_anomalies_sec_mgr | hNumber }}</span>
-        <span class="l">{{ 'PLANNING.SS.KPI.ANOM_SEC_MGR' | translate }}</span>
-      </li>
     </ul>
 
-    <section class="card flush">
-      <div class="tabs groups" role="tablist" [attr.aria-label]="'PLANNING.SS.GROUPS_LABEL' | translate">
-        @for (g of m.groups; track g.key) {
-          <button
-            type="button"
-            role="tab"
-            class="tab"
-            [class.active]="g.key === groupKey()"
-            [attr.aria-selected]="g.key === groupKey()"
-            (click)="selectGroup(g.key)"
-          >
-            {{ label('GROUP', g.key, g.label) }}
-            <span class="chip mono">{{ g.total_rows | hNumber }}</span>
-          </button>
+    @if (families().length) {
+      <ul class="families" [attr.aria-label]="'PLANNING.SS.FAMILIES_LABEL' | translate">
+        @for (f of families(); track f.key) {
+          <li class="card family" [class.active]="f.view_key === viewKey()">
+            <button type="button" class="family-name" [attr.aria-pressed]="f.view_key === viewKey()" (click)="openFamily(f)">
+              {{ f.label }}
+              <hermes-icon name="chevron-right" [size]="14" />
+            </button>
+            <div class="counts">
+              <button type="button" class="chip chip-ko" (click)="openFamily(f, 'KO')">
+                {{ f.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}
+              </button>
+              <button type="button" class="chip chip-ok" (click)="openFamily(f, 'OK')">
+                {{ f.n_ok | hNumber }} {{ 'STATUS.OK' | translate }}
+              </button>
+              @if (f.n_pending) {
+                <button type="button" class="chip chip-warn" (click)="openFamily(f, 'PENDING')">
+                  {{ f.n_pending | hNumber }} {{ 'STATUS.PENDING' | translate }}
+                </button>
+              }
+            </div>
+            @if (f.reasons.length) {
+              <ul class="reasons" [attr.aria-label]="'PLANNING.SS.KO_REASONS' | translate">
+                @for (r of f.reasons; track r.label) {
+                  <li>
+                    <span class="truncate" [attr.title]="r.label">{{ r.label }}</span>
+                    <span class="mono">{{ r.count | hNumber }}</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted small">{{ 'PLANNING.SS.NO_KO' | translate }}</p>
+            }
+          </li>
         }
-      </div>
+      </ul>
+    }
 
-      @if (group(); as g) {
-        <div class="views pill-group" role="tablist" [attr.aria-label]="'PLANNING.SS.VIEWS_LABEL' | translate">
-          @for (v of g.views; track v.key) {
+    <section class="card flush">
+      <details class="raw" [open]="groupKey() !== 'families'">
+        <summary>{{ 'PLANNING.SS.RAW_VIEWS' | translate }}</summary>
+        <div class="tabs groups" role="tablist" [attr.aria-label]="'PLANNING.SS.GROUPS_LABEL' | translate">
+          @for (g of rawGroups(); track g.key) {
             <button
               type="button"
               role="tab"
-              class="pill"
-              [class.active]="v.key === viewKey()"
-              [attr.aria-selected]="v.key === viewKey()"
-              (click)="selectView(v.key)"
+              class="tab"
+              [class.active]="g.key === groupKey()"
+              [attr.aria-selected]="g.key === groupKey()"
+              (click)="selectGroup(g.key)"
             >
-              {{ label('VIEW', v.key, v.label) }}
-              <span class="count mono">{{ v.row_count | hNumber }}</span>
+              {{ label('GROUP', g.key, g.label) }}
+              <span class="chip mono">{{ g.total_rows | hNumber }}</span>
             </button>
           }
         </div>
-      }
+
+        @if (family() ? null : group(); as g) {
+          <div class="views pill-group" role="tablist" [attr.aria-label]="'PLANNING.SS.VIEWS_LABEL' | translate">
+            @for (v of g.views; track v.key) {
+              <button
+                type="button"
+                role="tab"
+                class="pill"
+                [class.active]="v.key === viewKey()"
+                [attr.aria-selected]="v.key === viewKey()"
+                (click)="selectView(v.key)"
+              >
+                {{ label('VIEW', v.key, v.label) }}
+                <span class="count mono">{{ v.row_count | hNumber }}</span>
+              </button>
+            }
+          </div>
+        }
+      </details>
 
       <div class="toolbar">
+        @if (family(); as f) {
+          <h3 class="view-title">{{ f.label }}</h3>
+        }
         <label class="search">
           <hermes-icon name="search" [size]="14" />
           <span class="sr-only">{{ 'COMMON.SEARCH' | translate }}</span>
@@ -98,6 +130,9 @@
           <button type="button" class="btn btn-sm btn-ghost" (click)="clearFilters()">
             <hermes-icon name="x" [size]="13" />{{ 'PLANNING.SS.CLEAR_FILTERS' | translate }}
           </button>
+        }
+        @if (hasComputed()) {
+          <span class="legend small muted"><span class="swatch" aria-hidden="true"></span>{{ 'PLANNING.SS.LEGEND_COMPUTED' | translate }}</span>
         }
         <span class="spacer"></span>
         @if (pager(); as p) {
@@ -127,7 +162,7 @@
               <tr>
                 <th class="exp" scope="col"><span class="sr-only">{{ 'PLANNING.SS.DIAGNOSTIC' | translate }}</span></th>
                 @for (c of columns(); track c.name) {
-                  <th scope="col" [class.pinned]="c.name === p.pinned_column" [attr.aria-sort]="c.sortable ? ariaSort(c.name) : null">
+                  <th scope="col" [class.pinned]="c.name === p.pinned_column" [attr.data-kind]="c.kind" [attr.aria-sort]="c.sortable ? ariaSort(c.name) : null">
                     @if (c.sortable) {
                       <button type="button" class="sort" (click)="toggleSort(c.name)">
                         {{ c.name }}
@@ -143,9 +178,9 @@
                 }
               </tr>
               <tr class="filter-row">
-                <th class="exp"></th>
+                <th scope="col" class="exp"></th>
                 @for (c of columns(); track c.name) {
-                  <th [class.pinned]="c.name === p.pinned_column">
+                  <th scope="col" [class.pinned]="c.name === p.pinned_column" [attr.data-kind]="c.kind">
                     @if (c.filterable) {
                       <input
                         class="input"
@@ -178,8 +213,8 @@
                     }
                   </td>
                   @for (c of columns(); track c.name) {
-                    @let st = cellStatus(c.name, row[c.name]);
-                    <td [class.pinned]="c.name === p.pinned_column" [class.mono]="c.name === p.pinned_column">
+                    @let st = cellStatus(c, row[c.name]);
+                    <td [class.pinned]="c.name === p.pinned_column" [class.mono]="c.name === p.pinned_column" [attr.data-kind]="c.kind">
                       @if (st) {
                         <span class="chip chip-{{ st === 'pending' ? 'warn' : st }}">{{ 'STATUS.' + st.toUpperCase() | translate }}</span>
                       } @else {

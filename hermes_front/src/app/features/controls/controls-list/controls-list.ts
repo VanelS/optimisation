@@ -9,6 +9,7 @@ import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
+import { StatusBadgeComponent } from '../../../shared/status-badge.component';
 import { ControlsSearchService } from '../controls-search.service';
 import { SortKey, filterControls, nextSort, parseSort, serializeSort, sortControls } from './controls-sort';
 
@@ -16,7 +17,7 @@ export const PAGE_SIZE = 12;
 
 @Component({
   selector: 'hermes-controls-list',
-  imports: [RouterLink, TranslatePipe, IconComponent, EmptyStateComponent, SpinnerComponent, ...FORMAT_PIPES],
+  imports: [RouterLink, TranslatePipe, IconComponent, EmptyStateComponent, SpinnerComponent, StatusBadgeComponent, ...FORMAT_PIPES],
   templateUrl: './controls-list.html',
   styleUrl: './controls-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

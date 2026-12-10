@@ -14,7 +14,7 @@ import { IconComponent } from './icon.component';
     <span class="prefix">{{ 'TOPBAR.CLOSING' | translate }} ·</span>
     <select [value]="period.period()" (change)="period.setPeriod($any($event.target).value)">
       @for (m of months(); track m.value) {
-        <option [value]="m.value">{{ m.label }}</option>
+        <option [value]="m.value" [selected]="m.value === period.period()">{{ m.label }}</option>
       }
     </select>
     <hermes-icon name="chevron-down" [size]="12" class="chev" />
@@ -48,6 +48,10 @@ import { IconComponent } from './icon.component';
     }
     select:focus {
       outline: none;
+    }
+    .wrap:focus-within {
+      border-color: var(--violet-600);
+      box-shadow: 0 0 0 3px var(--violet-50);
     }
     .chev {
       position: absolute;

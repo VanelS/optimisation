@@ -14,7 +14,11 @@
   color: var(--label);
 }
 .hint {
-  margin: 0;
+  font-size: var(--text-xs);
+}
+.blocked {
+  margin-right: auto;
+  align-self: center;
   font-size: var(--text-xs);
 }
 .source {

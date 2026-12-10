@@ -157,7 +157,7 @@ function seed(c: ControlSummary): Map<string, Json> {
   const at = (versions: string[], build: (i: number) => Json) => versions.forEach((v, i) => docs.set(v, build(i)));
   switch (c.control_id) {
     case 'section_setting': {
-      const src: SourceSpec[] = [['perimeters', 'Perimeters'], ['rpg_fdi', 'RPG'], ['setting', 'Sections'], ['book_manager', 'Books']];
+      const src: SourceSpec[] = [['perimeters', 'Perimeters'], ['rpg_fdi', 'RPG'], ['setting', 'Sections']];
       const ids = ['section_code', 'section_label'];
       at(['v001', 'v002', 'v003'], (i) => versionDoc(c, src, ids, structuredClone(SS_RULES.slice(0, [20, 22, 24][i]))));
       break;

@@ -57,11 +57,16 @@
               <span class="chip">{{ 'CONTROLS.LIST.VERSIONS_COUNT' | translate: { count: c.versions.length } }}</span>
             </span>
             @if (c.source_names.length) {
-              <span class="sources">{{ 'CONTROLS.LIST.SOURCES' | translate: { list: c.source_names.join(', ') } }}</span>
+              <span class="sources" [title]="c.source_names.join(', ')">
+                {{ 'CONTROLS.LIST.SOURCES' | translate: { list: c.source_names.slice(0, 3).join(', ') } }}@if (c.source_names.length > 3) { +{{ c.source_names.length - 3 }} }
+              </span>
             }
             <span class="foot">
               @if (c.last_execution?.started_at) {
                 {{ 'CONTROLS.LIST.LAST_EXECUTION' | translate: { date: (c.last_execution!.started_at | hDateTime) } }}
+                @if (c.last_execution!.status; as status) {
+                  <hermes-status-badge [status]="status" />
+                }
               } @else {
                 {{ 'CONTROLS.LIST.NEVER_RUN' | translate }}
               }

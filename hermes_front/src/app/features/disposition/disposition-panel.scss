@@ -94,3 +94,15 @@ form {
     grid-template-columns: 1fr;
   }
 }
+.discard {
+  margin-right: auto;
+  align-self: center;
+  color: var(--ko);
+}
+.reuse {
+  align-self: flex-start;
+}
+input[readonly] {
+  background: var(--neutral-bg);
+  color: var(--body);
+}

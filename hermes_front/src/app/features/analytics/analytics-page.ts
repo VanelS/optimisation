@@ -130,6 +130,8 @@ export class AnalyticsPage {
       })
       .sort((a, b) => a.label.localeCompare(b.label));
   });
+  /** The section_setting reporting is hidden when the filter targets other controls only. */
+  protected readonly showSsReporting = computed(() => !this.selected().size || this.selected().has(SS_CONTROL));
   private readonly visibleRuns = computed(() => {
     const sel = this.selected();
     return sel.size ? this.runs().filter((r) => sel.has(r.control_id)) : this.runs();

@@ -4,6 +4,8 @@ Functional spec: `FRONTEND.md` (describes every screen, service and endpoint). V
 `images/front_template_other_laptopt/*.jpeg` (photos of the target UI). Back-end contract:
 `../hermes_back/app/api/*.py` and `../hermes_back/app/api/schemas.py`, `../hermes_back/app/schemas/*.py`.
 Section 13 of `FRONTEND.md` lists defects of the previous front: **fix them, never reproduce them**.
+Product context (users, purpose, laptop-only): `PRODUCT.md`. Visual system and its named rules: `DESIGN.md`
+(the CSS variables in `src/styles.scss` stay the source of truth for token values).
 
 ## Stack and code style
 

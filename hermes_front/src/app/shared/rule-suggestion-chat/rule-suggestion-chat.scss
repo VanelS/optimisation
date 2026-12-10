@@ -127,18 +127,17 @@
   gap: 6px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
-  border-left: 3px solid var(--border-mid);
   @include c.glass;
   transition:
     border-color var(--d-fast),
     opacity var(--d-fast);
 }
 .rule.accepted {
-  border-left-color: var(--ok);
+  border-color: var(--ok);
 }
 .rule.rejected {
   opacity: 0.55;
-  border-left-color: var(--ko);
+  border-color: var(--ko-brd);
 }
 .rule-head {
   display: flex;
@@ -164,7 +163,7 @@
 }
 .mode {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
 }
 .conditions {
   margin: 0;

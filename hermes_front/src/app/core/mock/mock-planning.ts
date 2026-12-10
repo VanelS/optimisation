@@ -1,4 +1,5 @@
 import {
+  SSColumnKind,
   SSDataPage,
   SSKpi,
   SSResultsMeta,
@@ -308,17 +309,70 @@ function countBy(secs: Sec[], key: (s: Sec) => string): [string, number][] {
 interface ViewDef {
   key: string;
   label: string;
-  group: 'overview' | 'anomalies' | 'controls' | 'reporting';
+  group: 'families' | 'overview' | 'anomalies' | 'controls' | 'reporting';
+  kinds?: Record<string, SSColumnKind>;
   pinned: string;
   sort: (date: string) => string;
   dir: 'asc' | 'desc';
   cols: (date: string) => string[];
   build: (ds: Dataset) => unknown[][];
 }
-const GROUP_LABELS = { overview: "Vue d'ensemble", anomalies: 'Anomalies', controls: 'Contrôles', reporting: 'Reporting' };
+const GROUP_LABELS = { families: 'Familles de contrôle', overview: "Vue d'ensemble", anomalies: 'Anomalies', controls: 'Contrôles', reporting: 'Reporting' };
 const bySection = () => 'Section';
 
+/** Same shape as CONTROL_FAMILIES / _build_family_view in section_setting_excel.py. */
+const RULE_EN: Record<string, string> = {
+  service: 'Service coherency',
+  unit_mgr: 'Unit Manager FDI',
+  section_mgr: 'Section Manager FDI',
+  mgr_hierarchy: 'Manager hierarchy coherency',
+  financing: 'Financing tick',
+  unit_mgr_authorized: 'Unit Manager authorized list',
+  books_coherency: 'Section/sub-section coherency',
+};
+const FAMILIES: [key: string, label: string, rules: string[]][] = [
+  ['books', 'Book Control', ['books_coherency']],
+  ['service', 'Service Control', ['service']],
+  ['manager', 'Manager Control', ['unit_mgr', 'section_mgr', 'mgr_hierarchy', 'unit_mgr_authorized']],
+  ['financing', 'Financing Control', ['financing']],
+];
+const familyStatus = (s: Sec, rules: string[]) => {
+  const st = rules.map((id) => ruleStatus(s, id));
+  return st.includes('KO') ? 'KO' : st.includes('PENDING') ? 'PENDING' : 'OK';
+};
+const FAMILY_VIEWS: ViewDef[] = FAMILIES.map(([key, label, rules]) => ({
+  key: `family_${key}`,
+  label,
+  group: 'families',
+  pinned: 'Section',
+  sort: () => 'Global result',
+  dir: 'asc',
+  cols: () => ['Global result', 'Section', 'Section label', 'Accounting entity', ...rules.map((id) => RULE_EN[id]), 'KO reason', 'Service', 'Expected service'],
+  kinds: {
+    'Global result': 'result',
+    Section: 'id',
+    'Section label': 'id',
+    'Accounting entity': 'id',
+    ...Object.fromEntries(rules.map((id) => [RULE_EN[id], 'check'])),
+    'KO reason': 'computed',
+    Service: 'source',
+    'Expected service': 'computed',
+  },
+  build: (ds) =>
+    ds.secs.map((s) => [
+      familyStatus(s, rules),
+      s.code,
+      s.label,
+      s.entity,
+      ...rules.map((id) => ruleStatus(s, id)),
+      koIn(s, ...rules).map((r) => r.detail).join('; '),
+      s.service,
+      s.serviceExpected,
+    ]),
+}));
+
 const VIEWS: ViewDef[] = [
+  ...FAMILY_VIEWS,
   {
     key: 'analysis_base',
     label: 'Analysis Base',
@@ -473,7 +527,7 @@ function kpiOf(ds: Dataset): SSKpi {
     total_anomalies_service: anomSvc,
     total_anomalies_unit_mgr: count('anomalies_unit_mgr'),
     total_anomalies_sec_mgr: count('anomalies_sec_mgr'),
-    conformity_pct: total ? Math.round(((total - anomSvc) / total) * 1000) / 10 : 100,
+    conformity_pct: total ? Math.round((ds.secs.filter((s) => s.status === 'OK').length / total) * 1000) / 10 : 100,
     n_ok: ds.secs.filter((s) => s.status === 'OK').length,
     n_ko: ds.secs.filter((s) => s.status === 'KO').length,
     n_pending: ds.secs.filter((s) => s.status === 'PENDING').length,
@@ -492,7 +546,7 @@ function ssMeta(runId: string): SSResultsMeta | MockReply {
       label: v.label,
       group: v.group,
       group_label: GROUP_LABELS[v.group],
-      columns: v.cols(ds.date).map((name) => ({ name, sortable: true, filterable: true })),
+      columns: v.cols(ds.date).map((name) => ({ name, sortable: true, filterable: true, kind: v.kinds?.[name] ?? null })),
       pinned_column: v.pinned,
       default_sort_column: v.sort(ds.date),
       default_sort_direction: v.dir,
@@ -502,7 +556,7 @@ function ssMeta(runId: string): SSResultsMeta | MockReply {
     };
   });
   return {
-    groups: (['overview', 'anomalies', 'controls', 'reporting'] as const).map((g) => {
+    groups: (['families', 'overview', 'anomalies', 'controls', 'reporting'] as const).map((g) => {
       const vs = views.filter((v) => v.group === g);
       return {
         key: g,
@@ -514,7 +568,24 @@ function ssMeta(runId: string): SSResultsMeta | MockReply {
       };
     }),
     kpi,
-    default_view: 'anomalies_service',
+    default_view: 'family_books',
+    families: FAMILIES.map(([key, label, rules]) => {
+      const st = ds.secs.map((s) => familyStatus(s, rules));
+      const n = (status: string) => st.filter((x) => x === status).length;
+      return {
+        key,
+        label,
+        view_key: `family_${key}`,
+        total: st.length,
+        n_ok: n('OK'),
+        n_ko: n('KO'),
+        n_pending: n('PENDING'),
+        reasons: rules
+          .map((id) => ({ label: RULE_EN[id], count: ds.secs.filter((s) => ruleStatus(s, id) === 'KO').length }))
+          .filter((r) => r.count)
+          .sort((a, b) => b.count - a.count),
+      };
+    }),
   };
 }
 

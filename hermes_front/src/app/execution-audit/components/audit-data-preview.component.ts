@@ -56,7 +56,7 @@ const STAGES: AuditStage[] = ['processed', 'transformed', 'raw'];
       @if (!stage()) {
         <p class="panel-warn">{{ 'AUDIT.PREVIEW.NONE_AVAILABLE' | translate }}</p>
       } @else if (data.error()) {
-        <div class="panel-error row">
+        <div class="panel-error row" role="alert">
           <span>{{ errorText() || ('AUDIT.PREVIEW.LOAD_ERROR' | translate) }}</span>
           <span class="spacer"></span>
           <button type="button" class="btn btn-sm" (click)="data.reload()">{{ 'COMMON.RETRY' | translate }}</button>
@@ -70,9 +70,9 @@ const STAGES: AuditStage[] = ['processed', 'transformed', 'raw'];
             <table class="table">
               <thead>
                 <tr>
-                  <th class="num">#</th>
+                  <th scope="col" class="num">#</th>
                   @for (c of page.columns; track c) {
-                    <th [class.tech]="c.startsWith('_')">{{ c }}</th>
+                    <th scope="col" [class.tech]="c.startsWith('_')">{{ c }}</th>
                   }
                 </tr>
               </thead>

@@ -84,7 +84,7 @@ let nextId = 0;
     .menu a:hover,
     .menu a:focus-visible {
       background: var(--violet-50);
-      outline: none;
+      outline-offset: -2px;
     }
     .menu a.current {
       color: var(--violet-700);

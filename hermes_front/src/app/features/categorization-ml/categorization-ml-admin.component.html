@@ -206,7 +206,7 @@
                   <app-spinner [overlay]="true" />
                 } @else if (datasets().error; as e) {
                   <div class="state" role="alert">
-                    <p class="panel-error">{{ e.key | translate }}</p>
+                    <p class="panel-error" role="alert">{{ e.key | translate }}</p>
                     <button type="button" class="btn btn-sm" (click)="loadDatasets()">{{ 'COMMON.RETRY' | translate }}</button>
                   </div>
                 } @else if (!datasets().data.length) {
@@ -269,7 +269,7 @@
                   <app-spinner [overlay]="true" />
                 } @else if (campaigns().error; as e) {
                   <div class="state" role="alert">
-                    <p class="panel-error">{{ e.key | translate }}</p>
+                    <p class="panel-error" role="alert">{{ e.key | translate }}</p>
                     <button type="button" class="btn btn-sm" (click)="loadCampaigns()">{{ 'COMMON.RETRY' | translate }}</button>
                   </div>
                 } @else if (!campaigns().data.length) {
@@ -375,7 +375,7 @@
               <app-spinner [overlay]="true" />
             } @else if (jobs().error; as e) {
               <div class="state" role="alert">
-                <p class="panel-error">{{ e.key | translate }}</p>
+                <p class="panel-error" role="alert">{{ e.key | translate }}</p>
                 <button type="button" class="btn btn-sm" (click)="loadJobs()">{{ 'COMMON.RETRY' | translate }}</button>
               </div>
             } @else if (!jobs().data.length) {
@@ -459,7 +459,7 @@
               <app-spinner [overlay]="true" />
             } @else if (models().error; as e) {
               <div class="state" role="alert">
-                <p class="panel-error">{{ e.key | translate }}</p>
+                <p class="panel-error" role="alert">{{ e.key | translate }}</p>
                 <button type="button" class="btn btn-sm" (click)="loadModels()">{{ 'COMMON.RETRY' | translate }}</button>
               </div>
             } @else if (!models().data.length) {
@@ -579,7 +579,7 @@
                 <app-spinner [overlay]="true" />
               } @else if (deployment().error; as e) {
                 <div class="state flat" role="alert">
-                  <p class="panel-error">{{ e.key | translate }}</p>
+                  <p class="panel-error" role="alert">{{ e.key | translate }}</p>
                   <button type="button" class="btn btn-sm" (click)="loadDeployment()">{{ 'COMMON.RETRY' | translate }}</button>
                 </div>
               } @else if (deployment().data; as dep) {
@@ -650,7 +650,7 @@
                 <app-spinner [overlay]="true" />
               } @else if (history().error; as e) {
                 <div class="state" role="alert">
-                  <p class="panel-error">{{ e.key | translate }}</p>
+                  <p class="panel-error" role="alert">{{ e.key | translate }}</p>
                   <button type="button" class="btn btn-sm" (click)="loadDeployment()">{{ 'COMMON.RETRY' | translate }}</button>
                 </div>
               } @else if (!history().data.length) {

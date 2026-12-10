@@ -27,13 +27,13 @@ const ORIGIN_ORDER = ['PREEXISTING', 'Q1', 'RULES_1', 'RULES_2', 'ML', 'AI', 'DI
         <table class="table">
           <thead>
             <tr>
-              <th>{{ 'AUDIT.FUNNEL.STEP' | translate }}</th>
-              <th class="num">{{ 'AUDIT.FUNNEL.DURATION' | translate }}</th>
-              <th class="num">{{ 'AUDIT.FUNNEL.ROWS_IN' | translate }}</th>
-              <th class="num">{{ 'AUDIT.FUNNEL.RESOLVED' | translate }}</th>
-              <th class="num">{{ 'AUDIT.FUNNEL.UNRESOLVED' | translate }}</th>
-              <th>{{ 'AUDIT.FUNNEL.REASONS' | translate }}</th>
-              <th class="cumul">{{ 'AUDIT.FUNNEL.CUMULATIVE_PAIR' | translate }}</th>
+              <th scope="col">{{ 'AUDIT.FUNNEL.STEP' | translate }}</th>
+              <th scope="col" class="num">{{ 'AUDIT.FUNNEL.DURATION' | translate }}</th>
+              <th scope="col" class="num">{{ 'AUDIT.FUNNEL.ROWS_IN' | translate }}</th>
+              <th scope="col" class="num">{{ 'AUDIT.FUNNEL.RESOLVED' | translate }}</th>
+              <th scope="col" class="num">{{ 'AUDIT.FUNNEL.UNRESOLVED' | translate }}</th>
+              <th scope="col">{{ 'AUDIT.FUNNEL.REASONS' | translate }}</th>
+              <th scope="col" class="cumul">{{ 'AUDIT.FUNNEL.CUMULATIVE_PAIR' | translate }}</th>
             </tr>
           </thead>
           <tbody>
@@ -80,9 +80,9 @@ const ORIGIN_ORDER = ['PREEXISTING', 'Q1', 'RULES_1', 'RULES_2', 'ML', 'AI', 'DI
             <table class="table">
               <thead>
                 <tr>
-                  <th>{{ 'AUDIT.FUNNEL.ORIGIN' | translate }}</th>
-                  <th class="num">{{ 'AUDIT.MACRO' | translate }}</th>
-                  <th class="num">{{ 'AUDIT.SUBMACRO' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.FUNNEL.ORIGIN' | translate }}</th>
+                  <th scope="col" class="num">{{ 'AUDIT.MACRO' | translate }}</th>
+                  <th scope="col" class="num">{{ 'AUDIT.SUBMACRO' | translate }}</th>
                 </tr>
               </thead>
               <tbody>

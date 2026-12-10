@@ -1,9 +1,25 @@
 /** Section-setting results explorer, mirrored from hermes_back/app/api/schemas.py (SS* models). */
 
+export type SSColumnKind = 'result' | 'id' | 'check' | 'source' | 'computed';
+
 export interface SSColumnMeta {
   name: string;
   sortable: boolean;
   filterable: boolean;
+  /** Set on control-family views only. */
+  kind?: SSColumnKind | null;
+}
+
+/** One control family: counts and KO reasons aggregated from the rows of `view_key`. */
+export interface SSFamilyMeta {
+  key: string;
+  label: string;
+  view_key: string;
+  total: number;
+  n_ok: number;
+  n_ko: number;
+  n_pending: number;
+  reasons: { label: string; count: number }[];
 }
 
 export interface SSKpi {
@@ -45,6 +61,7 @@ export interface SSResultsMeta {
   groups: SSGroupMeta[];
   kpi: SSKpi;
   default_view: string;
+  families?: SSFamilyMeta[];
 }
 
 export type SSStatus = 'OK' | 'KO' | 'PENDING' | string;

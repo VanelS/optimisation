@@ -82,13 +82,10 @@
         <app-period-selector />
         <app-language-switcher />
         <app-assistant-panel />
-        <button type="button" class="bell" (click)="notifications()" [attr.aria-label]="'TOPBAR.NOTIFICATIONS' | translate">
-          <hermes-icon name="bell" [size]="16" />
-        </button>
       </div>
     </header>
 
-    <main class="canvas" id="main">
+    <main class="canvas" id="main" tabindex="-1">
       <router-outlet />
     </main>
   </div>

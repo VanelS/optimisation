@@ -5,7 +5,7 @@ import { IconComponent, IconName } from '../../shared/icon.component';
 
 const DURATION_MS = 800;
 
-/** KPI tile with a coloured top border and an 800 ms count-up (instant with prefers-reduced-motion). */
+/** KPI tile toned by its icon, with an 800 ms count-up (instant with prefers-reduced-motion). */
 @Component({
   selector: 'hermes-analytics-kpi-card',
   imports: [TranslatePipe, IconComponent, ...FORMAT_PIPES],
@@ -21,15 +21,14 @@ const DURATION_MS = 800;
   `,
   styles: `
     :host {
-      border-top: 3px solid var(--tone);
       min-width: 0;
     }
     :host(.tone-ok) {
-      --tone: #16a34a;
+      --tone: var(--ok);
       --tint: var(--ok-bg);
     }
     :host(.tone-ko) {
-      --tone: #dc2626;
+      --tone: var(--ko);
       --tint: var(--ko-bg);
     }
     :host(.tone-pending) {

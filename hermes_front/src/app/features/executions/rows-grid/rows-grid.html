@@ -13,7 +13,7 @@
         <select class="input" [value]="rule()" (change)="setRule($any($event.target).value)">
           <option value="">{{ 'EXECUTIONS.GRID.ALL_RULES' | translate }}</option>
           @for (r of ruleNames(); track r) {
-            <option [value]="r">{{ r }}</option>
+            <option [value]="r" [selected]="r === rule()">{{ r }}</option>
           }
         </select>
       </label>
@@ -35,7 +35,7 @@
   }
 
   @if (error()) {
-    <div class="panel-error row">
+    <div class="panel-error row" role="alert">
       <hermes-icon name="alert-circle" [size]="16" />
       <span>{{ error()! | translate }}</span>
       <span class="spacer"></span>
@@ -50,7 +50,7 @@
       <table class="table">
         <thead>
           <tr>
-            <th class="check">
+            <th scope="col" class="check">
               <input
                 type="checkbox"
                 [checked]="allPageSelected()"
@@ -61,23 +61,23 @@
               />
             </th>
             @for (c of identityColumns(); track c) {
-              <th class="sortable" [attr.aria-sort]="ariaSort('id:' + c)">
+              <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('id:' + c)">
                 <button type="button" class="sort" (click)="toggleSort('id:' + c)">{{ c | formatLabel }}</button>
               </th>
             }
             @if (!isManualEntries()) {
-              <th>{{ 'EXECUTIONS.GRID.SOURCE' | translate }}</th>
+              <th scope="col">{{ 'EXECUTIONS.GRID.SOURCE' | translate }}</th>
             }
-            <th class="sortable" [attr.aria-sort]="ariaSort('status')">
+            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('status')">
               <button type="button" class="sort" (click)="toggleSort('status')">{{ 'EXECUTIONS.GRID.STATUS' | translate }}</button>
             </th>
-            <th class="sortable" [attr.aria-sort]="ariaSort('rule')">
+            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('rule')">
               <button type="button" class="sort" (click)="toggleSort('rule')">{{ 'EXECUTIONS.GRID.RULE' | translate }}</button>
             </th>
-            <th class="sortable" [attr.aria-sort]="ariaSort('detail')">
+            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('detail')">
               <button type="button" class="sort" (click)="toggleSort('detail')">{{ 'EXECUTIONS.GRID.DETAIL' | translate }}</button>
             </th>
-            <th class="sortable" [attr.aria-sort]="ariaSort('disposition')">
+            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('disposition')">
               <button type="button" class="sort" (click)="toggleSort('disposition')">{{ 'EXECUTIONS.GRID.DISPOSITION' | translate }}</button>
             </th>
           </tr>
@@ -143,7 +143,7 @@
         <select class="input" [value]="operatorFilter()" (change)="setOperator($any($event.target).value)">
           <option value="">{{ 'EXECUTIONS.GRID.ALL_OPERATORS' | translate }}</option>
           @for (o of operators(); track o.id) {
-            <option [value]="o.id">{{ operatorLabel(o) }}</option>
+            <option [value]="o.id" [selected]="o.id === operatorFilter()">{{ operatorLabel(o) }}</option>
           }
         </select>
       </label>
@@ -186,7 +186,7 @@
   }
 
   @if (error()) {
-    <div class="panel-error row">
+    <div class="panel-error row" role="alert">
       <hermes-icon name="alert-circle" [size]="16" />
       <span>{{ error()! | translate }}</span>
       <span class="spacer"></span>
@@ -201,13 +201,13 @@
       <table class="table">
         <thead>
           <tr>
-            <th class="check">
+            <th scope="col" class="check">
               <input type="checkbox" [checked]="allEvalSelected()" (change)="toggleEvalPage()" [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate" />
             </th>
             @for (c of evalColumns(); track c) {
-              <th>{{ c | formatLabel }}</th>
+              <th scope="col">{{ c | formatLabel }}</th>
             }
-            <th><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+            <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
           </tr>
         </thead>
         <tbody>

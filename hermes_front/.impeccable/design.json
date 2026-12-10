@@ -1,0 +1,947 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T01:43:57.188Z",
+  "title": "Design System: Hermes",
+  "extensions": {
+    "colorMeta": {
+      "aubergine-violet": {
+        "role": "primary",
+        "displayName": "Deep Aubergine Violet",
+        "canonical": "#5b2188",
+        "cssVariable": "--violet-800",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "ledger-violet": {
+        "role": "primary",
+        "displayName": "Ledger Violet",
+        "canonical": "#7a35b0",
+        "cssVariable": "--violet-700",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "signal-violet": {
+        "role": "primary",
+        "displayName": "Signal Violet",
+        "canonical": "#8b46d6",
+        "cssVariable": "--violet-600",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "iris-violet": {
+        "role": "primary",
+        "displayName": "Iris Violet",
+        "canonical": "#a864e8",
+        "cssVariable": "--violet-500",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "orchid-mist": {
+        "role": "primary",
+        "displayName": "Orchid Mist",
+        "canonical": "#d6a8f2",
+        "cssVariable": "--violet-300",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "lilac-haze": {
+        "role": "primary",
+        "displayName": "Lilac Haze",
+        "canonical": "#e7dbf6",
+        "cssVariable": "--violet-100",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "lavender-wash": {
+        "role": "primary",
+        "displayName": "Lavender Wash",
+        "canonical": "#f1e9fa",
+        "cssVariable": "--violet-50",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "midnight-plum": {
+        "role": "primary",
+        "displayName": "Midnight Plum",
+        "canonical": "#2b0f4d",
+        "cssVariable": "--violet-900",
+        "tonalRamp": [
+          "#2b0f4d",
+          "#5b2188",
+          "#7a35b0",
+          "#8b46d6",
+          "#a864e8",
+          "#d6a8f2",
+          "#e7dbf6",
+          "#f1e9fa"
+        ]
+      },
+      "action-deep": {
+        "role": "primary",
+        "displayName": "Action Deep",
+        "canonical": "#3b137a",
+        "cssVariable": "--grad-deep",
+        "tonalRamp": [
+          "oklch(15% 0.110 293)",
+          "oklch(27% 0.157 293)",
+          "oklch(38% 0.157 293)",
+          "oklch(50% 0.157 293)",
+          "oklch(62% 0.157 293)",
+          "oklch(74% 0.157 293)",
+          "oklch(85% 0.060 293)",
+          "oklch(95% 0.060 293)"
+        ]
+      },
+      "action-bright": {
+        "role": "primary",
+        "displayName": "Action Bright",
+        "canonical": "#6a2bd0",
+        "cssVariable": "--grad-deep",
+        "tonalRamp": [
+          "oklch(15% 0.161 293)",
+          "oklch(27% 0.230 293)",
+          "oklch(38% 0.230 293)",
+          "oklch(50% 0.230 293)",
+          "oklch(62% 0.230 293)",
+          "oklch(74% 0.230 293)",
+          "oklch(85% 0.060 293)",
+          "oklch(95% 0.060 293)"
+        ]
+      },
+      "mark-cyan": {
+        "role": "secondary",
+        "displayName": "Mark Cyan",
+        "canonical": "#19b6d6",
+        "cssVariable": "--cyan",
+        "tonalRamp": [
+          "oklch(15% 0.087 217)",
+          "oklch(27% 0.124 217)",
+          "oklch(38% 0.124 217)",
+          "oklch(50% 0.124 217)",
+          "oklch(62% 0.124 217)",
+          "oklch(74% 0.124 217)",
+          "oklch(85% 0.060 217)",
+          "oklch(95% 0.060 217)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1a1326",
+        "cssVariable": "--ink",
+        "tonalRamp": [
+          "oklch(15% 0.027 300)",
+          "oklch(27% 0.038 300)",
+          "oklch(38% 0.038 300)",
+          "oklch(50% 0.038 300)",
+          "oklch(62% 0.038 300)",
+          "oklch(74% 0.038 300)",
+          "oklch(85% 0.038 300)",
+          "oklch(95% 0.038 300)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "#2d2640",
+        "cssVariable": "--text",
+        "tonalRamp": [
+          "oklch(15% 0.033 296)",
+          "oklch(27% 0.047 296)",
+          "oklch(38% 0.047 296)",
+          "oklch(50% 0.047 296)",
+          "oklch(62% 0.047 296)",
+          "oklch(74% 0.047 296)",
+          "oklch(85% 0.047 296)",
+          "oklch(95% 0.047 296)"
+        ]
+      },
+      "body": {
+        "role": "neutral",
+        "displayName": "Body",
+        "canonical": "#4f475f",
+        "cssVariable": "--body",
+        "tonalRamp": [
+          "oklch(15% 0.028 300)",
+          "oklch(27% 0.041 300)",
+          "oklch(38% 0.041 300)",
+          "oklch(50% 0.041 300)",
+          "oklch(62% 0.041 300)",
+          "oklch(74% 0.041 300)",
+          "oklch(85% 0.041 300)",
+          "oklch(95% 0.041 300)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#6b6180",
+        "cssVariable": "--muted",
+        "tonalRamp": [
+          "oklch(15% 0.035 299)",
+          "oklch(27% 0.050 299)",
+          "oklch(38% 0.050 299)",
+          "oklch(50% 0.050 299)",
+          "oklch(62% 0.050 299)",
+          "oklch(74% 0.050 299)",
+          "oklch(85% 0.050 299)",
+          "oklch(95% 0.050 299)"
+        ]
+      },
+      "label": {
+        "role": "neutral",
+        "displayName": "Label",
+        "canonical": "#463a57",
+        "cssVariable": "--label",
+        "tonalRamp": [
+          "oklch(15% 0.036 303)",
+          "oklch(27% 0.051 303)",
+          "oklch(38% 0.051 303)",
+          "oklch(50% 0.051 303)",
+          "oklch(62% 0.051 303)",
+          "oklch(74% 0.051 303)",
+          "oklch(85% 0.051 303)",
+          "oklch(95% 0.051 303)"
+        ]
+      },
+      "canvas-lavender": {
+        "role": "neutral",
+        "displayName": "Canvas Lavender",
+        "canonical": "#f6f3fb",
+        "cssVariable": "--bg-app",
+        "tonalRamp": [
+          "oklch(15% 0.008 303)",
+          "oklch(27% 0.011 303)",
+          "oklch(38% 0.011 303)",
+          "oklch(50% 0.011 303)",
+          "oklch(62% 0.011 303)",
+          "oklch(74% 0.011 303)",
+          "oklch(85% 0.011 303)",
+          "oklch(95% 0.011 303)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "cssVariable": "--surface",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(62% 0.000 90)",
+          "oklch(74% 0.000 90)",
+          "oklch(85% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "surface-alt": {
+        "role": "neutral",
+        "displayName": "Surface Alt",
+        "canonical": "#faf8fd",
+        "cssVariable": "--surface-alt",
+        "tonalRamp": [
+          "oklch(15% 0.005 304)",
+          "oklch(27% 0.007 304)",
+          "oklch(38% 0.007 304)",
+          "oklch(50% 0.007 304)",
+          "oklch(62% 0.007 304)",
+          "oklch(74% 0.007 304)",
+          "oklch(85% 0.007 304)",
+          "oklch(95% 0.007 304)"
+        ]
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Glass",
+        "canonical": "rgba(255, 255, 255, 0.66)",
+        "cssVariable": "--glass",
+        "tonalRamp": [
+          "oklch(15% 0.008 303)",
+          "oklch(27% 0.011 303)",
+          "oklch(38% 0.011 303)",
+          "oklch(50% 0.011 303)",
+          "oklch(62% 0.011 303)",
+          "oklch(74% 0.011 303)",
+          "oklch(85% 0.011 303)",
+          "oklch(95% 0.011 303)"
+        ]
+      },
+      "glass-strong": {
+        "role": "neutral",
+        "displayName": "Glass Strong",
+        "canonical": "rgba(255, 255, 255, 0.82)",
+        "cssVariable": "--glass-strong",
+        "tonalRamp": [
+          "oklch(15% 0.008 303)",
+          "oklch(27% 0.011 303)",
+          "oklch(38% 0.011 303)",
+          "oklch(50% 0.011 303)",
+          "oklch(62% 0.011 303)",
+          "oklch(74% 0.011 303)",
+          "oklch(85% 0.011 303)",
+          "oklch(95% 0.011 303)"
+        ]
+      },
+      "glass-border": {
+        "role": "neutral",
+        "displayName": "Glass Border",
+        "canonical": "rgba(255, 255, 255, 0.9)",
+        "cssVariable": "--glass-brd",
+        "tonalRamp": [
+          "oklch(15% 0.008 303)",
+          "oklch(27% 0.011 303)",
+          "oklch(38% 0.011 303)",
+          "oklch(50% 0.011 303)",
+          "oklch(62% 0.011 303)",
+          "oklch(74% 0.011 303)",
+          "oklch(85% 0.011 303)",
+          "oklch(95% 0.011 303)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#ece6f5",
+        "cssVariable": "--border",
+        "tonalRamp": [
+          "oklch(15% 0.015 304)",
+          "oklch(27% 0.021 304)",
+          "oklch(38% 0.021 304)",
+          "oklch(50% 0.021 304)",
+          "oklch(62% 0.021 304)",
+          "oklch(74% 0.021 304)",
+          "oklch(85% 0.021 304)",
+          "oklch(95% 0.021 304)"
+        ]
+      },
+      "hairline-violet-soft": {
+        "role": "neutral",
+        "displayName": "Hairline Violet Soft",
+        "canonical": "rgba(91, 33, 136, 0.14)",
+        "cssVariable": "--border-soft",
+        "tonalRamp": [
+          "oklch(15% 0.114 306)",
+          "oklch(27% 0.162 306)",
+          "oklch(38% 0.162 306)",
+          "oklch(50% 0.162 306)",
+          "oklch(62% 0.162 306)",
+          "oklch(74% 0.162 306)",
+          "oklch(85% 0.060 306)",
+          "oklch(95% 0.060 306)"
+        ]
+      },
+      "hairline-violet-mid": {
+        "role": "neutral",
+        "displayName": "Hairline Violet Mid",
+        "canonical": "rgba(91, 33, 136, 0.22)",
+        "cssVariable": "--border-mid",
+        "tonalRamp": [
+          "oklch(15% 0.114 306)",
+          "oklch(27% 0.162 306)",
+          "oklch(38% 0.162 306)",
+          "oklch(50% 0.162 306)",
+          "oklch(62% 0.162 306)",
+          "oklch(74% 0.162 306)",
+          "oklch(85% 0.060 306)",
+          "oklch(95% 0.060 306)"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "#f8f4fd",
+        "cssVariable": "--row-hover",
+        "tonalRamp": [
+          "oklch(15% 0.009 306)",
+          "oklch(27% 0.013 306)",
+          "oklch(38% 0.013 306)",
+          "oklch(50% 0.013 306)",
+          "oklch(62% 0.013 306)",
+          "oklch(74% 0.013 306)",
+          "oklch(85% 0.013 306)",
+          "oklch(95% 0.013 306)"
+        ]
+      },
+      "neutral-tint": {
+        "role": "neutral",
+        "displayName": "Neutral Tint",
+        "canonical": "#f1eef6",
+        "cssVariable": "--neutral-bg",
+        "tonalRamp": [
+          "oklch(15% 0.008 303)",
+          "oklch(27% 0.011 303)",
+          "oklch(38% 0.011 303)",
+          "oklch(50% 0.011 303)",
+          "oklch(62% 0.011 303)",
+          "oklch(74% 0.011 303)",
+          "oklch(85% 0.011 303)",
+          "oklch(95% 0.011 303)"
+        ]
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Settled Green",
+        "canonical": "#166f41",
+        "cssVariable": "--ok",
+        "tonalRamp": [
+          "oklch(15% 0.077 155)",
+          "oklch(27% 0.109 155)",
+          "oklch(38% 0.109 155)",
+          "oklch(50% 0.109 155)",
+          "oklch(62% 0.109 155)",
+          "oklch(74% 0.109 155)",
+          "oklch(85% 0.060 155)",
+          "oklch(95% 0.060 155)"
+        ]
+      },
+      "ok-bg": {
+        "role": "status",
+        "displayName": "Settled Green Tint",
+        "canonical": "#e6f4ed",
+        "cssVariable": "--ok-bg",
+        "tonalRamp": [
+          "oklch(15% 0.012 165)",
+          "oklch(27% 0.017 165)",
+          "oklch(38% 0.017 165)",
+          "oklch(50% 0.017 165)",
+          "oklch(62% 0.017 165)",
+          "oklch(74% 0.017 165)",
+          "oklch(85% 0.017 165)",
+          "oklch(95% 0.017 165)"
+        ]
+      },
+      "ok-border": {
+        "role": "status",
+        "displayName": "Settled Green Edge",
+        "canonical": "#bfe3cf",
+        "cssVariable": "--ok-brd",
+        "tonalRamp": [
+          "oklch(15% 0.033 161)",
+          "oklch(27% 0.047 161)",
+          "oklch(38% 0.047 161)",
+          "oklch(50% 0.047 161)",
+          "oklch(62% 0.047 161)",
+          "oklch(74% 0.047 161)",
+          "oklch(85% 0.047 161)",
+          "oklch(95% 0.047 161)"
+        ]
+      },
+      "ko": {
+        "role": "status",
+        "displayName": "Ledger Red",
+        "canonical": "#b33426",
+        "cssVariable": "--ko",
+        "tonalRamp": [
+          "oklch(15% 0.116 30)",
+          "oklch(27% 0.166 30)",
+          "oklch(38% 0.166 30)",
+          "oklch(50% 0.166 30)",
+          "oklch(62% 0.166 30)",
+          "oklch(74% 0.166 30)",
+          "oklch(85% 0.060 30)",
+          "oklch(95% 0.060 30)"
+        ]
+      },
+      "ko-bg": {
+        "role": "status",
+        "displayName": "Ledger Red Tint",
+        "canonical": "#fcebee",
+        "cssVariable": "--ko-bg",
+        "tonalRamp": [
+          "oklch(15% 0.013 5)",
+          "oklch(27% 0.019 5)",
+          "oklch(38% 0.019 5)",
+          "oklch(50% 0.019 5)",
+          "oklch(62% 0.019 5)",
+          "oklch(74% 0.019 5)",
+          "oklch(85% 0.019 5)",
+          "oklch(95% 0.019 5)"
+        ]
+      },
+      "ko-border": {
+        "role": "status",
+        "displayName": "Ledger Red Edge",
+        "canonical": "#f3c0c9",
+        "cssVariable": "--ko-brd",
+        "tonalRamp": [
+          "oklch(15% 0.042 7)",
+          "oklch(27% 0.059 7)",
+          "oklch(38% 0.059 7)",
+          "oklch(50% 0.059 7)",
+          "oklch(62% 0.059 7)",
+          "oklch(74% 0.059 7)",
+          "oklch(85% 0.059 7)",
+          "oklch(95% 0.059 7)"
+        ]
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Pending Amber",
+        "canonical": "#8f5300",
+        "cssVariable": "--warn",
+        "tonalRamp": [
+          "oklch(15% 0.079 64)",
+          "oklch(27% 0.113 64)",
+          "oklch(38% 0.113 64)",
+          "oklch(50% 0.113 64)",
+          "oklch(62% 0.113 64)",
+          "oklch(74% 0.113 64)",
+          "oklch(85% 0.060 64)",
+          "oklch(95% 0.060 64)"
+        ]
+      },
+      "warn-bg": {
+        "role": "status",
+        "displayName": "Pending Amber Tint",
+        "canonical": "#fff4e0",
+        "cssVariable": "--warn-bg",
+        "tonalRamp": [
+          "oklch(15% 0.020 83)",
+          "oklch(27% 0.029 83)",
+          "oklch(38% 0.029 83)",
+          "oklch(50% 0.029 83)",
+          "oklch(62% 0.029 83)",
+          "oklch(74% 0.029 83)",
+          "oklch(85% 0.029 83)",
+          "oklch(95% 0.029 83)"
+        ]
+      },
+      "warn-border": {
+        "role": "status",
+        "displayName": "Pending Amber Edge",
+        "canonical": "#f5d9a8",
+        "cssVariable": "--warn-brd",
+        "tonalRamp": [
+          "oklch(15% 0.049 81)",
+          "oklch(27% 0.071 81)",
+          "oklch(38% 0.071 81)",
+          "oklch(50% 0.071 81)",
+          "oklch(62% 0.071 81)",
+          "oklch(74% 0.071 81)",
+          "oklch(85% 0.060 81)",
+          "oklch(95% 0.060 81)"
+        ]
+      },
+      "info": {
+        "role": "status",
+        "displayName": "Notice Blue",
+        "canonical": "#2560c4",
+        "cssVariable": "--info",
+        "tonalRamp": [
+          "oklch(15% 0.118 260)",
+          "oklch(27% 0.168 260)",
+          "oklch(38% 0.168 260)",
+          "oklch(50% 0.168 260)",
+          "oklch(62% 0.168 260)",
+          "oklch(74% 0.168 260)",
+          "oklch(85% 0.060 260)",
+          "oklch(95% 0.060 260)"
+        ]
+      },
+      "info-bg": {
+        "role": "status",
+        "displayName": "Notice Blue Tint",
+        "canonical": "#e8f0fd",
+        "cssVariable": "--info-bg",
+        "tonalRamp": [
+          "oklch(15% 0.014 260)",
+          "oklch(27% 0.019 260)",
+          "oklch(38% 0.019 260)",
+          "oklch(50% 0.019 260)",
+          "oklch(62% 0.019 260)",
+          "oklch(74% 0.019 260)",
+          "oklch(85% 0.019 260)",
+          "oklch(95% 0.019 260)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page title, one h1 per screen (Schibsted Grotesk 700, 28px)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "h2 section and card headings (18px, 600)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "h3 headings inside cards, drawers and modal heads (15px, 600)."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "KPI values, tabular figures (22px, 700, line-height 1.1)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading text (Hanken Grotesk 400, 14px, 1.5)."
+      },
+      "ui": {
+        "displayName": "UI",
+        "purpose": "Buttons, pills, tabs, nav items; at 400 the size of table cells and inputs (13px)."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Sub-titles, KPI labels, small buttons; at 600 the form field label (12px)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase table column headers (11px, 600, 0.06em)."
+      },
+      "label-mono": {
+        "displayName": "Label Mono",
+        "purpose": "Uppercase IBM Plex Mono for sidebar group titles, filter-group labels and small card section headings (11px, 500, 0.08em)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 2px rgba(43, 15, 77, 0.06)",
+        "purpose": "Hairline lift: active nav item, active segmented option."
+      },
+      {
+        "name": "shadow",
+        "value": "0 10px 30px rgba(70, 30, 120, 0.08)",
+        "purpose": "Ambient card: every glass card at rest."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 30px 80px rgba(70, 30, 120, 0.18)",
+        "purpose": "Raised: drawers, modals, interactive cards on hover."
+      },
+      {
+        "name": "shadow-btn",
+        "value": "0 8px 22px rgba(123, 53, 176, 0.32)",
+        "purpose": "Action glow under the primary button, floating action and solid active pills."
+      },
+      {
+        "name": "shadow-toast",
+        "value": "0 12px 32px rgba(16, 32, 48, 0.28)",
+        "purpose": "Toast only."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px #f1e9fa",
+        "purpose": "Ring around a focused input or input-like wrapper, with a signal-violet border."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "The single easing for transforms, page entry and drawers."
+      },
+      {
+        "name": "d-fast",
+        "value": "0.18s",
+        "purpose": "Hover, focus and colour transitions."
+      },
+      {
+        "name": "d-base",
+        "value": "0.25s",
+        "purpose": "Layout shifts: sidebar collapse, bar widths."
+      },
+      {
+        "name": "fade-in-up",
+        "value": "0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; from opacity 0, translateY(8px)",
+        "purpose": "Page entry; staggered in 0.05s steps up to 0.25s."
+      },
+      {
+        "name": "slide-in",
+        "value": "0.28s cubic-bezier(0.2, 0.7, 0.2, 1); from opacity 0, translateX(24px)",
+        "purpose": "Drawer entry."
+      },
+      {
+        "name": "fade-in",
+        "value": "0.2s",
+        "purpose": "Overlay and modal entry."
+      },
+      {
+        "name": "spin",
+        "value": "1.2s linear infinite",
+        "purpose": "Running status icon and spinner."
+      },
+      {
+        "name": "kpi-count-up",
+        "value": "800ms",
+        "purpose": "Analytics KPI values counting to their target; instant under reduced motion."
+      },
+      {
+        "name": "toast-duration",
+        "value": "2600ms success / 6000ms error",
+        "purpose": "How long a toast stays visible."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation-duration and transition-duration 0.01ms",
+        "purpose": "Global prefers-reduced-motion override."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "lg",
+        "value": "1080px"
+      },
+      {
+        "name": "md",
+        "value": "900px"
+      },
+      {
+        "name": "sm",
+        "value": "720px"
+      },
+      {
+        "name": "xs",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single primary action of a view: action gradient, white text, violet glow.",
+      "html": "<button type=\"button\" class=\"ds-btn ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\"/></svg>Launch control</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--border-mid); background: var(--surface); color: var(--text); font: 500 var(--text-sm) / 1 var(--font-body); cursor: pointer; white-space: nowrap; transition: background var(--d-fast), border-color var(--d-fast), box-shadow var(--d-fast), transform var(--d-fast); } .ds-btn:hover:not(:disabled) { background: var(--violet-50); border-color: var(--violet-300); } .ds-btn:focus-visible { outline: 2px solid var(--violet-600); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.5; cursor: not-allowed; } .ds-btn-primary { background: var(--grad-deep); border-color: transparent; color: #fff; font-weight: 600; box-shadow: var(--shadow-btn); } .ds-btn-primary:hover:not(:disabled) { background: var(--grad-deep); filter: brightness(1.08); transform: translateY(-1px); }"
+    },
+    {
+      "name": "Default and Ghost Buttons",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Every secondary action: white with a violet-alpha border, or borderless ghost. Lavender wash on hover.",
+      "html": "<div class=\"ds-row\"><button type=\"button\" class=\"ds-btn\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/></svg>Refresh</button><button type=\"button\" class=\"ds-btn ds-btn-ghost\">Cancel</button><button type=\"button\" class=\"ds-btn ds-btn-sm\">Export</button><button type=\"button\" class=\"ds-btn\" disabled>Disabled</button></div>",
+      "css": ".ds-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--border-mid); background: var(--surface); color: var(--text); font: 500 var(--text-sm) / 1 var(--font-body); cursor: pointer; white-space: nowrap; transition: background var(--d-fast), border-color var(--d-fast), box-shadow var(--d-fast), transform var(--d-fast); } .ds-btn:hover:not(:disabled) { background: var(--violet-50); border-color: var(--violet-300); } .ds-btn:focus-visible { outline: 2px solid var(--violet-600); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.5; cursor: not-allowed; } .ds-btn-ghost { background: transparent; border-color: transparent; color: var(--body); } .ds-btn-ghost:hover:not(:disabled) { background: var(--violet-50); border-color: transparent; } .ds-btn-sm { height: 28px; padding: 0 10px; font-size: var(--text-xs); border-radius: var(--radius-sm); }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions: red text and red-tinted border on white, red tint on hover.",
+      "html": "<button type=\"button\" class=\"ds-btn ds-btn-danger\">Delete execution</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--border-mid); background: var(--surface); color: var(--text); font: 500 var(--text-sm) / 1 var(--font-body); cursor: pointer; white-space: nowrap; transition: background var(--d-fast), border-color var(--d-fast), box-shadow var(--d-fast), transform var(--d-fast); } .ds-btn:hover:not(:disabled) { background: var(--violet-50); border-color: var(--violet-300); } .ds-btn:focus-visible { outline: 2px solid var(--violet-600); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.5; cursor: not-allowed; } .ds-btn-danger { color: var(--ko); border-color: var(--ko-brd); background: var(--surface); } .ds-btn-danger:hover:not(:disabled) { background: var(--ko-bg); border-color: var(--ko); }"
+    },
+    {
+      "name": "Field and Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled 38px input; focus turns the border violet with a 3px lavender ring.",
+      "html": "<div class=\"ds-field\"><label for=\"ds-in\">Control name</label><input id=\"ds-in\" class=\"ds-input\" type=\"text\" placeholder=\"section_setting\" /></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; max-width: 320px; } .ds-field > label { font: 600 var(--text-xs) var(--font-body); color: var(--label); } .ds-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(255, 255, 255, 0.85); color: var(--ink); font: 400 var(--text-sm) / 1.4 var(--font-body); transition: border-color var(--d-fast), box-shadow var(--d-fast); } .ds-input::placeholder { color: #776d8a; } .ds-input:hover { border-color: var(--violet-300); } .ds-input:focus, .ds-input:focus-visible { outline: none; border-color: var(--violet-600); box-shadow: 0 0 0 3px var(--violet-50); }"
+    },
+    {
+      "name": "Status Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "22px pills: a written label on the tint of its state. Neutral, OK, KO, warn, info, violet and solid.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip\">Draft</span><span class=\"ds-chip ds-chip-ok\"><svg viewBox=\"0 0 24 24\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0\"/><path d=\"m9 12 2 2 4-4\"/></svg>Valid</span><span class=\"ds-chip ds-chip-ko\">KO</span><span class=\"ds-chip ds-chip-warn\"><span class=\"ds-dot\"></span>To judge</span><span class=\"ds-chip ds-chip-info\">Info</span><span class=\"ds-chip ds-chip-violet ds-chip-mono\">v12</span><span class=\"ds-chip ds-chip-solid\">3 new</span></div>",
+      "css": ".ds-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ds-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: var(--neutral-bg); color: var(--body); font: 500 11px / 1 var(--font-body); white-space: nowrap; } .ds-chip-mono { font-family: var(--font-mono); } .ds-chip-ok { background: var(--ok-bg); color: var(--ok); } .ds-chip-ko { background: var(--ko-bg); color: var(--ko); } .ds-chip-warn { background: var(--warn-bg); color: var(--warn); } .ds-chip-info { background: var(--info-bg); color: var(--info); } .ds-chip-violet { background: var(--violet-50); color: var(--violet-800); } .ds-chip-solid { background: var(--grad-deep); color: #fff; } .ds-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "custom",
+      "refersTo": "chip",
+      "description": "Execution and rule status: icon, translated label and tone together, no fill.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge-ok\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0\"/><path d=\"m9 12 2 2 4-4\"/></svg>Succeeded</span><span class=\"ds-badge ds-badge-ko\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg>Failed</span><span class=\"ds-badge ds-badge-run\"><span class=\"ds-spin\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/></svg></span>Running</span><span class=\"ds-badge ds-badge-pending\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0\"/><path d=\"M12 6v6l4 2\"/></svg>Pending</span></div>",
+      "css": ".ds-badges { display: flex; gap: 20px; flex-wrap: wrap; } .ds-badge { display: inline-flex; align-items: center; gap: 5px; font: 500 var(--text-xs) var(--font-body); white-space: nowrap; } .ds-badge-ok { color: var(--ok); } .ds-badge-ko { color: var(--ko); } .ds-badge-run { color: var(--violet-700); } .ds-badge-pending { color: var(--warn); } .ds-spin { display: inline-flex; animation: ds-spin 1.2s linear infinite; } @keyframes ds-spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-spin { animation: none; } }"
+    },
+    {
+      "name": "Glass KPI Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The glass card as a KPI tile: tinted icon square, 22px tabular metric, muted label. Interactive cards lift on hover.",
+      "html": "<div class=\"ds-canvas\"><div class=\"ds-card ds-kpi\" tabindex=\"0\"><span class=\"ds-kpi-icon\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0\"/><path d=\"m9 12 2 2 4-4\"/></svg></span><span class=\"ds-kpi-text\"><span class=\"ds-kpi-value\">1,284</span><span class=\"ds-kpi-label\">Rows OK</span></span></div></div>",
+      "css": ".ds-canvas { padding: 24px; border-radius: var(--radius-lg); background: radial-gradient(600px 300px at 12% -10%, #efe4fb 0%, transparent 60%), var(--bg-app); } .ds-card { background: var(--glass); border: 1px solid var(--glass-brd); border-radius: var(--radius-lg); box-shadow: var(--shadow); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); padding: var(--space-5); max-width: 260px; cursor: pointer; transition: transform var(--d-fast) var(--ease-out), box-shadow var(--d-fast) var(--ease-out), border-color var(--d-fast); } .ds-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); border-color: var(--violet-300); } .ds-card:focus-visible { outline: 2px solid var(--violet-600); outline-offset: 2px; } .ds-kpi { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); } .ds-kpi-icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--ok-bg); color: var(--ok); } .ds-kpi-text { display: flex; flex-direction: column; } .ds-kpi-value { font: 700 22px / 1.1 var(--font-brand); color: var(--ink); font-variant-numeric: tabular-nums; } .ds-kpi-label { font: 400 var(--text-xs) var(--font-body); color: var(--muted); }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Glass rail with a mono group title and 36px items; the active item is solid white with a short violet dash.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main\"><p class=\"ds-nav-title\">Steering</p><a href=\"#\" class=\"ds-nav-item ds-active\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z\"/><path d=\"M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z\"/><path d=\"M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z\"/><path d=\"M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z\"/></svg><span>Dashboard</span></a><a href=\"#\" class=\"ds-nav-item\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0\"/><path d=\"m9 12 2 2 4-4\"/></svg><span>Controls</span></a><a href=\"#\" class=\"ds-nav-item\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/></svg><span>Analytics</span></a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 212px; padding: 18px 12px 14px; background: rgba(255, 255, 255, 0.5); border-right: 1px solid rgba(255, 255, 255, 0.8); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); } .ds-nav-title { margin: 0 0 4px; padding: 0 10px; font: 500 11px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); } .ds-nav-item { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 10px; color: var(--body); font: 500 13.5px var(--font-body); text-decoration: none; transition: background var(--d-fast), color var(--d-fast); } .ds-nav-item svg { color: var(--muted); } .ds-nav-item:hover { background: rgba(255, 255, 255, 0.75); color: var(--ink); } .ds-nav-item:focus-visible { outline: 2px solid var(--violet-600); outline-offset: 2px; } .ds-nav-item.ds-active { background: var(--surface); color: var(--violet-800); box-shadow: var(--shadow-sm); } .ds-nav-item.ds-active svg { color: var(--violet-700); } .ds-nav-item.ds-active::after { content: ''; position: absolute; right: 10px; width: 10px; height: 2px; border-radius: 2px; background: var(--violet-600); }"
+    },
+    {
+      "name": "Data Table",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "The workhorse: uppercase 11px scoped headers, hairline rows, lavender row hover, right-aligned tabular numerals.",
+      "html": "<table class=\"ds-table\"><thead><tr><th scope=\"col\">Control</th><th scope=\"col\">Status</th><th scope=\"col\" class=\"ds-num\">KO rows</th></tr></thead><tbody><tr><td><span class=\"ds-mono\">section_setting</span></td><td><span class=\"ds-tone-ok\">Succeeded</span></td><td class=\"ds-num\">0</td></tr><tr><td><span class=\"ds-mono\">od_data_generation</span></td><td><span class=\"ds-tone-ko\">Failed</span></td><td class=\"ds-num\">1,042</td></tr></tbody></table>",
+      "css": ".ds-table { width: 100%; border-collapse: collapse; font: 400 var(--text-sm) var(--font-body); } .ds-table th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; background: rgba(250, 248, 253, 0.7); } .ds-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; color: var(--text); } .ds-table tbody tr { transition: background var(--d-fast); } .ds-table tbody tr:hover { background: var(--row-hover); } .ds-table tbody tr:last-child td { border-bottom: none; } .ds-table .ds-num { text-align: right; font-variant-numeric: tabular-nums; } .ds-mono { font-family: var(--font-mono); } .ds-tone-ok { color: var(--ok); font-weight: 500; } .ds-tone-ko { color: var(--ko); font-weight: 500; }"
+    },
+    {
+      "name": "Error Panel with Retry",
+      "kind": "custom",
+      "refersTo": "panel-error",
+      "description": "A failed load: red text on a red tint with a full border, announced with role=alert, with a Retry action.",
+      "html": "<div class=\"ds-panel-error\" role=\"alert\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg><span>The executions could not be loaded.</span><span class=\"ds-spacer\"></span><button type=\"button\" class=\"ds-btn ds-btn-sm\">Retry</button></div>",
+      "css": ".ds-panel-error { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--ko-bg); border: 1px solid var(--ko-brd); color: var(--ko); font: 400 var(--text-sm) var(--font-body); } .ds-spacer { flex: 1; } .ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--border-mid); background: var(--surface); color: var(--text); font: 500 var(--text-sm) / 1 var(--font-body); cursor: pointer; white-space: nowrap; transition: background var(--d-fast), border-color var(--d-fast), box-shadow var(--d-fast), transform var(--d-fast); } .ds-btn:hover:not(:disabled) { background: var(--violet-50); border-color: var(--violet-300); } .ds-btn:focus-visible { outline: 2px solid var(--violet-600); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.5; cursor: not-allowed; } .ds-btn-sm { height: 28px; padding: 0 10px; font-size: var(--text-xs); border-radius: var(--radius-sm); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Closing Ledger",
+    "overview": "Hermes is a calm, violet-tinted ledger for people who sign off financial controls. Soft lavender surfaces recede, and colour is spent on state (OK / KO / pending / to judge) and on the one primary action of a screen. The voice is precise, quiet and trustworthy: an operate-mode product UI read for hours during a monthly closing, on a laptop.\n\nThe system is dense but not crowded. Body text sits at 14px, controls and table cells at 13px, and tables carry the page. Chrome is compact and restrained: 34px buttons, 38px inputs, 22px chips, a 58px top bar and a 212px sidebar that collapses to 72px. Every screen is built from one set of global classes and CSS-variable tokens in `src/styles.scss`; there is no UI kit, no chart library, and charts are hand-drawn inline SVG.\n\nDepth is a hybrid and is recorded here as the incumbent system: translucent \"glass\" cards (white at 66% with a 14px backdrop blur) float over a fixed lavender radial-gradient canvas, held by soft violet-tinted ambient shadows. Drawers and modals, where the user decides, are opaque white.",
+    "keyCharacteristics": [
+      "One violet family for brand, selection and action; green, red, amber and blue reserved for state.",
+      "Glass cards over a fixed lavender canvas, opaque surfaces for dialogs.",
+      "Three type families with fixed jobs: Schibsted Grotesk for headings and metrics, Hanken Grotesk for everything read or clicked, IBM Plex Mono for identifiers and small uppercase labels.",
+      "Compact controls: 10px radius on controls, 14px on cards, full pills for chips.",
+      "State is always written out in text, never carried by colour alone.",
+      "Laptop only, roughly 1280 to 1920 px wide."
+    ],
+    "rules": [
+      {
+        "name": "The State Spends Colour Rule",
+        "body": "Green, red, amber and blue mean a state and nothing else. Everything that is not a state is violet or a violet-tinted neutral.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Colour Alone Rule",
+        "body": "A status is always written in text next to its colour. Status badges pair an icon, a translated label and a tone; chips and dashboard pills pair a label with a tint, often with a dot or icon.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Gradients Rule",
+        "body": "The action gradient (`--grad-deep`) marks the single primary action of a view, the solid selected state of a toggle, solid \"new\" counters, and the user's own identity (avatar, own chat bubble). The brand gradient (`--grad-brand`) fills progress: bars, meters and completed timeline nodes. Neither is used as decoration or as a background for content.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5 Rule",
+        "body": "Muted text (`muted`) holds at least 4.5:1 on every surface it sits on (5.25 on the canvas, 4.6 at the darkest point of the canvas gradient, 5.0 on `neutral-tint`, 4.9 on `lavender-wash`, 5.8 on white), and each status foreground holds at least 5.1:1 on its own `-bg` tint. A new tint or text colour must clear 4.5:1 before it ships.",
+        "section": "colors"
+      },
+      {
+        "name": "The Eleven Pixel Floor Rule",
+        "body": "No text is smaller than 11px. Every global class bottoms out at 11px (chips, table headers, mono labels); nothing new may go below it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Is Data Rule",
+        "body": "IBM Plex Mono is for things a user might copy or compare: control ids, column names, versions, technical chips. Numbers in tables and KPIs use tabular figures (`font-variant-numeric: tabular-nums`) and right alignment so columns can be scanned vertically.",
+        "section": "typography"
+      },
+      {
+        "name": "The Laptop Canvas Rule",
+        "body": "Hermes is designed for laptop widths, about 1280 to 1920 px. Below 1080px grids start dropping columns; below 900px the period selector leaves the top bar; below 720px the sidebar is forced to its 72px rail, breadcrumbs and search are hidden, the canvas pads 16px and form grids become one column. These rules exist so a narrow window stays usable. They are incidental, not a supported phone layout, and so is the coarse-pointer rule that raises buttons and pills to 44px.",
+        "section": "layout"
+      },
+      {
+        "name": "The Glass Over Canvas Rule",
+        "body": "Glass is the material of surfaces that sit on the lavender canvas: cards, sidebar and top bar at 66% and below, and the stronger 82% glass (`glass-strong`) of the sign-in card, the session-lock card and assistant message surfaces. Structure inside a card comes from flat tints (`neutral-tint`, `lavender-wash`, `surface-alt`) and hairlines.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Opaque Decision Rule",
+        "body": "The drawer and the modal are solid white over a dimmed, lightly blurred overlay (`rgba(26, 19, 38, 0.32)`, blur 2px). Where the user records a judgement, nothing shows through.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Stripe Rule",
+        "body": "No coloured side stripe or top stripe on cards, rows or callouts. State is shown by a tint, a full 1px border in the state's border colour, or the tone of the text. The only accent lines in the system are the 2px underline of the active tab and the short 10px dash at the right of the active nav item.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Visible Focus Rule",
+        "body": "Every focusable element shows focus: a 2px `signal-violet` outline offset 2px by default, or the `signal-violet` border with a 3px `lavender-wash` ring on inputs and input-like wrappers. Removing the outline is only allowed where the ring replaces it.",
+        "section": "components"
+      },
+      {
+        "name": "The Announced Failure Rule",
+        "body": "A failed load or save shows an error panel with `role=\"alert\"` that names the problem, and a Retry action whenever retrying can help. Toasts confirm success for 2.6s and hold errors for 6s; a success toast is `role=\"status\"`, an error toast `role=\"alert\"`.",
+        "section": "components"
+      },
+      {
+        "name": "The Trapped Dialog Rule",
+        "body": "Every drawer and modal is `role=\"dialog\"` (or `alertdialog` for destructive confirmation) with `aria-modal=\"true\"`, traps focus with `cdkTrapFocus`, and closes on Escape.",
+        "section": "components"
+      },
+      {
+        "name": "The Quiet Motion Rule",
+        "body": "Motion confirms a change of state and nothing else: 0.18s for hover and focus, 0.25s for layout shifts, a 0.35s fade-up of 8px when a page enters, all on `cubic-bezier(0.2, 0.7, 0.2, 1)`. Under `prefers-reduced-motion` every animation and transition collapses to instant.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do build screens from the global classes in `src/styles.scss` and the CSS-variable tokens; add component-local styles only for what those classes cannot express.",
+      "Do keep one primary (gradient) button per view; every other action is a default, ghost, danger or link button.",
+      "Do write every status in text next to its colour, using the status badge or a status chip.",
+      "Do show state with a tint, a full 1px border, or text tone.",
+      "Do keep text at 11px or above, and check any new text or tint colour for at least 4.5:1 contrast.",
+      "Do use IBM Plex Mono for identifiers and technical names, and tabular figures with right alignment for numeric columns.",
+      "Do give every table header cell `scope=\"col\"`, every icon-only button an `aria-label`, and every drawer or modal `role=\"dialog\"`, `aria-modal=\"true\"`, a focus trap and Escape to close.",
+      "Do report failures in an error panel with `role=\"alert\"` and a Retry action, and confirm completed actions with a toast.",
+      "Do use the 4px spacing scale and the three working radii: 10px for controls, 14px for cards, full pills for chips.",
+      "Do design for laptop widths, about 1280 to 1920 px."
+    ],
+    "donts": [
+      "Don't design phone-first or spend effort on phone layouts; the product is laptop only and the sub-900px rules are incidental.",
+      "Don't introduce a real company name in code, copy, fixtures or documentation; the repository is anonymized and people in examples are fictional.",
+      "Don't add a UI kit or a chart library; the interface is global CSS classes, a local icon component and hand-drawn inline SVG charts.",
+      "Don't put a coloured side stripe or top stripe on a card, row or callout.",
+      "Don't use green, red, amber or blue for anything that is not a state.",
+      "Don't use either violet gradient as decoration or as a background behind content.",
+      "Don't convey a status with colour alone.",
+      "Don't set text below 11px.",
+      "Don't make a drawer or modal translucent; both are opaque white over the dimmed overlay.",
+      "Don't add hard or offset shadows; shadows here are diffuse and violet-tinted."
+    ]
+  }
+}

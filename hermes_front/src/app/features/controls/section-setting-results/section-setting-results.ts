@@ -8,14 +8,14 @@ import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
-import { SSDataPage, SSResultsMeta, SSRow, SSStatus } from './section-setting.models';
+import { SSColumnMeta, SSDataPage, SSFamilyMeta, SSResultsMeta, SSRow, SSStatus } from './section-setting.models';
 
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
 
 type Sort = { col: string; dir: 'asc' | 'desc' };
 
-/** Server-paginated explorer of a section_setting run: KPIs, groups, views, search, filters, sort, rule diagnostics. */
+/** Results of a section_setting run: summary, the control families, then the server-paginated detail (search, filters, sort, rule diagnostics). */
 @Component({
   selector: 'hermes-section-setting-results',
   imports: [TranslatePipe, IconComponent, EmptyStateComponent, SpinnerComponent, ...FORMAT_PIPES],
@@ -60,11 +60,17 @@ export class SectionSettingResults {
     const def = v?.default_sort_column ? { col: v.default_sort_column, dir: v.default_sort_direction } : null;
     return this.sortOverride() ?? def;
   });
+  protected readonly families = computed(() => this.meta()?.families ?? []);
+  protected readonly family = computed(() => this.families().find((f) => f.view_key === this.viewKey()) ?? null);
+  /** The historical views, kept reachable behind a collapsed block. */
+  protected readonly rawGroups = computed(() => (this.meta()?.groups ?? []).filter((g) => g.key !== 'families'));
+  /** Frozen columns first: the result, then the pinned identifier. */
   protected readonly columns = computed(() => {
-    const cols = this.view()?.columns ?? [];
     const pinned = this.view()?.pinned_column;
-    return pinned ? [...cols.filter((c) => c.name === pinned), ...cols.filter((c) => c.name !== pinned)] : cols;
+    const rank = (c: SSColumnMeta) => (c.kind === 'result' ? 0 : c.name === pinned ? 1 : 2);
+    return [...(this.view()?.columns ?? [])].sort((a, b) => rank(a) - rank(b));
   });
+  protected readonly hasComputed = computed(() => this.columns().some((c) => c.kind === 'computed'));
   protected readonly hasFilters = computed(
     () => !!this.search() || Object.keys(this.filters()).length > 0,
   );
@@ -167,6 +173,16 @@ export class SectionSettingResults {
     this.selectView(g.views[0].key);
   }
 
+  /** Opens a family's detail rows, optionally narrowed to one result (e.g. its KO rows). */
+  protected openFamily(f: SSFamilyMeta, status?: string): void {
+    this.groupKey.set('families');
+    this.selectView(f.view_key);
+    const col = this.view()?.columns.find((c) => c.kind === 'result')?.name;
+    if (!status || !col) return;
+    this.filterText.set({ [col]: status });
+    this.filters.set({ [col]: status });
+  }
+
   protected selectView(key: string): void {
     this.viewKey.set(key);
     this.filterText.set({});
@@ -239,9 +255,9 @@ export class SectionSettingResults {
     return pinned ? (p.diagnostics[String(row[pinned] ?? '')] ?? null) : null;
   }
 
-  /** Status-like cells (Statut, Check_*) render as chips. */
-  protected cellStatus(col: string, value: unknown): 'ok' | 'ko' | 'pending' | null {
-    if (col !== 'Statut' && !col.startsWith('Check_')) return null;
+  /** Status-like cells (result and check columns, Statut, Check_*) render as chips. */
+  protected cellStatus(c: SSColumnMeta, value: unknown): 'ok' | 'ko' | 'pending' | null {
+    if (c.kind !== 'result' && c.kind !== 'check' && c.name !== 'Statut' && !c.name.startsWith('Check_')) return null;
     if (value === true || value === 'OK') return 'ok';
     if (value === false || value === 'KO') return 'ko';
     if (value === 'PENDING') return 'pending';

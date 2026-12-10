@@ -94,6 +94,7 @@
 .meta dd.full {
   text-align: left;
   color: var(--body);
+  max-width: 75ch;
 }
 .set-deadline {
   display: inline-flex;
@@ -140,7 +141,7 @@
   border-radius: var(--radius-full);
   background: var(--violet-700);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
 }
 .pill .dot.ko {
   color: var(--ko);
@@ -153,7 +154,7 @@
 }
 .observation {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--body);
 }
@@ -202,9 +203,8 @@
   border-bottom: none;
 }
 .version-row.champion {
-  border-left: 2px solid var(--violet-700);
   background: var(--violet-50);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: var(--radius-sm);
 }
 .compare-form {
   display: flex;

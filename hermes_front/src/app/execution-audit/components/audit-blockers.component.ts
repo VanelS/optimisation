@@ -29,10 +29,10 @@ const ORDER: (keyof CampaignBlockers)[] = [
         <table class="table">
           <thead>
             <tr>
-              <th>{{ 'AUDIT.BLOCKERS.REASON' | translate }}</th>
-              <th>{{ 'AUDIT.BLOCKERS.JUDGED' | translate }}</th>
-              <th class="num">{{ 'AUDIT.BLOCKERS.ROWS' | translate }}</th>
-              <th class="share">{{ 'AUDIT.BLOCKERS.SHARE' | translate }}</th>
+              <th scope="col">{{ 'AUDIT.BLOCKERS.REASON' | translate }}</th>
+              <th scope="col">{{ 'AUDIT.BLOCKERS.JUDGED' | translate }}</th>
+              <th scope="col" class="num">{{ 'AUDIT.BLOCKERS.ROWS' | translate }}</th>
+              <th scope="col" class="share">{{ 'AUDIT.BLOCKERS.SHARE' | translate }}</th>
             </tr>
           </thead>
           <tbody>

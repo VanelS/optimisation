@@ -13,7 +13,7 @@
   },
   "DASHBOARD": {
     "HELLO": "Bonjour {{name}}",
-    "WELCOME": "Bienvenue dans votre espace de contrôle. Choisissez un module dans le menu pour commencer, ou lancez un nouveau contrôle.",
+    "WELCOME": "Vos contrôles pour l’arrêté sélectionné. Commencez par ce qui est en retard ou en attente de votre part.",
     "NEW_CONTROL": "Nouveau contrôle",
     "OVERDUE": "(en retard)",
     "KPI": {

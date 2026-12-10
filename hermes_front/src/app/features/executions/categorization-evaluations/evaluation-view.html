@@ -56,7 +56,7 @@
       }
     </div>
     @if (summary.error()) {
-      <div class="panel-error row inset">
+      <div class="panel-error row inset" role="alert">
         <hermes-icon name="alert-circle" [size]="14" />
         <span>{{ 'EVALUATIONS.KPI.ERROR' | translate }}</span>
         <span class="spacer"></span>

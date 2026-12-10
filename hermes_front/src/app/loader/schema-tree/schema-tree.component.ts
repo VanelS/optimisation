@@ -125,7 +125,7 @@ import { DbTable } from '../models/sources.model';
       margin-left: auto;
     }
     .type {
-      font-size: 10px;
+      font-size: 11px;
       color: var(--muted);
     }
     .empty-row {

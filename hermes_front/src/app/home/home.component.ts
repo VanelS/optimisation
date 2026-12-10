@@ -4,7 +4,6 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 import { initials } from '../core/format';
-import { ToastService } from '../core/toast.service';
 import { ControlsSearchService } from '../features/controls/controls-search.service';
 import { AuthService } from '../services/auth.service';
 import { Authenticate } from '../services/authenticate';
@@ -56,7 +55,6 @@ export class HomeComponent {
   private readonly authenticate = inject(Authenticate);
   private readonly storage = inject(LocalStorage);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
   private readonly viewMode = inject(ViewModeService);
   protected readonly auth = inject(AuthService);
   protected readonly search = inject(ControlsSearchService);
@@ -93,7 +91,7 @@ export class HomeComponent {
     {
       title: 'NAV.GROUP_ADMIN',
       items: [
-        { label: 'NAV.SETTINGS', icon: 'settings', route: '/parametres' },
+        { label: 'NAV.SETTINGS', icon: 'plus', route: '/parametres' },
         { label: 'NAV.LOADER', icon: 'database', route: '/charger-donnees' },
         { label: 'NAV.ADMIN_CATEGORIZATION_ML', icon: 'layers', route: '/admin/categorization-ml', adminOnly: true },
         { label: 'NAV.ADMIN_USER_PROFILES', icon: 'user', route: '/admin/user-profiles', adminOnly: true },
@@ -110,10 +108,6 @@ export class HomeComponent {
   openTeam(): void {
     this.viewMode.setMode('manager');
     void this.router.navigateByUrl('/');
-  }
-
-  notifications(): void {
-    this.toast.show('TOPBAR.NO_NOTIFICATIONS', true);
   }
 
   logout(): void {

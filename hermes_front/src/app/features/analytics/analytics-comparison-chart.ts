@@ -86,7 +86,7 @@ export const SERIES_B = '#3b82f6';
       fill: var(--body);
     }
     .value {
-      font: 500 10px var(--font-mono);
+      font: 500 11px var(--font-mono);
       fill: #7a35b0;
     }
     .value.b {

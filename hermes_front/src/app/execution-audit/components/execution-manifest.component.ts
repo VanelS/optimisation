@@ -58,11 +58,11 @@ import { ExecutionManifest } from '../models/audit.model';
             <table class="table">
               <thead>
                 <tr>
-                  <th>{{ 'AUDIT.MANIFEST.SOURCE' | translate }}</th>
-                  <th>{{ 'AUDIT.MANIFEST.FILE' | translate }}</th>
-                  <th>{{ 'AUDIT.MANIFEST.MODE' | translate }}</th>
-                  <th class="num">{{ 'AUDIT.MANIFEST.SIZE' | translate }}</th>
-                  <th>SHA-256</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.SOURCE' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.FILE' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.MODE' | translate }}</th>
+                  <th scope="col" class="num">{{ 'AUDIT.MANIFEST.SIZE' | translate }}</th>
+                  <th scope="col">SHA-256</th>
                 </tr>
               </thead>
               <tbody>
@@ -110,11 +110,11 @@ import { ExecutionManifest } from '../models/audit.model';
               <table class="table">
                 <thead>
                   <tr>
-                    <th class="num">#</th>
-                    <th>{{ 'AUDIT.MACRO' | translate }}</th>
-                    <th>{{ 'AUDIT.SUBMACRO' | translate }}</th>
-                    <th class="num">{{ 'AUDIT.MANIFEST.CONDITIONS' | translate }}</th>
-                    <th>{{ 'AUDIT.MANIFEST.ENABLED' | translate }}</th>
+                    <th scope="col" class="num">#</th>
+                    <th scope="col">{{ 'AUDIT.MACRO' | translate }}</th>
+                    <th scope="col">{{ 'AUDIT.SUBMACRO' | translate }}</th>
+                    <th scope="col" class="num">{{ 'AUDIT.MANIFEST.CONDITIONS' | translate }}</th>
+                    <th scope="col">{{ 'AUDIT.MANIFEST.ENABLED' | translate }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -160,10 +160,10 @@ import { ExecutionManifest } from '../models/audit.model';
             <table class="table">
               <thead>
                 <tr>
-                  <th>{{ 'AUDIT.MANIFEST.KIND' | translate }}</th>
-                  <th>{{ 'AUDIT.MANIFEST.SHEET' | translate }}</th>
-                  <th>{{ 'AUDIT.MANIFEST.CELL' | translate }}</th>
-                  <th>{{ 'AUDIT.MANIFEST.FORMULA' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.KIND' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.SHEET' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.CELL' | translate }}</th>
+                  <th scope="col">{{ 'AUDIT.MANIFEST.FORMULA' | translate }}</th>
                 </tr>
               </thead>
               <tbody>

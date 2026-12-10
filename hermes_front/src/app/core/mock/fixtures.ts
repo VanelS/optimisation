@@ -31,7 +31,7 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     label: 'Section Setting Controls — Service, Managers, Financing (SEC-C02/C03)',
     champion: 'v003',
     versions: ['v001', 'v002', 'v003'],
-    source_names: ['perimeters', 'rpg_fdi', 'setting', 'book_manager'],
+    source_names: ['perimeters', 'rpg_fdi', 'setting'],
     last_execution: { run_id: '01M91320GJDR7Q', status: 'failed', started_at: '2026-12-04T18:53:00' },
     manager: 'H. Tanaka',
     section_code: 'SEC-C02',

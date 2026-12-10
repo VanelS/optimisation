@@ -34,7 +34,7 @@ import { ChatAuditEvidence } from './chat.models';
     @if (loading() && !data()) {
       <app-spinner [overlay]="true" />
     } @else if (error()) {
-      <div class="panel-error row">
+      <div class="panel-error row" role="alert">
         <span>{{ error()! | translate }}</span><span class="spacer"></span>
         <button type="button" class="btn btn-sm" (click)="reload()">{{ 'COMMON.RETRY' | translate }}</button>
       </div>
@@ -55,7 +55,7 @@ import { ChatAuditEvidence } from './chat.models';
         @if (d.evaluations.length) {
           <div class="table-wrap">
             <table class="table">
-              <thead><tr>@for (c of evalColumns(); track c) {<th>{{ c | formatLabel }}</th>}</tr></thead>
+              <thead><tr>@for (c of evalColumns(); track c) {<th scope="col">{{ c | formatLabel }}</th>}</tr></thead>
               <tbody>
                 @for (r of d.evaluations; track $index) {
                   <tr>@for (c of evalColumns(); track c) {<td>{{ r[c] | formatCell }}</td>}</tr>
@@ -82,7 +82,7 @@ import { ChatAuditEvidence } from './chat.models';
         @if (d.links.length) {
           <div class="table-wrap">
             <table class="table">
-              <thead><tr>@for (c of linkColumns(); track c) {<th>{{ c | formatLabel }}</th>}</tr></thead>
+              <thead><tr>@for (c of linkColumns(); track c) {<th scope="col">{{ c | formatLabel }}</th>}</tr></thead>
               <tbody>
                 @for (r of d.links; track $index) {
                   <tr>@for (c of linkColumns(); track c) {<td>{{ r[c] | formatCell }}</td>}</tr>

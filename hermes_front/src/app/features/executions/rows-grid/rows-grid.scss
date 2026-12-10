@@ -32,6 +32,10 @@
   font-size: var(--text-sm);
   color: var(--violet-800);
   animation: fade-in 0.2s both;
+  /* Stays reachable while the user ticks rows far down the page. */
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 .table-wrap {
   border: 1px solid var(--border);
@@ -47,6 +51,11 @@
 .table td.check {
   width: 36px;
   padding-right: 0;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--violet-700);
 }
 .table th .sort {
   padding: 0;
@@ -78,6 +87,10 @@
 .table td.actions {
   text-align: right;
   white-space: nowrap;
+  /* Wide evaluation tables scroll sideways: the action must stay reachable. */
+  position: sticky;
+  right: 0;
+  background: var(--surface);
 }
 .pager {
   display: flex;

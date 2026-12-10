@@ -46,8 +46,8 @@
   letter-spacing: -0.01em;
 }
 .brand-sub {
-  font: 500 9.5px var(--font-mono);
-  letter-spacing: 0.12em;
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.08em;
   color: var(--muted);
 }
 .collapse-btn {
@@ -82,8 +82,8 @@
 }
 .group-title {
   @include c.eyebrow;
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  letter-spacing: 0.1em;
   margin: 0 0 4px;
   padding: 0 10px;
 }
@@ -166,7 +166,7 @@
   color: var(--ink);
 }
 .user-mail {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 .logout {
@@ -267,26 +267,18 @@
 .search input:focus {
   outline: none;
 }
-.bell {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.bell:hover {
-  background: rgba(255, 255, 255, 0.8);
-  color: var(--violet-700);
-}
 
 .canvas {
   flex: 1;
   overflow: auto;
-  padding: 26px clamp(24px, 1.667vw, 40px) 40px;
+  /* Containing block for absolutely positioned (sr-only) content, and no layout shift when the scrollbar appears. */
+  position: relative;
+  scrollbar-gutter: stable;
+  /* Bottom room so floating assistant buttons never sit on the last table rows. */
+  padding: 26px clamp(24px, 1.667vw, 40px) 96px;
+}
+.canvas:focus {
+  outline: none;
 }
 
 @include c.below(1180px) {
@@ -308,8 +300,7 @@
   .shell .label,
   .shell .user-text,
   .crumbs,
-  .search,
-  .bell {
+  .search {
     display: none;
   }
   .canvas {

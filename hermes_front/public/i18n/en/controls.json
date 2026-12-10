@@ -16,7 +16,7 @@
       "CLEAR_SEARCH": "Clear search",
       "VERSIONS_COUNT": "{{count}} version(s)",
       "SOURCES": "Sources: {{list}}",
-      "LAST_EXECUTION": "Last execution : {{date}}",
+      "LAST_EXECUTION": "Last execution: {{date}}",
       "NEVER_RUN": "Never run",
       "PAGINATION": "Controls pagination"
     },
@@ -52,8 +52,7 @@
       "NO_BLACKLINE": "No BlackLine certification associated.",
       "PENDING_APPROVALS": "Pending approvals",
       "NO_PENDING": "No pending requests.",
-      "CONTROL_SPACE_EYEBROW": "Control space",
-      "CONTROL_SPACE_TITLE": "Control Space",
+      "CONTROL_SPACE_TITLE": "Control space",
       "CONTROL_SPACE_SUB": "What ran, and what it found."
     },
     "FREQUENCY": {
@@ -309,6 +308,9 @@
       "UPLOAD_ERROR": "Could not upload the file.",
       "VALIDATE_ERROR": "Could not check the file.",
       "NO_SOURCES": "This control declares no source.",
+      "SIZE_MB": "{{n}} MB",
+      "MISSING_REQUIRED": "Required files still missing: {{count}}",
+      "NEED_VALID_FILE": "Add at least one valid file, and fix or remove any invalid one.",
       "MAPPING_CORRECTED": "Corrected mapping {{name}} published",
       "DRY_RUN": "Dry run",
       "DRY_RUN_RESULT": "Dry run",

@@ -1,15 +1,16 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
 import { SessionCoordinator } from './services/session-coordinator';
 import { SessionLockOverlayComponent } from './shared/session-lock-overlay/session-lock-overlay.component';
 import { ToastComponent } from './shared/toast.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, ToastComponent, SessionLockOverlayComponent],
+  imports: [RouterOutlet, ToastComponent, SessionLockOverlayComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main" (click)="skip($event)">{{ 'COMMON.SKIP_TO_CONTENT' | translate }}</a>
     @if (!session.hidesContent()) {
       <router-outlet />
     }
@@ -36,5 +37,11 @@ export class AppComponent {
   protected readonly session = inject(SessionCoordinator);
   constructor() {
     this.session.start();
+  }
+
+  // href="#main" resolves against <base href="/"> and would reload the app on /.
+  protected skip(event: Event): void {
+    event.preventDefault();
+    document.getElementById('main')?.focus();
   }
 }

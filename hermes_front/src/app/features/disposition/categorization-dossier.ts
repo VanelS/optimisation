@@ -37,7 +37,7 @@ const STAGE_TYPES = new Set(['regles', 'historique', 'ia', 'ml']);
       @if (loading()) {
         <app-spinner [overlay]="true" />
       } @else if (error()) {
-        <div class="panel-error row">
+        <div class="panel-error row" role="alert">
           <hermes-icon name="alert-circle" [size]="16" />
           <span>{{ error()! | translate }}</span>
           <span class="spacer"></span>

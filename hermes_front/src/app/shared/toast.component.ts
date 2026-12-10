@@ -6,8 +6,7 @@ import { ToastService } from '../core/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'toast',
-    role: 'status',
-    'aria-live': 'polite',
+    '[attr.role]': "toast.state().ok ? 'status' : 'alert'",
     '[class.visible]': 'toast.state().visible',
     '[class.ok]': 'toast.state().ok',
   },

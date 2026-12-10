@@ -22,7 +22,6 @@ import {
   ExecutionDetail as ExecutionDetailModel,
   JudgedRow,
   RuleSummary,
-  SectionSummary,
   StepProgress,
 } from '../../../core/models';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
@@ -32,6 +31,7 @@ import { IconComponent } from '../../../shared/icon.component';
 import { NodeTimeline } from '../../../shared/node-timeline/node-timeline';
 import { SpinnerComponent } from '../../../shared/spinner.component';
 import { StatusBadgeComponent } from '../../../shared/status-badge.component';
+import { SectionSettingResults } from '../../controls/section-setting-results/section-setting-results';
 import { DispositionPanel } from '../../disposition/disposition-panel';
 import { EvaluationPanel } from '../categorization-evaluations/evaluation-panel';
 import { EvaluationView } from '../categorization-evaluations/evaluation-view';
@@ -39,7 +39,6 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { RowsGrid } from '../rows-grid/rows-grid';
 
 const POLL_MS = 2000;
-const SECTIONS_STEP = 50;
 const CATEGORIZATION = 'manual_entries_categorization';
 /** Failures the user repairs by correcting the mapping and relaunching from the control. */
 export const isMappingError = (error: string | null | undefined): boolean =>
@@ -86,6 +85,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     EvaluationPanel,
     EvaluationView,
     ExecutionChat,
+    SectionSettingResults,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './execution-detail.html',
@@ -99,11 +99,11 @@ export class ExecutionDetail {
   readonly runId = input.required<string>();
 
   protected readonly exec = signal<ExecutionDetailModel | null>(null);
+  /** The run id says nothing to a controller: the page is titled by its control. */
+  protected readonly controlLabel = signal('');
   protected readonly loadError = signal<string | null>(null);
   protected readonly artifacts = signal<Load<ArtifactEntry[]>>({ data: null, error: false });
   protected readonly rules = signal<Load<RuleSummary[]>>({ data: null, error: false });
-  protected readonly sections = signal<Load<SectionSummary[]>>({ data: null, error: false });
-  protected readonly sectionsShown = signal(SECTIONS_STEP);
 
   protected readonly panelRows = signal<JudgedRow[] | null>(null);
   protected readonly evaluateUid = signal<string | null>(null);
@@ -119,13 +119,13 @@ export class ExecutionDetail {
   );
   protected readonly isSectionSetting = computed(() => this.controlId() === 'section_setting');
   protected readonly succeeded = computed(() => this.exec()?.status === 'succeeded');
+  protected readonly toJudge = computed(() => (this.succeeded() ? (this.exec()?.n_new_ko ?? 0) : 0));
   protected readonly mappingError = computed(() => isMappingError(this.exec()?.error));
   protected readonly steps = computed(() => orderSteps(this.exec()?.steps ?? []));
   protected readonly rulesSorted = computed(() =>
     [...(this.rules().data ?? [])].sort((a, b) => b.n_ko - a.n_ko || a.rule_name.localeCompare(b.rule_name)),
   );
   protected readonly ruleNames = computed(() => (this.rules().data ?? []).map((r) => r.rule_name).sort());
-  protected readonly visibleSections = computed(() => (this.sections().data ?? []).slice(0, this.sectionsShown()));
 
   private timer?: ReturnType<typeof setTimeout>;
   private subs = new Subscription();
@@ -146,11 +146,10 @@ export class ExecutionDetail {
     this.stop();
     this.subs = new Subscription();
     this.exec.set(null);
+    this.controlLabel.set('');
     this.loadError.set(null);
     this.artifacts.set({ data: null, error: false });
     this.rules.set({ data: null, error: false });
-    this.sections.set({ data: null, error: false });
-    this.sectionsShown.set(SECTIONS_STEP);
     this.panelRows.set(null);
     this.evaluateUid.set(null);
     this.rerunOpen.set(false);
@@ -169,6 +168,11 @@ export class ExecutionDetail {
       this.api.getExecution(id).subscribe({
         next: (d) => {
           const wasTerminal = this.exec()?.is_terminal;
+          if (!this.exec()) {
+            this.subs.add(
+              this.api.getControl(d.control_id).subscribe({ next: (c) => this.controlLabel.set(c.label), error: () => undefined }),
+            );
+          }
           this.exec.set(d);
           if (!d.is_terminal) this.timer = setTimeout(() => this.poll(id), POLL_MS);
           else if (!wasTerminal) this.loadResults(d);
@@ -186,7 +190,6 @@ export class ExecutionDetail {
     // A failed run has no judged parquet: its summaries answer 404, so do not ask.
     if (d.status !== 'succeeded') return;
     this.fetchInto(this.api.getRulesSummary(d.run_id), this.rules);
-    if (d.control_id === 'section_setting') this.fetchInto(this.api.getSectionsSummary(d.run_id), this.sections);
   }
 
   private fetchInto<T>(source: Observable<T>, target: WritableSignal<Load<T>>): void {
@@ -195,10 +198,6 @@ export class ExecutionDetail {
         .pipe(catchError((e: HttpErrorResponse) => of(e.status === 404 ? ([] as T) : null)))
         .subscribe((data) => target.set({ data, error: data === null })),
     );
-  }
-
-  protected showMoreSections(): void {
-    this.sectionsShown.update((n) => n + SECTIONS_STEP);
   }
 
   protected retryResults(): void {
@@ -217,6 +216,11 @@ export class ExecutionDetail {
     this.rowsMode.set('judged');
     this.focusKo.update((n) => n + 1);
     setTimeout(() => document.getElementById('dispositions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  /** In-page jump: a plain #anchor would resolve against <base href> and reload the app. */
+  protected jump(id: string): void {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   protected openRows(rows: JudgedRow[]): void {

@@ -40,7 +40,6 @@ import { IconComponent, IconName } from './icon.component';
     .msg {
       margin: 0;
       font-size: var(--text-sm);
-      font-style: italic;
     }
   `,
 })

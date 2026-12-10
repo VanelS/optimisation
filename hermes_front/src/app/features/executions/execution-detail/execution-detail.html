@@ -16,9 +16,9 @@
     @let e = exec()!;
     <header class="page-head">
       <div class="title">
-        <p class="eyebrow">{{ 'EXECUTIONS.DETAIL.EYEBROW' | translate }}</p>
-        <h1 class="mono run-id">{{ e.run_id }}</h1>
+        <h1>{{ controlLabel() || e.control_id }}</h1>
         <div class="meta">
+          <span class="run-id">{{ 'EXECUTIONS.DETAIL.EYEBROW' | translate }} <span class="mono">{{ e.run_id }}</span></span>
           <a class="mono" [routerLink]="['/controls', e.control_id]">{{ e.control_id }}</a>
           <span class="chip mono">{{ e.control_version }}</span>
           <hermes-status-badge [status]="e.status" />
@@ -42,8 +42,14 @@
           </a>
         }
         @if (e.is_terminal) {
-          <button type="button" class="btn btn-primary btn-sm" (click)="rerunOpen.set(true)">
+          <!-- New KO waiting for a judgement is the task of this page: it takes the primary slot. -->
+          <button type="button" class="btn btn-sm" [class.btn-primary]="!toJudge()" (click)="rerunOpen.set(true)">
             <hermes-icon name="refresh" [size]="14" />{{ 'EXECUTIONS.RERUN' | translate }}
+          </button>
+        }
+        @if (toJudge(); as n) {
+          <button type="button" class="btn btn-primary btn-sm" (click)="focusDispositions(true)">
+            <hermes-icon name="flag" [size]="14" />{{ 'EXECUTIONS.DETAIL.JUDGE_NEW' | translate: { count: (n | hNumber) } }}
           </button>
         }
       </div>
@@ -119,7 +125,11 @@
           <hermes-icon name="x-circle" [size]="20" class="text-ko" />
           <h2>{{ 'EXECUTIONS.DETAIL.FAILED_TITLE' | translate }}</h2>
         </div>
-        <pre class="error mono">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</pre>
+        <p>{{ 'EXECUTIONS.DETAIL.FAILED_HINT' | translate }}</p>
+        <details [open]="mappingError()">
+          <summary>{{ 'EXECUTIONS.DETAIL.FAILED_TECHNICAL' | translate }}</summary>
+          <pre class="error mono">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</pre>
+        </details>
         @if (mappingError()) {
           <p class="small">
             {{ 'EXECUTIONS.DETAIL.MAPPING_HINT' | translate }}
@@ -132,6 +142,18 @@
     }
 
     @if (succeeded()) {
+      <nav class="pill-group jump" [attr.aria-label]="'EXECUTIONS.DETAIL.JUMP' | translate">
+        <button type="button" class="pill" (click)="jump('rules')">{{ 'EXECUTIONS.DETAIL.RULES' | translate }}</button>
+        <button type="button" class="pill" (click)="jump('dispositions')">{{ 'EXECUTIONS.DETAIL.ROWS' | translate }}</button>
+        @if (isCategorization()) {
+          <button type="button" class="pill" (click)="jump('evaluations')">{{ 'EVALUATIONS.TITLE' | translate }}</button>
+        }
+        <button type="button" class="pill" (click)="jump('artifacts')">{{ 'EXECUTIONS.DETAIL.ARTIFACTS' | translate }}</button>
+      </nav>
+      @if (isSectionSetting()) {
+        <hermes-section-setting-results [runId]="e.run_id" />
+      }
+
       <div class="kpis">
         <div class="card kpi">
           <span class="kpi-icon tone-violet"><hermes-icon name="list" [size]="18" /></span>
@@ -155,13 +177,13 @@
             <span class="kpi-value">{{ e.n_new_ko | hNumber }}</span>
             <span class="kpi-label">{{ 'EXECUTIONS.DETAIL.KPI_NEW_KO' | translate }}</span>
           </span>
-          @if (e.n_ko) {
+          @if (e.n_ko && !toJudge()) {
             <button type="button" class="link-btn small judge" (click)="focusDispositions(true)">{{ 'EXECUTIONS.DETAIL.JUDGE' | translate }} →</button>
           }
         </div>
       </div>
 
-      <section class="card">
+      <section class="card" id="rules">
         <div class="card-head">
           <h2>{{ 'EXECUTIONS.DETAIL.RULES' | translate }}</h2>
           @if (rules().data; as list) {
@@ -169,7 +191,7 @@
           }
         </div>
         @if (rules().error) {
-          <div class="panel-error row">
+          <div class="panel-error row" role="alert">
             <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
             <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
           </div>
@@ -182,13 +204,13 @@
             <table class="table">
               <thead>
                 <tr>
-                  <th>{{ 'EXECUTIONS.GRID.RULE' | translate }}</th>
-                  <th class="num">{{ 'STATUS.OK' | translate }}</th>
-                  <th class="num">{{ 'STATUS.KO' | translate }}</th>
-                  <th class="num">{{ 'EXECUTIONS.DETAIL.TOTAL' | translate }}</th>
-                  <th class="pct">{{ 'EXECUTIONS.DETAIL.PCT_KO' | translate }}</th>
-                  <th>{{ 'EXECUTIONS.DETAIL.EXPECTED' | translate }}</th>
-                  <th>{{ 'EXECUTIONS.DETAIL.CURRENT' | translate }}</th>
+                  <th scope="col">{{ 'EXECUTIONS.GRID.RULE' | translate }}</th>
+                  <th scope="col" class="num">{{ 'STATUS.OK' | translate }}</th>
+                  <th scope="col" class="num">{{ 'STATUS.KO' | translate }}</th>
+                  <th scope="col" class="num">{{ 'EXECUTIONS.DETAIL.TOTAL' | translate }}</th>
+                  <th scope="col" class="pct">{{ 'EXECUTIONS.DETAIL.PCT_KO' | translate }}</th>
+                  <th scope="col">{{ 'EXECUTIONS.DETAIL.EXPECTED' | translate }}</th>
+                  <th scope="col">{{ 'EXECUTIONS.DETAIL.CURRENT' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -211,76 +233,6 @@
           </div>
         }
       </section>
-
-      @if (isSectionSetting()) {
-        <section class="card">
-          <div class="card-head">
-            <h2>{{ 'EXECUTIONS.DETAIL.SECTIONS' | translate }}</h2>
-            @if (sections().data; as list) {
-              <span class="small muted">{{ 'EXECUTIONS.DETAIL.SECTIONS_COUNT' | translate: { count: list.length } }}</span>
-            }
-          </div>
-          @if (sections().error) {
-            <div class="panel-error row">
-              <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
-              <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
-            </div>
-          } @else if (!sections().data) {
-            <app-spinner [overlay]="true" />
-          } @else if (!visibleSections().length) {
-            <p class="empty">{{ 'EXECUTIONS.DETAIL.NO_SECTIONS' | translate }}</p>
-          } @else {
-            <div class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>{{ 'EXECUTIONS.DETAIL.SECTION' | translate }}</th>
-                    <th>{{ 'EXECUTIONS.DETAIL.SERVICE' | translate }}</th>
-                    <th>{{ 'EXECUTIONS.DETAIL.UNIT_MANAGER' | translate }}</th>
-                    <th>{{ 'EXECUTIONS.DETAIL.SECTION_MANAGER' | translate }}</th>
-                    <th>{{ 'EXECUTIONS.DETAIL.AREA' | translate }}</th>
-                    <th class="num">{{ 'STATUS.KO' | translate }}</th>
-                    <th>{{ 'EXECUTIONS.DETAIL.KO_RULES' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (s of visibleSections(); track s.identity_key) {
-                    <tr>
-                      <td class="mono">{{ s.identity_key }}</td>
-                      <td class="small">
-                        {{ s.service_actual || '—' }}
-                        @if (s.service_expected && s.service_expected !== s.service_actual) {
-                          <span class="muted"> → {{ s.service_expected }}</span>
-                        }
-                      </td>
-                      <td class="small">{{ s.unit_manager || '—' }}</td>
-                      <td class="small">{{ s.section_manager || '—' }}</td>
-                      <td class="small">{{ s.area || '—' }}</td>
-                      <td class="num" [class.text-ko]="s.n_ko_total > 0">{{ s.n_ko_total | hNumber }}</td>
-                      <td>
-                        <span class="rule-chips">
-                          @for (r of s.rules; track r.rule_name) {
-                            @if (r.status === 'ko') {
-                              <span class="chip chip-ko mono" [title]="r.detail ?? ''">{{ r.rule_name }}</span>
-                            }
-                          }
-                        </span>
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            @if (visibleSections().length < (sections().data?.length ?? 0)) {
-              <div class="more">
-                <button type="button" class="btn btn-sm" (click)="showMoreSections()">
-                  {{ 'EXECUTIONS.DETAIL.SHOW_MORE' | translate }}
-                </button>
-              </div>
-            }
-          }
-        </section>
-      }
 
       <section class="card" id="dispositions">
         <div class="card-head">
@@ -320,10 +272,10 @@
     }
 
     @if (e.is_terminal) {
-      <section class="card">
+      <section class="card" id="artifacts">
         <div class="card-head"><h2>{{ 'EXECUTIONS.DETAIL.ARTIFACTS' | translate }}</h2></div>
         @if (artifacts().error) {
-          <div class="panel-error row">
+          <div class="panel-error row" role="alert">
             <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
             <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
           </div>
@@ -358,6 +310,7 @@
         [rows]="rows"
         (judged)="onJudged()"
         (completed)="panelRows.set(null)"
+        (completedNext)="panelRows.set(null); focusDispositions(true)"
         (closed)="panelRows.set(null)"
       />
     }

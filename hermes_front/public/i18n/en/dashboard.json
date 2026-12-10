@@ -2,8 +2,8 @@
   "LOGIN": {
     "ORG": "MySecondCompany",
     "PLATFORM": "Controls platform · LOD 1.2",
-    "CONNECT": "Connect with SSO",
-    "CONNECTING": "Connecting…",
+    "CONNECT": "Sign in with SSO",
+    "CONNECTING": "Signing in…",
     "HELPER": "Single sign-on — access with your MySecondCompany account.",
     "HELP": "Need help?",
     "HELP_TEXT": "Sign-in uses your MySecondCompany network account; no separate password is needed. If access is refused, ask your manager to request the Hermes profile for you, or contact the Fin'sAIght team.",
@@ -13,20 +13,20 @@
   },
   "DASHBOARD": {
     "HELLO": "Hello {{name}}",
-    "WELCOME": "Welcome to your control workspace. Select a module from the menu to get started, or launch a new control.",
+    "WELCOME": "Your controls for the selected closing period. Start with what is late or waiting for you.",
     "NEW_CONTROL": "New control",
     "OVERDUE": "(overdue)",
     "KPI": {
       "LABEL": "Key figures",
-      "ASSIGNED": "Assigned Controls",
-      "KO_TO_JUDGE": "KO to Analyze",
-      "DUE_48H": "Due ≤ 48 hrs",
-      "RUNS_30D": "My Runs (30 days)"
+      "ASSIGNED": "Assigned controls",
+      "KO_TO_JUDGE": "KO to analyze",
+      "DUE_48H": "Due within 48 h",
+      "RUNS_30D": "My runs (30 days)"
     },
     "TABS": {
       "LABEL": "Task lists",
-      "TODAY": "My Tasks Today ({{count}})",
-      "ALL": "All My Controls ({{count}})",
+      "TODAY": "My tasks today ({{count}})",
+      "ALL": "All my controls ({{count}})",
       "ANOMALIES": "My anomalies"
     },
     "ANOMALIES": {
@@ -60,7 +60,7 @@
       "LATE": "Late",
       "TO_JUDGE": "To judge",
       "BLOCKED": "Blocked",
-      "IN_PROGRESS": "In Progress",
+      "IN_PROGRESS": "In progress",
       "TO_RUN": "To run",
       "DONE": "Done"
     },

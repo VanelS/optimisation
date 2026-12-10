@@ -97,6 +97,11 @@ export class LaunchDrawerComponent {
     }
     return files;
   });
+  /** Required sources still without a valid file: the reason shown beside the disabled Launch. */
+  protected readonly missingRequired = computed(() => {
+    const slots = this.slots();
+    return this.sources().filter((s) => s.required && slots[s.name]?.state !== 'ok').length;
+  });
   protected readonly canRun = computed(() => {
     const slots = this.slots();
     const visible = this.sources();

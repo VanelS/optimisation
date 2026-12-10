@@ -19,7 +19,7 @@
           <select id="exec-filter-control" class="input" [value]="controlFilter()" (change)="setFilter('control', $any($event.target).value)">
             <option value="">{{ 'COMMON.ALL' | translate }}</option>
             @for (c of controls(); track c.control_id) {
-              <option [value]="c.control_id">{{ c.control_id }}</option>
+              <option [value]="c.control_id" [selected]="c.control_id === controlFilter()">{{ c.label || c.control_id }}</option>
             }
           </select>
         </div>
@@ -29,7 +29,7 @@
         <select id="exec-filter-status" class="input" [value]="statusFilter()" (change)="setFilter('status', $any($event.target).value)">
           <option value="">{{ 'COMMON.ALL' | translate }}</option>
           @for (s of statuses; track s) {
-            <option [value]="s">{{ 'STATUS.' + s.toUpperCase() | translate }}</option>
+            <option [value]="s" [selected]="s === statusFilter()">{{ 'STATUS.' + s.toUpperCase() | translate }}</option>
           }
         </select>
       </div>
@@ -51,7 +51,7 @@
     </div>
 
     @if (error()) {
-      <div class="panel-error row">
+      <div class="panel-error row" role="alert">
         <hermes-icon name="alert-circle" [size]="16" />
         <span>{{ error()! | translate }}</span>
         <span class="spacer"></span>
@@ -72,23 +72,33 @@
         <table class="table">
           <thead>
             <tr>
-              <th>{{ 'EXECUTIONS.COL_CONTROL' | translate }}</th>
-              <th>{{ 'EXECUTIONS.COL_VERSION' | translate }}</th>
-              <th>{{ 'EXECUTIONS.COL_LAUNCHED_BY' | translate }}</th>
-              <th>{{ 'EXECUTIONS.COL_DATE' | translate }}</th>
-              <th class="num">{{ 'EXECUTIONS.COL_DURATION' | translate }}</th>
-              <th>{{ 'EXECUTIONS.COL_STATUS' | translate }}</th>
-              <th>{{ 'EXECUTIONS.COL_RESULTS' | translate }}</th>
-              <th>{{ 'EXECUTIONS.COL_SEND' | translate }}</th>
-              <th><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+              @if (!scoped()) {
+                <th scope="col">{{ 'EXECUTIONS.COL_CONTROL' | translate }}</th>
+              }
+              <th scope="col">{{ 'EXECUTIONS.COL_VERSION' | translate }}</th>
+              <th scope="col">{{ 'EXECUTIONS.COL_LAUNCHED_BY' | translate }}</th>
+              <th scope="col">{{ 'EXECUTIONS.COL_DATE' | translate }}</th>
+              <th scope="col" class="num">{{ 'EXECUTIONS.COL_DURATION' | translate }}</th>
+              <th scope="col">{{ 'EXECUTIONS.COL_STATUS' | translate }}</th>
+              <th scope="col">{{ 'EXECUTIONS.COL_RESULTS' | translate }}</th>
+              <th scope="col" class="send">{{ 'EXECUTIONS.COL_SEND' | translate }}</th>
+              <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
             </tr>
           </thead>
           <tbody>
             @for (e of items(); track e.run_id) {
               <tr>
-                <td class="control">
-                  @for (part of e.control_id.split('_'); track $index) {@if (!$first) {_<wbr />}{{ part }}}
-                </td>
+                @if (!scoped()) {
+                  <td class="control">
+                    @if (labels().get(e.control_id); as label) {
+                      <span class="control-label" [title]="label + ' · ' + e.control_id">{{ label }}</span>
+                    } @else {
+                      <span class="mono">
+                        @for (part of e.control_id.split('_'); track $index) {@if (!$first) {_<wbr />}{{ part }}}
+                      </span>
+                    }
+                  </td>
+                }
                 <td class="mono">{{ e.control_version }}</td>
                 <td class="who">
                   @if (e.launched_by_name || e.launched_by; as who) {
@@ -125,14 +135,23 @@
                   <a class="btn btn-sm" [routerLink]="['/executions', e.run_id]">{{ 'COMMON.OPEN' | translate }}</a>
                   <button
                     type="button"
-                    class="btn btn-sm"
+                    class="btn btn-sm btn-ghost btn-icon"
                     [disabled]="!isTerminal(e.status)"
-                    [title]="isTerminal(e.status) ? '' : ('EXECUTIONS.RERUN_RUNNING' | translate)"
+                    [attr.aria-label]="'EXECUTIONS.RERUN' | translate"
+                    [title]="(isTerminal(e.status) ? 'EXECUTIONS.RERUN' : 'EXECUTIONS.RERUN_RUNNING') | translate"
                     (click)="rerunId.set(e.run_id)"
                   >
-                    {{ 'EXECUTIONS.RERUN' | translate }}
+                    <hermes-icon name="refresh" [size]="14" />
                   </button>
-                  <button type="button" class="btn btn-sm btn-danger" (click)="askDelete(e)">{{ 'COMMON.DELETE' | translate }}</button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost btn-icon delete"
+                    [attr.aria-label]="'EXECUTIONS.DELETE_RUN' | translate: { id: e.run_id }"
+                    [title]="'COMMON.DELETE' | translate"
+                    (click)="askDelete(e)"
+                  >
+                    <hermes-icon name="trash" [size]="14" />
+                  </button>
                 </td>
               </tr>
             }

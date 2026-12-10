@@ -22,7 +22,7 @@
   --ink: #1a1326;
   --text: #2d2640;
   --body: #4f475f;
-  --muted: #776d8a;
+  --muted: #6b6180;
   --label: #463a57;
 
   /* Surfaces */
@@ -38,16 +38,16 @@
   --row-hover: #f8f4fd;
 
   /* Status */
-  --ok: #1a7f4b;
+  --ok: #166f41;
   --ok-bg: #e6f4ed;
   --ok-brd: #bfe3cf;
-  --ko: #c0392b;
+  --ko: #b33426;
   --ko-bg: #fcebee;
   --ko-brd: #f3c0c9;
-  --warn: #a35f00;
+  --warn: #8f5300;
   --warn-bg: #fff4e0;
   --warn-brd: #f5d9a8;
-  --info: #2f6fdb;
+  --info: #2560c4;
   --info-bg: #e8f0fd;
   --neutral-bg: #f1eef6;
 
@@ -500,7 +500,7 @@ a:hover {
   border: 1px solid var(--ko);
   border-radius: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
 }
 .badge {
@@ -634,7 +634,7 @@ textarea.input {
   resize: vertical;
 }
 .input::placeholder {
-  color: #a79fb6;
+  color: #776d8a;
 }
 .input:focus {
   outline: none;

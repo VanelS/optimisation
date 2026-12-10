@@ -88,6 +88,9 @@ export class DispositionPanel implements OnInit {
   readonly rows = input.required<JudgedRow[]>();
   readonly judged = output<Disposition[]>();
   readonly completed = output<void>();
+  /** Recorded, and the user asked for the next unjudged anomaly. */
+  readonly completedNext = output<void>();
+  private andNext = false;
   readonly closed = output<void>();
 
   protected readonly judgments = JUDGMENTS;
@@ -102,6 +105,10 @@ export class DispositionPanel implements OnInit {
 
   protected readonly submitting = signal(false);
   protected readonly outcome = signal<Outcome | null>(null);
+  protected readonly discarding = signal(false);
+  /** Last judgement recorded in this browser session: offered, never applied silently. */
+  private static last: { judgment: Judgment; reason: string } | null = null;
+  protected readonly previous = signal(DispositionPanel.last);
 
   protected readonly dossier = signal<RowAuditDetail | null>(null);
   protected readonly dossierLoading = signal(false);
@@ -185,8 +192,9 @@ export class DispositionPanel implements OnInit {
       });
   }
 
-  submit(): void {
+  submit(next = false): void {
     if (this.submitting()) return;
+    this.andNext = next;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -221,18 +229,31 @@ export class DispositionPanel implements OnInit {
         this.done.update((s) => new Set([...s, ...ok.map((r) => r.key), ...conflicts.map((r) => r.key)]));
         if (ok.length) this.judged.emit(ok.map((r) => r.disposition!));
         if (!failed && !conflicts.length) {
+          if (judgment) DispositionPanel.last = { judgment, reason: reason.trim() };
           this.toast.success('DISPOSITION.SAVED', { count: ok.length });
           this.session.clearDraft('disposition');
           this.form.markAsPristine();
-          this.completed.emit();
+          (this.andNext ? this.completedNext : this.completed).emit();
           return;
         }
         this.outcome.set({ ok: ok.length, conflicts: conflicts.length, failed });
       });
   }
 
+  /** A typed justification must not vanish on a stray overlay click or Escape: ask once. */
   close(): void {
+    if (this.form.dirty && !this.outcome() && !this.submitting() && !this.discarding()) {
+      this.discarding.set(true);
+      return;
+    }
     this.closed.emit();
+  }
+
+  protected reusePrevious(): void {
+    const p = this.previous();
+    if (!p) return;
+    this.form.patchValue(p);
+    this.form.markAsDirty();
   }
 
   private resetForm(): void {

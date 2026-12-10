@@ -38,7 +38,8 @@
     "SAVE_ERROR": "Enregistrement impossible. Veuillez réessayer.",
     "SAVED": "Enregistré",
     "DELETED": "Supprimé",
-    "COPIED": "Copié"
+    "COPIED": "Copié",
+    "SKIP_TO_CONTENT": "Aller au contenu"
   },
   "STATUS": {
     "SUCCEEDED": "Terminée",
@@ -73,7 +74,7 @@
     "EXECUTIONS": "Exécutions",
     "ANALYTICS": "Tendances & Analyses",
     "REPORTS": "Rapports",
-    "SETTINGS": "Paramètres",
+    "SETTINGS": "Nouveau contrôle",
     "LOADER": "Chargement de données",
     "ADMIN": "Administration",
     "ADMIN_CATEGORIZATION_ML": "Catégorisation ML",
@@ -107,9 +108,7 @@
     "BREADCRUMB": "Fil d'Ariane",
     "SEARCH_CONTROL": "Rechercher un contrôle…",
     "VIEW_MODE": "Mode d'affichage",
-    "CLOSING": "Arrêté",
-    "NOTIFICATIONS": "Notifications",
-    "NO_NOTIFICATIONS": "Aucune nouvelle notification"
+    "CLOSING": "Arrêté"
   },
   "PAGE_TITLES": {
     "LOGIN": "Connexion",

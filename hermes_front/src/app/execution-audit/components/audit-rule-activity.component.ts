@@ -47,7 +47,7 @@ const COLUMNS: { key: RuleSortKey; label: string; num: boolean }[] = [
           <thead>
             <tr>
               @for (c of columns; track c.key) {
-                <th
+                <th scope="col"
                   class="sortable"
                   [class.num]="c.num"
                   [attr.aria-sort]="sortKey() === c.key ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'"
@@ -89,11 +89,11 @@ const COLUMNS: { key: RuleSortKey; label: string; num: boolean }[] = [
           <table class="table">
             <thead>
               <tr>
-                <th>{{ 'AUDIT.ACTIVITY.PAIR' | translate }}</th>
-                <th class="num">{{ 'AUDIT.ACTIVITY.ROWS' | translate }}</th>
-                <th class="num">{{ 'AUDIT.ACTIVITY.COMPATIBLE' | translate }}</th>
-                <th class="num">{{ 'AUDIT.ACTIVITY.CONFLICT' | translate }}</th>
-                <th>{{ 'AUDIT.ACTIVITY.DIMENSIONS' | translate }}</th>
+                <th scope="col">{{ 'AUDIT.ACTIVITY.PAIR' | translate }}</th>
+                <th scope="col" class="num">{{ 'AUDIT.ACTIVITY.ROWS' | translate }}</th>
+                <th scope="col" class="num">{{ 'AUDIT.ACTIVITY.COMPATIBLE' | translate }}</th>
+                <th scope="col" class="num">{{ 'AUDIT.ACTIVITY.CONFLICT' | translate }}</th>
+                <th scope="col">{{ 'AUDIT.ACTIVITY.DIMENSIONS' | translate }}</th>
               </tr>
             </thead>
             <tbody>

@@ -8,13 +8,13 @@
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
   @include c.below(c.$bp-lg) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   @include c.below(c.$bp-sm) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -25,16 +25,15 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--space-3) var(--space-4);
-  border-top: 3px solid var(--violet-300);
 }
-.kpi-tile.ok {
-  border-top-color: var(--ok);
+.kpi-tile.ok .v {
+  color: var(--ok);
 }
-.kpi-tile.ko {
-  border-top-color: var(--ko);
+.kpi-tile.ko .v {
+  color: var(--ko);
 }
-.kpi-tile.pending {
-  border-top-color: var(--warn);
+.kpi-tile.pending .v {
+  color: var(--warn);
 }
 .kpi-tile .v {
   font: 700 18px/1.2 var(--font-brand);
@@ -43,7 +42,7 @@
 }
 .kpi-tile .l {
   @include c.eyebrow;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .groups {
@@ -51,7 +50,7 @@
 }
 .groups .chip {
   height: 18px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .views {
   padding: var(--space-3) var(--space-4) 0;
@@ -61,7 +60,7 @@
   font-size: var(--text-xs);
 }
 .views .count {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -225,4 +224,122 @@ tr.open td {
   gap: var(--space-3);
   padding: var(--space-3);
   border-top: 1px solid var(--border);
+}
+
+.families {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  @include c.below(c.$bp-lg) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include c.below(c.$bp-sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.family {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+.family.active {
+  border-color: var(--violet-600);
+  box-shadow: var(--shadow);
+}
+.family-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0;
+  border: none;
+  background: none;
+  font: 700 15px/1.3 var(--font-brand);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.family-name:hover {
+  color: var(--violet-700);
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.counts .chip {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+  color: var(--body);
+}
+.reasons li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.family p {
+  margin: 0;
+}
+
+.raw > summary {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  cursor: pointer;
+}
+.view-title {
+  margin: 0;
+  font: 700 15px/1.3 var(--font-brand);
+  color: var(--ink);
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--violet-50);
+  border: 1px solid var(--violet-300);
+}
+
+// Frozen result column, then the pinned identifier; calculated values are tinted.
+.table [data-kind='result'] {
+  position: sticky;
+  left: 36px;
+  z-index: 1;
+  width: 110px;
+  min-width: 110px;
+  background: #fbf9fe;
+}
+.table thead [data-kind='result'] {
+  z-index: 2;
+}
+.table [data-kind='result'] + .pinned {
+  left: 146px;
+}
+.table [data-kind='computed'] {
+  background: var(--violet-50);
+}
+.table thead [data-kind='computed'] {
+  box-shadow: inset 0 2px 0 var(--violet-300);
+}
+.table thead .exp {
+  z-index: 2;
 }

@@ -12,6 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
@@ -72,6 +73,7 @@ export class ExecutionsList implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly urlState = inject(UrlStateService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Set inside a control's space: no control filter, no URL state, no page heading. */
   readonly scopedControlId = input<string | null>(null);
@@ -81,6 +83,7 @@ export class ExecutionsList implements OnInit {
   protected readonly scoped = computed(() => !!this.scopedControlId());
 
   protected readonly controls = signal<ControlSummary[]>([]);
+  protected readonly labels = computed(() => new Map(this.controls().map((c) => [c.control_id, c.label])));
   protected readonly controlFilter = signal('');
   protected readonly statusFilter = signal('');
   protected readonly from = signal('');
@@ -119,15 +122,18 @@ export class ExecutionsList implements OnInit {
       this.query();
       untracked(() => this.load());
     });
-    inject(DestroyRef).onDestroy(() => this.stop());
+    this.destroyRef.onDestroy(() => this.stop());
   }
 
   ngOnInit(): void {
     if (!this.scoped()) {
-      this.controlFilter.set(this.urlState.getParam(this.route, 'control') ?? '');
-      this.statusFilter.set(this.urlState.getParam(this.route, 'status') ?? '');
-      this.from.set(this.urlState.getParam(this.route, 'from') ?? '');
-      this.to.set(this.urlState.getParam(this.route, 'to') ?? '');
+      // Follow the URL, not only its first value: Back/Forward and deep links must move the filters.
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+        this.controlFilter.set(q.get('control') ?? '');
+        this.statusFilter.set(q.get('status') ?? '');
+        this.from.set(q.get('from') ?? '');
+        this.to.set(q.get('to') ?? '');
+      });
       this.api.listControls().subscribe({ next: (c) => this.controls.set(c), error: () => this.controls.set([]) });
     }
     this.ready.set(true);

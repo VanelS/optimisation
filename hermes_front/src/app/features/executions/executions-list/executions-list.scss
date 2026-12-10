@@ -31,13 +31,25 @@
   font-size: var(--text-sm);
 }
 .table td.control {
+  min-width: 150px;
+  max-width: 260px;
   color: var(--ink);
+}
+.control-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-weight: 500;
 }
 /* Narrow cells wrap like the reference layout, so the whole row fits without horizontal scroll. */
 .table td.who {
-  min-width: 130px;
-  max-width: 170px;
-  overflow-wrap: anywhere;
+  min-width: 110px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--body);
   font-size: var(--text-xs);
 }
@@ -52,12 +64,12 @@
   max-width: 96px;
 }
 .table td.results {
-  min-width: 250px;
+  min-width: 188px;
   max-width: 340px;
 }
 .table th,
 .table td {
-  padding-inline: 10px;
+  padding-inline: 8px;
 }
 .chips {
   display: inline-flex;
@@ -88,6 +100,19 @@
 }
 .table td.actions .btn + .btn {
   margin-left: 4px;
+}
+.table td.actions .delete {
+  color: var(--muted);
+}
+.table td.actions .delete:hover {
+  color: var(--ko);
+  background: var(--ko-bg);
+}
+/* Laptop widths: the send status is also on the run page; the row must fit without sideways scroll. */
+@include c.below(1500px) {
+  .table .send {
+    display: none;
+  }
 }
 .more {
   display: flex;

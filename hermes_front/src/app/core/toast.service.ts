@@ -18,7 +18,7 @@ export class ToastService {
     const text = this.translate.instant(message, params) as string;
     clearTimeout(this.timer);
     this.state.set({ message: text, ok, visible: true });
-    this.timer = setTimeout(() => this.state.update((s) => ({ ...s, visible: false })), 2600);
+    this.timer = setTimeout(() => this.state.update((s) => ({ ...s, visible: false })), ok ? 2600 : 6000);
   }
   success(message: string, params?: Record<string, unknown>): void {
     this.show(message, true, params);

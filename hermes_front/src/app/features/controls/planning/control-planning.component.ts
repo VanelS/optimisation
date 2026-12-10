@@ -8,6 +8,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -156,9 +157,13 @@ export class ControlPlanningComponent {
     initialValue: this.translate.getCurrentLang() ?? 'en',
   });
 
-  protected readonly view = signal<PlanningView>('gantt');
   protected readonly risk = linkedSignal<RiskLevel | null>(() => this.control().risk_level ?? null);
   protected readonly steps = linkedSignal<PlanningStep[]>(() => [...(this.control().planning?.steps ?? [])]);
+  /** An undated plan has nothing to draw: open on the list, where dates are entered. Re-decided per control only. */
+  protected readonly view = linkedSignal<string, PlanningView>({
+    source: () => this.control().control_id,
+    computation: () => (untracked(this.steps).some((s) => s.start_date && s.end_date) ? 'gantt' : 'list'),
+  });
   private readonly baseline = linkedSignal(() =>
     snapshot(this.control().risk_level ?? null, this.control().planning?.steps ?? []),
   );

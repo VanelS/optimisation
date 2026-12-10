@@ -6,14 +6,8 @@
 .page-head .title {
   min-width: 0;
 }
-.page-head .eyebrow {
-  margin: 0 0 4px;
-}
 .run-id {
-  font-size: var(--text-xl);
-  font-weight: 600;
-  letter-spacing: 0;
-  word-break: break-all;
+  color: var(--muted);
 }
 .meta {
   display: flex;
@@ -118,6 +112,17 @@
 .failure p {
   margin: 0;
 }
+.failure summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--body);
+}
+.failure details[open] summary {
+  margin-bottom: 8px;
+}
+.jump {
+  align-self: flex-start;
+}
 .kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -176,16 +181,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.rule-chips {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.more {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--space-3);
 }
 .artifacts {
   list-style: none;

@@ -125,7 +125,7 @@
           @if (historyLoading()) {
             <app-spinner [overlay]="true" />
           } @else if (historyError()) {
-            <div class="panel-error row">
+            <div class="panel-error row" role="alert">
               <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
               <button type="button" class="btn btn-sm" (click)="loadHistory()">{{ 'COMMON.RETRY' | translate }}</button>
             </div>
@@ -187,7 +187,7 @@
           @if (conversationLoading()) {
             <app-spinner [overlay]="true" />
           } @else if (conversationError()) {
-            <div class="panel-error row">
+            <div class="panel-error row" role="alert">
               <span>{{ 'COMMON.LOAD_ERROR' | translate }}</span><span class="spacer"></span>
               <button type="button" class="btn btn-sm" (click)="loadHistory(true)">{{ 'COMMON.RETRY' | translate }}</button>
             </div>

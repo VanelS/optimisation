@@ -8,6 +8,7 @@ import { EmptyStateComponent } from '../shared/empty-state.component';
   imports: [EmptyStateComponent, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<section class="card page">
+    <h1 class="sr-only">{{ 'NOT_FOUND.TITLE' | translate }}</h1>
     <hermes-empty-state icon="help" title="NOT_FOUND.TITLE" message="NOT_FOUND.MESSAGE">
       <div class="row">
         <a class="btn btn-primary" routerLink="/">{{ 'NAV.DASHBOARD' | translate }}</a>

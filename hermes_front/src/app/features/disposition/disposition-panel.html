@@ -6,6 +6,7 @@
   aria-labelledby="disposition-title"
   cdkTrapFocus
   [cdkTrapFocusAutoCapture]="true"
+  (keydown.control.enter)="submit(!!single())"
 >
   <header class="drawer-head">
     <div class="head-text">
@@ -18,7 +19,9 @@
         }
       </h2>
       @if (single(); as r) {
-        <p class="mono small muted truncate" [title]="r.identity_key ?? ''">{{ r.identity_key ?? '—' }}</p>
+        <p class="mono small muted truncate" [title]="r.identity_key ?? ''">
+          {{ r.identity_key ?? '—' }}@if (r.control_rule) { · {{ r.control_rule }} }
+        </p>
       }
     </div>
     <button type="button" class="btn btn-ghost btn-icon" (click)="close()" [attr.aria-label]="'COMMON.CLOSE' | translate">
@@ -78,6 +81,11 @@
       }
       @if (eligible().length) {
         <form id="disposition-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          @if (previous(); as p) {
+            <button type="button" class="link-btn small reuse" [title]="p.reason" (click)="reusePrevious()">
+              {{ 'DISPOSITION.REUSE_PREVIOUS' | translate: { decision: ('DISPOSITION.J_' + p.judgment.toUpperCase() | translate) } }}
+            </button>
+          }
           <fieldset class="choices">
             <legend class="label">{{ 'DISPOSITION.DECISION' | translate }}</legend>
             @for (j of judgments; track j) {
@@ -111,7 +119,8 @@
 
           <div class="field">
             <label for="disposition-author">{{ 'DISPOSITION.AUTHOR' | translate }}</label>
-            <input id="disposition-author" class="input" type="text" formControlName="author" maxlength="200" />
+            <!-- The author is the signed-in user: shown, not typed. An editable author would break the audit trail. -->
+            <input id="disposition-author" class="input" type="text" formControlName="author" maxlength="200" readonly />
             @if (form.controls.author.touched && form.controls.author.invalid) {
               <p class="field-error">{{ 'COMMON.REQUIRED' | translate }}</p>
             }
@@ -124,16 +133,27 @@
   </div>
 
   <footer class="drawer-foot">
-    <button type="button" class="btn" (click)="close()">
-      {{ (outcome() ? 'COMMON.CLOSE' : 'COMMON.CANCEL') | translate }}
-    </button>
-    @if (eligible().length) {
-      <button type="submit" form="disposition-form" class="btn btn-primary" [disabled]="submitting()">
-        @if (submitting()) {
-          <app-spinner [size]="14" />
-        }
-        {{ (outcome() ? 'DISPOSITION.RETRY_FAILED' : 'DISPOSITION.SUBMIT') | translate: { count: eligible().length } }}
+    @if (discarding()) {
+      <span class="discard small" role="alert">{{ 'DISPOSITION.DISCARD_CONFIRM' | translate }}</span>
+      <button type="button" class="btn" (click)="discarding.set(false)">{{ 'DISPOSITION.KEEP_EDITING' | translate }}</button>
+      <button type="button" class="btn btn-danger" (click)="closed.emit()">{{ 'DISPOSITION.DISCARD' | translate }}</button>
+    } @else {
+      <button type="button" class="btn" (click)="close()">
+        {{ (outcome() ? 'COMMON.CLOSE' : 'COMMON.CANCEL') | translate }}
       </button>
+      @if (eligible().length) {
+        @if (single() && !outcome()) {
+          <button type="button" class="btn" [disabled]="submitting()" title="Ctrl+Enter" (click)="submit(true)">
+            {{ 'DISPOSITION.SUBMIT_NEXT' | translate }}
+          </button>
+        }
+        <button type="submit" form="disposition-form" class="btn btn-primary" [disabled]="submitting()">
+          @if (submitting()) {
+            <app-spinner [size]="14" />
+          }
+          {{ (outcome() ? 'DISPOSITION.RETRY_FAILED' : 'DISPOSITION.SUBMIT') | translate: { count: eligible().length } }}
+        </button>
+      }
     }
   </footer>
 </aside>

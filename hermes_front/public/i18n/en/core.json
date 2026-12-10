@@ -38,7 +38,8 @@
     "SAVE_ERROR": "Could not save. Please retry.",
     "SAVED": "Saved",
     "DELETED": "Deleted",
-    "COPIED": "Copied"
+    "COPIED": "Copied",
+    "SKIP_TO_CONTENT": "Skip to content"
   },
   "STATUS": {
     "SUCCEEDED": "Succeeded",
@@ -73,7 +74,7 @@
     "EXECUTIONS": "Executions",
     "ANALYTICS": "Trends & Analytics",
     "REPORTS": "Reports",
-    "SETTINGS": "Settings",
+    "SETTINGS": "New control",
     "LOADER": "Data loader",
     "ADMIN": "Administration",
     "ADMIN_CATEGORIZATION_ML": "ML categorization",
@@ -107,9 +108,7 @@
     "BREADCRUMB": "Breadcrumb",
     "SEARCH_CONTROL": "Search for a control…",
     "VIEW_MODE": "View mode",
-    "CLOSING": "Closing",
-    "NOTIFICATIONS": "Notifications",
-    "NO_NOTIFICATIONS": "No new notifications"
+    "CLOSING": "Closing"
   },
   "PAGE_TITLES": {
     "LOGIN": "Sign in",
