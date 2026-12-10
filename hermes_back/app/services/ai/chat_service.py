@@ -26,6 +26,7 @@ import httpx
 import pandas as pd
 from app.config import Settings
 from app.config import settings as _default_settings
+from app.core.openai_compatible import OpenAICompatibleLLM, from_gateway_messages
 from app.schemas.ai import ChatRequest
 from app.services.ai.chat_tool_service import (
     TOOLS_DESCRIPTION,
@@ -94,6 +95,9 @@ class ChatService:
             "gpt-5.6-sol": cfg.hermes_chat_model_gpt_56_sol_id,
             "claude-sonnet-4.6": cfg.hermes_chat_model_claude_sonnet_46_id,
         }
+        if cfg.use_openai_compatible:
+            # OPENAI_MODEL prime ; sinon l'ID configuré, sinon la clé publique elle-même.
+            self._model_ids = {key: cfg.resolve_model(model_id or key) for key, model_id in self._model_ids.items()}
     # ------------------------------------------------------------------
     # Public API — legacy (no tool calling)
     # ------------------------------------------------------------------
@@ -162,6 +166,8 @@ class ChatService:
     # ------------------------------------------------------------------
     def _get_access_token(self) -> str:
         """Obtient un token OAuth2 via client_credentials."""
+        if self._cfg.use_openai_compatible:
+            return ""  # aucun flux OAuth2 : la clé d'API est posée par OpenAICompatibleLLM
         try:
             response = httpx.post(
                 self._cfg.hermes_llm_token_url,
@@ -210,6 +216,13 @@ class ChatService:
         output_max_tokens: int = 2048,
     ) -> str:
         """Appel HTTP brut vers la plateforme GenAI MyCompany."""
+        if self._cfg.use_openai_compatible:
+            raw = OpenAICompatibleLLM(self._cfg).chat(
+                from_gateway_messages(messages, system_prompt), model=model_id, temperature=0.2, max_tokens=output_max_tokens
+            )["content"]
+            if not raw:
+                raise ValueError("Réponse LLM invalide : texte absent.")
+            return raw.strip()
         url = self._cfg.hermes_llm_api_base_url.rstrip("/") + "/texts"
         payload = {
             "modelId": model_id,

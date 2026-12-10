@@ -4,10 +4,12 @@ configuration (modèle, température) : chaque appelant n'a pas à connaître
 les détails du gateway.
 """
 
+from langchain_core.language_models.chat_models import BaseChatModel
+
 from app.core.langchain_MyCompany import MyCompanyChatModel
 
 
-def build_chat_model(**kwargs) -> MyCompanyChatModel:
+def build_chat_model(**kwargs) -> BaseChatModel:
     """Construit le modèle de chat configuré par l'environnement."""
     from app import config  # import local pour éviter le cycle
 
@@ -16,4 +18,10 @@ def build_chat_model(**kwargs) -> MyCompanyChatModel:
         "temperature": 0.0,
     }
     defaults.update(kwargs)
+    if config.settings.use_openai_compatible:
+        # Mode OpenAI-compatible : ni gateway ni jeton OAuth2, OPENAI_MODEL prime s'il est renseigné.
+        from app.core.openai_compatible import OpenAICompatibleChatModel
+
+        defaults["model_name"] = config.settings.resolve_model(str(defaults["model_name"]))
+        return OpenAICompatibleChatModel(**defaults)
     return MyCompanyChatModel(**defaults)

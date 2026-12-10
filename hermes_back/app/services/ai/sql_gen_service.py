@@ -14,6 +14,7 @@ import re
 import httpx
 from app.config import Settings
 from app.config import settings as _default_settings
+from app.core.openai_compatible import OpenAICompatibleLLM
 from app.schemas.ai import SourceMetaSchema, SqlGenRequest, SqlGenResponse
 logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
@@ -126,6 +127,8 @@ class SqlGenService:
             generated_at=now,
         )
     def _get_access_token(self) -> str:
+        if self._cfg.use_openai_compatible:
+            return ""  # aucun flux OAuth2 : la clé d'API est posée par OpenAICompatibleLLM
         try:
             response = httpx.post(
                 self._cfg.hermes_llm_token_url,
@@ -152,6 +155,11 @@ class SqlGenService:
             )
             raise
     def _call_llm(self, prompt: str, token: str) -> str:
+        if self._cfg.use_openai_compatible:
+            raw = OpenAICompatibleLLM(self._cfg).complete_text(_SYSTEM_INSTRUCTION, prompt, temperature=0.1, max_tokens=8192)
+            if not raw:
+                raise ValueError("Réponse LLM invalide : texte absent.")
+            return _extract_sql(raw)
         url = self._cfg.hermes_llm_api_base_url.rstrip("/") + "/texts"
         payload = {
             "modelId": self._cfg.hermes_llm_model,

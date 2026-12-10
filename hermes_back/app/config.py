@@ -9,7 +9,7 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, metadata, version
 from pathlib import Path
 from typing import Final, Literal
-from pydantic import AliasChoices, Field, computed_field, model_validator
+from pydantic import AliasChoices, Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 logger = logging.getLogger(__name__)
 # Constante de chemin ancrée sur CE fichier, jamais sur le cwd.
@@ -131,6 +131,13 @@ class Settings(BaseSettings):
     llm_provider: str = "MyCompany"
     # Environnement du gateway MyCompany (dev | prod | bench)
     genai_environment: str = "dev"
+    # --- Mode OpenAI-compatible (USE_OPENAI_COMPATIBLE, coupé par défaut) ---
+    # True : TOUS les appels LLM partent vers {OPENAI_BASE_URL}/chat/completions (OpenAI, Azure OpenAI,
+    # vLLM, Ollama, LM Studio, OpenRouter…) au lieu du gateway MyCompany ; aucun jeton OAuth2 n'est demandé.
+    use_openai_compatible: bool = False
+    openai_base_url: str = ""  # ex. https://api.openai.com/v1, http://localhost:11434/v1
+    openai_api_key: str = ""  # peut rester vide pour un serveur local ; jamais journalisée
+    openai_model: str = ""  # vide = le modèle déjà configuré par l'appelant (HERMES_LLM_MODEL, etc.)
     temperature: float = 0.0
     seed: int = 42
     # --- Audit (pilote manual_entries_categorization@v001) ---
@@ -181,6 +188,11 @@ class Settings(BaseSettings):
     # --------------------------------------------------------------------------
     # Validators
     # --------------------------------------------------------------------------
+    @field_validator("use_openai_compatible", mode="before")
+    @classmethod
+    def _parse_openai_switch(cls, value: object) -> bool:
+        """Seul « true » (casse indifférente) active le mode : vide ou valeur inconnue = coupé."""
+        return str(value).strip().lower() == "true"
     @model_validator(mode="after")
     def _validate_dev_mode_safety(self) -> "Settings":
         """Refuse le démarrage si is_dev_mode est actif avec un host non-loopback.
@@ -219,7 +231,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _validate_llm_credentials(self) -> "Settings":
         """Lève une erreur claire si le LLM est activé sans credentials."""
-        if not self.hermes_llm_enabled:
+        if not self.hermes_llm_enabled or self.use_openai_compatible:
             return self
         missing = [
             name
@@ -241,6 +253,12 @@ class Settings(BaseSettings):
             )
         return self
     @model_validator(mode="after")
+    def _validate_openai_compatible(self) -> "Settings":
+        """Le mode OpenAI-compatible sans URL de base ne peut joindre personne : refus au démarrage."""
+        if self.use_openai_compatible and not self.openai_base_url.strip():
+            raise ValueError("OPENAI_BASE_URL is required when USE_OPENAI_COMPATIBLE=true")
+        return self
+    @model_validator(mode="after")
     def _validate_chat_default_model(self) -> "Settings":
         """Le modèle de chat par défaut doit appartenir au catalogue public."""
         allowed = {"gpt-5.6-sol", "claude-sonnet-4.6"}
@@ -252,6 +270,14 @@ class Settings(BaseSettings):
         if self.hermes_assistant_chat_protocol_claude_sonnet_46.lower() not in allowed_protocols:
             raise ValueError("HERMES_ASSISTANT_CHAT_PROTOCOL_CLAUDE_SONNET_46 doit valoir 'json' ou 'native'.")
         return self
+    def resolve_model(self, existing: str = "") -> str:
+        """Modèle réellement envoyé : OPENAI_MODEL s'il est renseigné et que le mode est actif, sinon l'existant."""
+        existing = existing or self.hermes_llm_model
+        return (self.openai_model or existing) if self.use_openai_compatible else existing
+    @property
+    def effective_model(self) -> str:
+        """``openai_model or hermes_llm_model`` quand le mode OpenAI-compatible est actif, sinon ``hermes_llm_model``."""
+        return self.resolve_model()
     # -----------------------------------------------------------------------
     # Computed fields — visibles dans model_dump() et la doc OpenAPI.
     # -----------------------------------------------------------------------
@@ -355,7 +381,7 @@ except PackageNotFoundError:  # pragma: no cover — dépôt non installé
 # continuer à fonctionner sans modifier les 20+ appelants dans cette migration.
 # ---------------------------------------------------------------------------
 LLM_PROVIDER: str = settings.llm_provider
-LLM_MODEL: str = settings.hermes_llm_model
+LLM_MODEL: str = settings.effective_model
 TEMPERATURE: float = settings.temperature
 SEED: int = settings.seed
 MyCompany_GATEWAY_ENV: str = settings.genai_environment

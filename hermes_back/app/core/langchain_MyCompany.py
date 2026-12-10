@@ -523,7 +523,9 @@ class MyCompanyEmbeddings(Embeddings):
         from app import config
         self.username = username or config.get_MyCompany_user_id()
         self.password = password or config.get_MyCompany_user_secret()
-        if not self.username or not self.password:
+        # Mode OpenAI-compatible : les embeddings suivent OPENAI_BASE_URL / OPENAI_API_KEY, sans identifiants gateway.
+        self._openai_compatible = config.settings.use_openai_compatible
+        if not self._openai_compatible and (not self.username or not self.password):
             raise ValueError("Identifiants MyCompany manquants. Renseigner HERMES_LLM_CLIENT_ID et HERMES_LLM_CLIENT_SECRET dans le .env.")
         self._access_token: str | None = None
     def _get_token(self) -> str:
@@ -548,6 +550,10 @@ class MyCompanyEmbeddings(Embeddings):
         return self._access_token
     def _embed_batch(self, texts: list[str]) -> list[list[float]]:
         """Calcule les embeddings d'un lot de textes via l'API MyCompany."""
+        if self._openai_compatible:
+            from app.core.openai_compatible import OpenAICompatibleLLM
+
+            return OpenAICompatibleLLM().embed(texts, model=self.model)
         token = self._get_token()
         url = _MyCompany_URLS[self.environment]["embedding"]
         payload = {

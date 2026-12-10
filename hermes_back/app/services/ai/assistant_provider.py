@@ -5,6 +5,7 @@ import time
 from urllib.parse import urlsplit
 import httpx
 from app.config import settings
+from app.core.openai_compatible import OpenAICompatibleLLM
 from app.services.ai import assistant_native_adapter as native_adapter
 from app.services.ai.assistant_oauth_cache import TOKEN_CACHE
 from app.services.ai.assistant_service import AssistantError
@@ -23,6 +24,8 @@ SYSTEM = (
 )
 def get_model_protocol(model: str) -> str:
     """Return configured protocol ('json' or 'native') for a public model."""
+    if settings.use_openai_compatible:
+        return "json"  # the native protocol is the gateway's own wire format
     if model == "gpt-5.6-sol":
         return settings.hermes_assistant_chat_protocol_gpt_56_sol.lower()
     if model == "claude-sonnet-4.6":
@@ -31,6 +34,8 @@ def get_model_protocol(model: str) -> str:
 def available_models():
     if not settings.hermes_llm_enabled:
         return []
+    if settings.use_openai_compatible:
+        return list(MODELS)  # gateway IDs are optional: OPENAI_MODEL or the public key is sent
     ids = (settings.hermes_chat_model_gpt_56_sol_id, settings.hermes_chat_model_claude_sonnet_46_id)
     return [model for model, model_id in zip(MODELS, ids, strict=True) if model_id]
 def tls_context():
@@ -81,6 +86,25 @@ def complete(messages, model, deadline, output_tokens, protocol="json"):
         raise AssistantError("provider_unavailable", 503)
     model_ids = dict(zip(MODELS, (settings.hermes_chat_model_gpt_56_sol_id, settings.hermes_chat_model_claude_sonnet_46_id), strict=True))
     try:
+        if settings.use_openai_compatible:
+            # JSON protocol over {OPENAI_BASE_URL}/chat/completions: no OAuth token, no gateway.
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AssistantError("provider_timeout", 503)
+            data = OpenAICompatibleLLM(settings).chat(
+                [{"role": "system", "content": SYSTEM}, *messages],
+                model=model_ids[model] or model,
+                temperature=0.2,
+                max_tokens=output_tokens,
+                timeout=min(remaining, 60),
+            )
+            text = data["content"]
+            if len(text) > 16000:
+                raise AssistantError("provider_response_limit", 503)
+            reply = ProviderReply.model_validate_json(text)
+            if not reply.tools and not reply.content.strip():
+                raise AssistantError("provider_invalid_response", 503)
+            return reply, ProviderUsage(extract_usage_counts(data["usage"]))
         with httpx.Client(verify=tls_context(), follow_redirects=False, trust_env=False) as client:
             token = TOKEN_CACHE.get_token(
                 client=client,

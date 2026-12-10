@@ -31,6 +31,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.exceptions import HTTPException
 from app.config import settings
+from app.core.openai_compatible import LLMError, OpenAICompatibleLLM, from_gateway_messages
 from app.domain.audit_queries import (
     AuditIncompleteError,
     AuditQueryBudgetError,
@@ -153,6 +154,25 @@ class GenAIAuditTransport:
             if seconds <= 0:
                 raise AuditQueryTimeoutError("audit HTTP deadline exceeded")
             return min(ceiling, seconds)
+        if cfg.use_openai_compatible:
+            # Même garanties (délai restant, aucun corps journalisé), sans jeton OAuth2 ni gateway.
+            try:
+                raw = OpenAICompatibleLLM(cfg).chat(
+                    from_gateway_messages(messages, system_prompt),
+                    model=self._chat._model_ids[model],
+                    temperature=0.2,
+                    max_tokens=output_max_tokens,
+                    timeout=remaining(60.0),
+                )["content"]
+            except LLMError as exc:
+                if isinstance(exc.__cause__, httpx.TimeoutException):
+                    logger.warning("audit_chat reason=provider_timeout")
+                    raise AuditQueryTimeoutError("audit HTTP deadline exceeded") from None
+                raise _ProviderError(_Reason.PROVIDER_HTTP if exc.status_code or exc.retryable else _Reason.PROVIDER_FORMAT) from None
+            remaining(60.0)
+            if not raw:
+                raise _ProviderError(_Reason.PROVIDER_FORMAT)
+            return raw
         phase = _Reason.PROVIDER_AUTH
         try:
             token_response = httpx.post(

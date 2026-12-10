@@ -172,6 +172,35 @@ def _converse(model: Any, path: Path, messages: list[Any], max_iterations: int) 
         "(INGESTION_AGENT_MAX_ITERATIONS). Le classeur est probablement trop "
         "inhabituel pour une résolution automatique : saisir la plage à la main."
     )
+def _converse_openai_compatible(path: Path, system: str, user: str, max_iterations: int) -> dict[str, Any]:
+    """La même boucle bornée, en appels d'outils natifs sur l'endpoint OpenAI-compatible.
+
+    Même contrat que `_converse` : la proposition de l'outil terminal et les jetons consommés.
+    """
+    from app.core.openai_compatible import OpenAICompatibleAgent, OpenAICompatibleLLM  # pylint: disable=import-outside-toplevel
+
+    def reader(name: str) -> Any:
+        return lambda **arguments: _run_tool(path, name, arguments)
+
+    agent = OpenAICompatibleAgent(
+        OpenAICompatibleLLM(),
+        {schema["name"]: reader(schema["name"]) for schema in TOOL_SCHEMAS},
+        schemas=TOOL_SCHEMAS,
+        system_prompt=system,
+        max_iterations=max_iterations,
+        temperature=config.TEMPERATURE,
+    )
+    for event in agent.stream(user):
+        # Des arguments vides ou illisibles ne sont pas une proposition : l'agent renvoie l'erreur au modèle.
+        if event["type"] == "tool_call" and event["name"] == TERMINAL_TOOL and event["arguments"]:
+            usage = {"tokens_in": agent.usage["prompt_tokens"], "tokens_out": agent.usage["completion_tokens"], "n_calls": agent.usage["calls"]}
+            return {"proposal": dict(event["arguments"]), "usage": usage}
+        if event["type"] == "error":
+            raise ResolutionFailedError(f"appel LLM en échec pendant la résolution : {event['message']}")
+    raise ResolutionFailedError(
+        f"l'agent a terminé sans proposition ({max_iterations} itérations au plus, INGESTION_AGENT_MAX_ITERATIONS). "
+        f"La plage doit être proposée par {TERMINAL_TOOL!r}, jamais en texte libre."
+    )
 def _measure(path: Path, proposal: dict[str, Any], header_rows: int) -> tuple[Any, list[int]]:
     """Lit RÉELLEMENT la plage proposée. C'est ce qui transforme une proposition en
     garde-fou : sans lecture, `expected_row_count` serait un chiffre inventé."""
@@ -314,7 +343,6 @@ def _call_agent(
         config_pricing.TOKENS_PER_RESOLUTION_OUT,
         config.LLM_MODEL,
     )
-    model = build_chat_model().bind_tools(TOOL_SCHEMAS)
     messages: list[Any] = [
         SystemMessage(content=prompt_set.render("system")),
         HumanMessage(
@@ -328,5 +356,9 @@ def _call_agent(
             )
         ),
     ]
-    result = _converse(model, path, messages, config.INGESTION_AGENT_MAX_ITERATIONS)
+    if config.settings.use_openai_compatible:
+        result = _converse_openai_compatible(path, messages[0].content, messages[1].content, config.INGESTION_AGENT_MAX_ITERATIONS)
+    else:
+        model = build_chat_model().bind_tools(TOOL_SCHEMAS)
+        result = _converse(model, path, messages, config.INGESTION_AGENT_MAX_ITERATIONS)
     return result["proposal"], result["usage"]
