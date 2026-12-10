@@ -179,9 +179,8 @@ def apply_operations(tables: Tables, operations: list[Any]) -> tuple[Tables, lis
             continue
         found = [target for target in result[str(sheet)] if match and _matches(target, match)]
         if len(found) != 1:
-            errors.append(
-                f"{where} : {len(found)} ligne(s) correspondent à {match or 'un critère vide'} dans {sheet} ; une seule attendue."
-            )
+            criteria = ", ".join(f"{column} = {value}" for column, value in match.items()) or "un critère vide"
+            errors.append(f"{where} : {len(found)} ligne(s) correspondent à « {criteria} » dans {sheet} ; une seule attendue.")
             continue
         if kind == "update":
             found[0].update({column: _cell(value) for column, value in row.items()})

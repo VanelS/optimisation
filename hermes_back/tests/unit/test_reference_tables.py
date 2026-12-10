@@ -102,6 +102,7 @@ def test_an_ambiguous_or_unknown_operation_is_refused():
         ],
     )
     assert len(errors) == 5
+    assert errors[1] == "Opération 2 : 0 ligne(s) correspondent à « Section = ZZZ » dans DefaultService_BU_Section ; une seule attendue."
 
 
 def test_inactive_rows_are_not_read_by_a_run():
