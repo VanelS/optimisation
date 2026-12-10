@@ -110,6 +110,8 @@ from app.api import (
     ai_sql,
     assistant,
     auth,
+    categorization_ml,
+    categorization_ml_data,
     closing,
     controls,
     dashboard,
@@ -124,6 +126,7 @@ from app.api import (
     schedules,
     sources,
     templates,
+    user_profiles,
     workbooks,
 )
 from app.api.deps import AppContext
@@ -334,6 +337,10 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
         closing.router,
         schedules.router,
         occurrences.router,
+        user_profiles.router,
+        # Before categorization_ml, whose GET /{kind} would shadow /campaigns and /taxonomy/...
+        categorization_ml_data.router,
+        categorization_ml.router,
     ):
         application.include_router(router)
 
