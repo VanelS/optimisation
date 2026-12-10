@@ -280,6 +280,27 @@ class ControlVersionResponse(Body):
     control_id: str
     version: str
     is_champion: bool
+class ReferenceTablesResponse(Body):
+    """GET /api/controls/{id}/reference-tables — les tables de la version champion."""
+    control_id: str
+    version: str | None
+    """Version dont viennent les tables : c'est la base à renvoyer à l'enregistrement."""
+    tables: dict[str, list[dict[str, str]]]
+    sheets: dict[str, list[str]]
+    """Colonnes de chaque feuille, dans l'ordre d'affichage."""
+    stored: bool
+    """Faux tant qu'aucune table n'est enregistrée : le paramétrage vient encore d'un fichier."""
+class ReferenceTablesPreview(Body):
+    """Résultat d'un import ou d'une proposition : rien n'est enregistré."""
+    base_version: str | None
+    tables: dict[str, list[dict[str, str]]]
+    diff: list[dict[str, Any]]
+    errors: list[str]
+class ReferenceTablesSaveRequest(Body):
+    """POST /api/controls/{id}/reference-tables — enregistre une nouvelle version du contrôle."""
+    tables: dict[str, list[dict[str, str]]]
+    base_version: str | None = None
+    make_champion: bool = True
 class SetChampionRequest(Body):
     """PUT /api/controls/{id}/champion — bascule du champion."""
     version: str

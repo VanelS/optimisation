@@ -37,6 +37,9 @@ from app.api.schemas import (
     ExecutionRequest,
     HistoryEventResponse,
     HistoryResponse,
+    ReferenceTablesPreview,
+    ReferenceTablesResponse,
+    ReferenceTablesSaveRequest,
     ResolveRequest,
     ResolveResponse,
     SetChampionRequest,
@@ -60,12 +63,13 @@ from app.infrastructure.activity_decorator import log_action
 from app.infrastructure.activity_logger import LogAction
 from app.main_pipeline_control.graph.builder import FeatureNotInV1Error, InvalidDefinitionError, validate_static
 from app.main_pipeline_control.models.control_params import ControlParams
-from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS
+from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS, covered_sources
 from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, SourceMappingError, check_sources, confine_sources
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
 from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import validate_expression
-from app.services.auth.security import get_current_user
+from app.services import reference_tables
+from app.services.auth.security import Role, get_current_user
 from app.services.execution_manifest import (
     CONTROL_ID,
     MAPPING_SOURCE,
@@ -102,7 +106,8 @@ def _maquette_fields(controls_root: Path, control_id: str, champion: str | None)
     sources = (doc.get("data_ingestion") or {}).get("sources") or {}
     source_modes = {name: (cfg.get("mode") or "xlsx") for name, cfg in sources.items()}
     source_sheets = {name: cfg.get("sheet") for name, cfg in sources.items()}
-    optional_source_names = [name for name, cfg in sources.items() if cfg.get("required", True) is False]
+    covered = covered_sources(control_id, doc.get("reference_tables"))
+    optional_source_names = [name for name, cfg in sources.items() if cfg.get("required", True) is False or name in covered]
     return {
         "manager": doc.get("manager"),
         "section_code": doc.get("section_code"),
@@ -418,6 +423,107 @@ def toggle_rules(
         version=created.version,
         is_champion=created.is_champion,
     )
+
+
+def _champion_document(ctx: AppContext, control_id: str) -> tuple[str | None, dict[str, Any]]:
+    """La version champion (à défaut la dernière) et son JSON brut."""
+    versions = control_store.list_versions(ctx.controls_root, control_id)
+    if not versions:
+        raise _not_found(control_store.ControlNotFoundError(f"contrôle inconnu : {control_id!r}"))
+    version = control_store.champion_version(ctx.controls_root, control_id) or versions[-1]
+    return version, control_store.read_raw(ctx.controls_root, f"{control_id}@{version}")
+
+
+@router.get("/{control_id}/reference-tables", response_model=ReferenceTablesResponse)
+def get_reference_tables(control_id: str, ctx: Context) -> ReferenceTablesResponse:
+    """Les tables de paramétrage enregistrées avec la version champion."""
+    version, document = _champion_document(ctx, control_id)
+    stored = document.get("reference_tables")
+    return ReferenceTablesResponse(
+        control_id=control_id,
+        version=version,
+        tables=reference_tables.normalize(stored or {}),
+        sheets={sheet: list(spec.columns) for sheet, spec in reference_tables.SHEETS.items()},
+        stored=bool(stored),
+    )
+
+
+@router.post("/{control_id}/reference-tables/preview", response_model=ReferenceTablesPreview)
+def preview_reference_tables(
+    control_id: str,
+    ctx: Context,
+    file: Annotated[UploadFile | None, File()] = None,
+    operations: Annotated[str | None, Form(max_length=20000)] = None,
+) -> ReferenceTablesPreview:
+    """Aperçu d'un import de classeur Setting OU d'opérations ligne à ligne. N'enregistre rien.
+
+    Un import remplace les tables ; des opérations partent des tables enregistrées. Le
+    résultat est validé de la même façon dans les deux cas.
+    """
+    version, document = _champion_document(ctx, control_id)
+    current = reference_tables.normalize(document.get("reference_tables") or {})
+    if file is not None:
+        proposed, errors = reference_tables.read_workbook(file.file)
+    elif operations:
+        try:
+            parsed = json.loads(operations)
+        except ValueError as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="operations : JSON invalide") from error
+        if not isinstance(parsed, list):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="operations : liste attendue")
+        proposed, errors = reference_tables.apply_operations(current, parsed)
+    else:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="fournir un classeur (file) ou des opérations")
+    errors = errors + reference_tables.validate(proposed)
+    return ReferenceTablesPreview(base_version=version, tables=proposed, diff=reference_tables.diff(current, proposed), errors=errors)
+
+
+@router.post("/{control_id}/reference-tables", response_model=ControlVersionResponse, status_code=status.HTTP_201_CREATED)
+def save_reference_tables(
+    control_id: str, payload: ReferenceTablesSaveRequest, ctx: Context, user: Annotated[Any, Depends(get_current_user)]
+) -> ControlVersionResponse:
+    """Enregistre les tables dans une NOUVELLE version du contrôle (jamais de modification en place).
+
+    Réservé aux administrateurs. Refuse si le champion a changé depuis l'aperçu (409) ou
+    si les tables ne passent pas la validation (422) : rien n'est écrit dans ces cas.
+    """
+    if getattr(user, "role", None) != Role.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Seuls les administrateurs peuvent modifier le paramétrage.")
+    version, document = _champion_document(ctx, control_id)
+    if payload.base_version != version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Le paramétrage a changé depuis l'aperçu (version {version}, aperçu sur {payload.base_version}). Recharger puis recommencer.",
+        )
+    current = reference_tables.normalize(document.get("reference_tables") or {})
+    proposed = reference_tables.normalize(payload.tables)
+    errors = reference_tables.validate(proposed)
+    if errors:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=errors)
+    changes = reference_tables.diff(current, proposed)
+    if not changes and document.get("reference_tables"):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Aucun changement à enregistrer.")
+    try:
+        created = control_store.save_version(
+            ctx.controls_root, control_id, document | {"reference_tables": proposed}, make_champion=payload.make_champion
+        )
+    except CLIENT_ERRORS as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=control_id,
+        action_type="reference_tables_updated",
+        description=f"Paramétrage modifié : {len(changes)} ligne(s)",
+        result="succeeded",
+        user=user,
+        operation_id=f"{control_id}:{created.version}:reference_tables",
+        control_version=created.version,
+        # Avant / après de chaque ligne : la trace de qui a changé quelle règle (plafonné pour la base).
+        metadata={"base_version": version, "n_changes": len(changes), "changes": changes[:200]},
+    )
+    conn.commit()
+    return ControlVersionResponse(control_id=created.control_id, version=created.version, is_champion=created.is_champion)
 
 
 @router.post("/{control_id}/executions", response_model=ExecutionAccepted, status_code=status.HTTP_202_ACCEPTED)

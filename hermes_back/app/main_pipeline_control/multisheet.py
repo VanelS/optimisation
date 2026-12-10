@@ -25,3 +25,18 @@ SHEET_FALLBACKS: dict[str, str] = {
     "DefaultService_BU_Section": "BU_Eligible",
     "BU_Eligible": "DefaultService_BU_Section",
 }
+
+
+def covered_sources(control_id: str, reference_tables: dict | None) -> set[str]:
+    """Sources dont tous les onglets sont fournis par les tables stockées avec la version.
+
+    Une source couverte devient facultative : sans fichier déposé, le run lit les tables
+    enregistrées ; avec un fichier, le fichier l'emporte pour ce run.
+    """
+    if not reference_tables:
+        return set()
+    return {
+        source
+        for (expansion_control, source), sheets in MULTISHEET_EXPANSIONS.items()
+        if expansion_control == control_id and all(sheet in reference_tables for sheet in sheets.values())
+    }

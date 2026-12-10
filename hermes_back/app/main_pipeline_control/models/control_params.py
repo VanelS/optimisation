@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app import config_control as cc
+from app.main_pipeline_control.multisheet import covered_sources
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
 Version = Annotated[str, StringConstraints(pattern=r"^v\d{3}$")]
@@ -430,6 +431,10 @@ class ControlParams(Base):
     process_control: ProcessControlParams
     action: ActionParams = Field(default_factory=ActionParams)
 
+    reference_tables: dict[str, list[dict[str, str]]] | None = None
+    """Tables de paramétrage enregistrées avec la version (feuille → lignes). Voir
+    `app/services/reference_tables.py`. Absent : le paramétrage vient d'un fichier déposé."""
+
     version: Version = "v001"
 
     @model_validator(mode="after")
@@ -453,9 +458,11 @@ class ControlParams(Base):
     @property
     def required_source_names(self) -> tuple[str, ...]:
         """Les sources obligatoires, dans l'ordre du document."""
-        return tuple(name for name, source in self.data_ingestion.sources.items() if source.required)
+        covered = covered_sources(self.control_id, self.reference_tables)
+        return tuple(name for name, source in self.data_ingestion.sources.items() if source.required and name not in covered)
 
     @property
     def optional_source_names(self) -> tuple[str, ...]:
         """Les sources facultatives, dans l'ordre du document."""
-        return tuple(name for name, source in self.data_ingestion.sources.items() if not source.required)
+        covered = covered_sources(self.control_id, self.reference_tables)
+        return tuple(name for name, source in self.data_ingestion.sources.items() if not source.required or name in covered)

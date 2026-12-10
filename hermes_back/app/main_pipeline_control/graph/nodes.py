@@ -35,7 +35,7 @@ from app.core.utils_hash import sha256_file
 from app.core.utils_io import confine, output_name, run_directory
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams
-from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS
+from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS, covered_sources
 from app.main_pipeline_control.step1_data_ingestion.observation import observe_read
 from app.main_pipeline_control.step1_data_ingestion.sources import read_mapping_observed, read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
@@ -194,8 +194,27 @@ def _expand_multisheet_sources(
     Le premier onglet est déjà lu par l'ingestion normale.
     Les autres sont lus ici et ajoutés comme sources virtuelles.
     """
+    def _write_virtual(virtual_name: str, sheet_name: str, data: pd.DataFrame) -> None:
+        data.insert(0, cc.COL_SOURCE_ROW, range(2, len(data) + 2))
+        data.insert(0, cc.COL_SOURCE_SHEET, sheet_name)
+        data.insert(0, cc.COL_SOURCE_NAME, virtual_name)
+        output_path = run_dir / output_name(virtual_name, "data_ingestion", timestamp, "parquet")
+        data.to_parquet(output_path, index=False)
+        ingested[virtual_name] = str(output_path)
+        row_counts[virtual_name] = len(data)
+        logger.info("ingestion {} (sheet {}): {} lignes", virtual_name, sheet_name, len(data))
+
     for (control_id, source_name), sheets in _MULTISHEET_EXPANSIONS.items():
-        if params.control_id != control_id or source_name not in source_path_map:
+        if params.control_id != control_id:
+            continue
+        if source_name not in source_path_map:
+            # Pas de fichier déposé : les tables enregistrées avec la version du contrôle font foi.
+            if source_name in covered_sources(control_id, params.reference_tables):
+                from app.services.reference_tables import to_frames
+
+                frames = to_frames(params.reference_tables or {})
+                for virtual_name, sheet_name in sheets.items():
+                    _write_virtual(virtual_name, sheet_name, frames[sheet_name])
             continue
         path = Path(source_path_map[source_name])
         available_sheets = pd.ExcelFile(path).sheet_names
@@ -213,15 +232,7 @@ def _expand_multisheet_sources(
                 dtype=str,
                 keep_default_na=False,
             )
-            data.insert(0, cc.COL_SOURCE_ROW, range(2, len(data) + 2))
-            data.insert(0, cc.COL_SOURCE_SHEET, sheet_name)
-            data.insert(0, cc.COL_SOURCE_NAME, virtual_name)
-
-            output_path = run_dir / output_name(virtual_name, "data_ingestion", timestamp, "parquet")
-            data.to_parquet(output_path, index=False)
-            ingested[virtual_name] = str(output_path)
-            row_counts[virtual_name] = len(data)
-            logger.info("ingestion {} (sheet {}): {} lignes", virtual_name, sheet_name, len(data))
+            _write_virtual(virtual_name, sheet_name, data)
 
 
 # ---------------------------------------------------------------------------
