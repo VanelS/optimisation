@@ -13,8 +13,9 @@ from pydantic import BaseModel, Field
 from app.api.deps import AppContext, context
 from app.api.user_profiles import admin
 from app.config import settings
+from app.config_pricing import MODEL_PRICES
 from app.core import admin_settings, budget, control_store, database, progress, repository
-from app.core.openai_compatible import OpenAICompatibleLLM
+from app.core.openai_compatible import LLMError, OpenAICompatibleLLM
 from app.domain.scheduling.schedules import ScheduleRead
 from app.infrastructure.activity_logger import log_service
 from app.services.ai import assistant_provider
@@ -107,6 +108,16 @@ class ModelCreate(BaseModel):
 class ModelsUpdate(BaseModel):
     enabled: list[str]
     default_model: str
+
+
+class AvailableModel(BaseModel):
+    model_id: str
+    label: str  # nom propose, derive de l'ID ; l'administrateur peut le changer
+
+
+class AvailableModels(BaseModel):
+    source: str  # "server" : liste lue sur le serveur de modeles ; "known" : modeles connus de l'application
+    models: list[AvailableModel]
 
 
 class GatewayHealth(BaseModel):
@@ -259,6 +270,43 @@ def delete_model(key: str, user: Admin) -> ModelsState:
     )
     logger.info("Administration : modele {} supprime par {}", key, user.sub)
     return _models_state()
+
+
+def model_label(model_id: str) -> str:
+    """Nom lisible d'un ID : ``claude-sonnet-4-6`` -> ``Claude Sonnet 4.6``, ``gpt-5.6-sol`` -> ``GPT 5.6 Sol``."""
+    words: list[str] = []
+    for word in filter(None, re.split(r"[-_\s]+", model_id.rsplit("/", 1)[-1])):
+        if word.isdigit() and words and words[-1].replace(".", "").isdigit():
+            words[-1] += "." + word
+        else:
+            words.append(word)
+    return " ".join(word.upper() if word.lower() == "gpt" else word[:1].upper() + word[1:] for word in words)
+
+
+def _known_model_ids(ctx: AppContext) -> list[str]:
+    # Tarifs a sortie nulle = embeddings, inutilisables en chat.
+    ids = [model_id for model_id, (_, price_out) in MODEL_PRICES.items() if price_out > 0]
+    ids += [settings.hermes_llm_model, settings.hermes_chat_model_gpt_56_sol_id, settings.hermes_chat_model_claude_sonnet_46_id]
+    database.initialize_raw_db(ctx.db_path)
+    ids += [row["model"] for row in database.fetch_all(ctx.db_path, "SELECT DISTINCT model FROM llm_calls WHERE model IS NOT NULL")]
+    return ids
+
+
+@router.get("/models/available", response_model=AvailableModels)
+def available_models(ctx: Context) -> AvailableModels:
+    """Les modeles a proposer a l'ajout. Appel reseau en mode OpenAI-compatible : separe de `/overview`."""
+    # shortcut: the GenAI gateway exposes no model listing this app knows of, so gateway mode offers the known
+    # models (pricing table, configured IDs, models already called); add the gateway call here once its route is known.
+    source, ids = "known", _known_model_ids(ctx)
+    if _llm_mode() == "openai_compatible":
+        try:
+            source, ids = "server", OpenAICompatibleLLM(settings).list_models()
+        except LLMError as error:
+            logger.warning("Administration : liste des modeles indisponible ({}), repli sur les modeles connus", error)
+    unique = dict.fromkeys(model_id.strip() for model_id in ids if model_id and model_id.strip())
+    return AvailableModels(
+        source=source, models=[AvailableModel(model_id=model_id, label=model_label(model_id)) for model_id in sorted(unique)]
+    )
 
 
 @router.get("/gateway-health", response_model=GatewayHealth)

@@ -68,6 +68,10 @@ tr.off td:first-child {
 .add-model .submit {
   height: 38px;
 }
+.suggest-hint {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+}
 .field-error {
   min-height: 16px;
   margin: var(--space-2) 0 0;

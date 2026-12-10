@@ -130,9 +130,16 @@
                   formControlName="modelId"
                   autocomplete="off"
                   spellcheck="false"
+                  list="gateway-models"
+                  aria-describedby="model-id-hint"
                   [placeholder]="'CONSOLE.MODELS.GATEWAY_ID_PLACEHOLDER' | translate"
                   [attr.aria-invalid]="modelForm.controls.modelId.invalid && modelForm.controls.modelId.touched"
                 />
+                <datalist id="gateway-models">
+                  @for (m of suggestions(); track m.model_id) {
+                    <option [value]="m.model_id">{{ m.label }}</option>
+                  }
+                </datalist>
               </div>
               <button type="submit" class="btn btn-primary submit" [disabled]="!!saving()">
                 @if (saving() === 'model:new') {
@@ -143,6 +150,14 @@
                 {{ 'CONSOLE.MODELS.ADD' | translate }}
               </button>
             </form>
+            <p id="model-id-hint" class="muted suggest-hint">
+              @if (available(); as list) {
+                {{
+                  (list.source === 'server' ? 'CONSOLE.MODELS.SUGGEST_SERVER' : 'CONSOLE.MODELS.SUGGEST_KNOWN')
+                    | translate: { count: suggestions().length }
+                }}
+              }
+            </p>
             <p class="field-error" aria-live="polite">
               @if (addError()) {
                 <hermes-icon name="alert-circle" [size]="13" />{{ addError() | translate }}

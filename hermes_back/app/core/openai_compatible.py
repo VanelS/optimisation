@@ -219,6 +219,19 @@ class OpenAICompatibleLLM:
         except httpx.HTTPError:
             return False
 
+    def list_models(self) -> list[str]:
+        """Les identifiants servis par ``GET {base}/models``."""
+        try:
+            with self._client(10.0) as client:
+                response = client.get(self._url("models"), headers=self._headers())
+        except httpx.HTTPError as exc:
+            raise self._network_error(exc) from exc
+        self._check(response)
+        try:
+            return [str(item["id"]) for item in response.json()["data"]]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise LLMError("OpenAI-compatible endpoint returned an unexpected response") from exc
+
     def embed(self, texts: Sequence[str], *, model: str) -> list[list[float]]:
         """Embeddings via ``POST {base}/embeddings``, même URL de base et même clé que le chat."""
         try:

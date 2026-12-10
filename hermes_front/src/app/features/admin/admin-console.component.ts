@@ -13,6 +13,7 @@ import {
   AdminControl,
   AdminModel,
   AdminOverview,
+  AvailableModels,
   GatewayHealth,
   ModelsState,
 } from './admin-console.service';
@@ -59,6 +60,14 @@ export class AdminConsoleComponent {
     }),
   });
   protected readonly checkingHealth = signal(false);
+  protected readonly available = signal<AvailableModels | null>(null);
+  /** Suggestions for the gateway ID field, without the models already in the catalogue. */
+  protected readonly suggestions = computed(() => {
+    const taken = new Set(this.data()?.models.map((m) => m.model_id));
+    return (this.available()?.models ?? []).filter((m) => !taken.has(m.model_id));
+  });
+  /** Last name filled from a suggestion: a name the admin typed is never overwritten. */
+  private autoLabel = '';
 
   protected readonly enabledControls = computed(() => this.data()?.controls.filter((c) => c.enabled).length ?? 0);
   protected readonly enabledModels = computed(() => this.data()?.models.filter((m) => m.enabled).length ?? 0);
@@ -68,6 +77,21 @@ export class AdminConsoleComponent {
   constructor() {
     this.load();
     this.checkHealth();
+    this.api
+      .availableModels()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (list) => this.available.set(list), error: () => this.available.set(null) });
+    this.modelForm.controls.modelId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((id) => this.fillLabel(id));
+  }
+
+  private fillLabel(modelId: string): void {
+    const picked = this.available()?.models.find((m) => m.model_id === modelId.trim());
+    const label = this.modelForm.controls.label;
+    if (!picked || (label.value.trim() && label.value !== this.autoLabel)) return;
+    this.autoLabel = picked.label;
+    label.setValue(picked.label);
   }
 
   protected load(): void {

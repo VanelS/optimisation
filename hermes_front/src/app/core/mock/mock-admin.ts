@@ -701,6 +701,20 @@ const consoleRoutes: MockRoute[] = [
   { method: 'GET', path: /^\/admin\/overview$/, handle: () => consoleState },
   {
     method: 'GET',
+    path: /^\/admin\/models\/available$/,
+    handle: () => ({
+      source: 'known',
+      models: [
+        { model_id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' },
+        { model_id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
+        { model_id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+        { model_id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+        { model_id: 'gpt-5.6-sol', label: 'GPT 5.6 Sol' },
+      ],
+    }),
+  },
+  {
+    method: 'GET',
     path: /^\/admin\/gateway-health$/,
     handle: () => ({ mode: consoleState.llm_mode, ok: true, detail: null, latency_ms: 142 }),
   },

@@ -1,5 +1,6 @@
 """Admin console: the settings file, the controls guard and the chat model catalogue."""
 
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -157,6 +158,58 @@ def test_model_add_and_delete_refuse_duplicates_wired_models_and_unknown_keys(da
     assert admin_settings.load()["disabled_models"] == []
 
 
+@pytest.mark.parametrize(
+    ("model_id", "label"),
+    [
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite"),
+        ("claude-sonnet-4-6", "Claude Sonnet 4.6"),
+        ("gpt-5.6-sol", "GPT 5.6 Sol"),
+        ("vendor/mistral_large-2", "Mistral Large 2"),
+    ],
+)
+def test_suggested_label_is_readable(model_id, label):
+    assert admin.model_label(model_id) == label
+
+
+def test_gateway_mode_suggests_the_known_chat_models_without_embeddings(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.settings, "hermes_llm_enabled", True)
+    monkeypatch.setattr(config.settings, "use_openai_compatible", False)
+    monkeypatch.setattr(config.settings, "hermes_chat_model_gpt_56_sol_id", "gpt-5.6-sol-2026")
+    monkeypatch.setattr(config.settings, "hermes_chat_model_claude_sonnet_46_id", "")
+    ctx = SimpleNamespace(db_path=tmp_path / "hermes.db")
+    admin.database.initialize_raw_db(ctx.db_path)
+    with sqlite3.connect(ctx.db_path) as db:
+        db.execute("INSERT INTO llm_calls (run_id, model, purpose, called_at) VALUES ('r1', 'mistral-large', 'chat', '2026-12-01')")
+
+    result = admin.available_models(ctx)
+
+    ids = [model.model_id for model in result.models]
+    assert result.source == "known"
+    assert {"gemini-3.5-flash", "claude-sonnet-4-6", "gpt-5.6-sol-2026", "mistral-large"} <= set(ids)
+    assert "gemini-embedding-001" not in ids
+    assert "" not in ids
+    assert ids == sorted(set(ids))
+
+
+def test_openai_compatible_mode_lists_the_server_models_and_falls_back_when_it_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.settings, "hermes_llm_enabled", True)
+    monkeypatch.setattr(config.settings, "use_openai_compatible", True)
+    ctx = SimpleNamespace(db_path=tmp_path / "hermes.db")
+    monkeypatch.setattr(admin.OpenAICompatibleLLM, "list_models", lambda self: ["qwen3-32b", "llama-4"])
+
+    served = admin.available_models(ctx)
+    assert served.source == "server"
+    assert [(m.model_id, m.label) for m in served.models] == [("llama-4", "Llama 4"), ("qwen3-32b", "Qwen3 32b")]
+
+    def down(self):
+        raise admin.LLMError("unreachable")
+
+    monkeypatch.setattr(admin.OpenAICompatibleLLM, "list_models", down)
+    fallback = admin.available_models(ctx)
+    assert fallback.source == "known"
+    assert "gemini-3.5-flash" in [m.model_id for m in fallback.models]
+
+
 def test_admin_routes_are_mounted_behind_the_admin_role():
     paths = {route.path for route in admin.router.routes}
 
@@ -164,6 +217,7 @@ def test_admin_routes_are_mounted_behind_the_admin_role():
         "/api/admin/overview",
         "/api/admin/controls/{control_id}",
         "/api/admin/models",
+        "/api/admin/models/available",
         "/api/admin/models/{key}",
         "/api/admin/gateway-health",
     }

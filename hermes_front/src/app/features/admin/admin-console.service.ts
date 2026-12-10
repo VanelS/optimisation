@@ -74,6 +74,11 @@ export interface AdminOverview extends ModelsState {
   admins: string[] | null;
   logs: AdminLog[];
 }
+export interface AvailableModels {
+  /** `server`: read from the model server; `known`: models the application knows of. */
+  source: 'server' | 'known';
+  models: { model_id: string; label: string }[];
+}
 export interface GatewayHealth {
   mode: LlmMode;
   ok: boolean;
@@ -98,6 +103,9 @@ export class AdminConsoleApi {
   }
   addModel(label: string, modelId: string): Observable<ModelsState> {
     return this.http.post<ModelsState>(`${this.base}/models`, { label, model_id: modelId });
+  }
+  availableModels(): Observable<AvailableModels> {
+    return this.http.get<AvailableModels>(`${this.base}/models/available`);
   }
   deleteModel(key: string): Observable<ModelsState> {
     return this.http.delete<ModelsState>(`${this.base}/models/${encodeURIComponent(key)}`);
