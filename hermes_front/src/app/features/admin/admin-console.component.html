@@ -123,22 +123,18 @@
               </div>
               <div class="field">
                 <label for="model-id">{{ 'CONSOLE.MODELS.GATEWAY_ID' | translate }}</label>
-                <input
+                <select
                   id="model-id"
                   class="input mono"
                   formControlName="modelId"
-                  autocomplete="off"
-                  spellcheck="false"
-                  list="gateway-models"
                   aria-describedby="model-id-hint"
-                  [placeholder]="'CONSOLE.MODELS.GATEWAY_ID_PLACEHOLDER' | translate"
                   [attr.aria-invalid]="modelForm.controls.modelId.invalid && modelForm.controls.modelId.touched"
-                />
-                <datalist id="gateway-models">
+                >
+                  <option value="" disabled>{{ 'CONSOLE.MODELS.GATEWAY_ID_PLACEHOLDER' | translate }}</option>
                   @for (m of suggestions(); track m.model_id) {
-                    <option [value]="m.model_id">{{ m.label }}</option>
+                    <option [value]="m.model_id">{{ m.model_id }}</option>
                   }
-                </datalist>
+                </select>
               </div>
               <button type="submit" class="btn btn-primary submit" [disabled]="!!saving()">
                 @if (saving() === 'model:new') {

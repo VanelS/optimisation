@@ -292,20 +292,47 @@ def _known_model_ids(ctx: AppContext) -> list[str]:
     return ids
 
 
+def _gateway_models() -> dict[str, str | None]:
+    """``GET {api_base}/models`` du gateway GenAI : ``{"items": [{"id", "name", "inputMaxTokens"}]}`` -> ``{id: name}``."""
+    deadline = time.monotonic() + 15
+    with httpx.Client(verify=assistant_provider.tls_context(), follow_redirects=False, trust_env=False) as client:
+        token = TOKEN_CACHE.get_token(
+            client=client,
+            token_url=assistant_provider._https(settings.hermes_llm_token_url),
+            client_id=settings.hermes_llm_client_id,
+            client_secret=settings.hermes_llm_client_secret,
+            deadline=deadline,
+        )
+        response = client.get(
+            assistant_provider._https(settings.hermes_llm_api_base_url.rstrip("/") + "/models"),
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=max(deadline - time.monotonic(), 1),
+        )
+    if response.status_code == 401:
+        TOKEN_CACHE.invalidate()
+    response.raise_for_status()
+    return {item["id"]: item.get("name") for item in response.json()["items"] if isinstance(item.get("id"), str)}
+
+
 @router.get("/models/available", response_model=AvailableModels)
 def available_models(ctx: Context) -> AvailableModels:
-    """Les modeles a proposer a l'ajout. Appel reseau en mode OpenAI-compatible : separe de `/overview`."""
-    # shortcut: the GenAI gateway exposes no model listing this app knows of, so gateway mode offers the known
-    # models (pricing table, configured IDs, models already called); add the gateway call here once its route is known.
-    source, ids = "known", _known_model_ids(ctx)
-    if _llm_mode() == "openai_compatible":
-        try:
-            source, ids = "server", OpenAICompatibleLLM(settings).list_models()
-        except LLMError as error:
-            logger.warning("Administration : liste des modeles indisponible ({}), repli sur les modeles connus", error)
-    unique = dict.fromkeys(model_id.strip() for model_id in ids if model_id and model_id.strip())
+    """Les modeles a proposer a l'ajout : appel reseau au serveur de modeles, separe de `/overview`."""
+    source, models = "known", dict.fromkeys(_known_model_ids(ctx))
+    try:
+        if _llm_mode() == "openai_compatible":
+            source, models = "server", dict.fromkeys(OpenAICompatibleLLM(settings).list_models())
+        elif _llm_mode() == "gateway":
+            source, models = "server", _gateway_models()
+    except (LLMError, AssistantError, httpx.HTTPError, OSError, KeyError, TypeError, ValueError) as error:
+        # Le message d'erreur ne porte ni jeton ni corps de reponse.
+        logger.warning("Administration : liste des modeles indisponible ({}), repli sur les modeles connus", type(error).__name__)
+    unique = {model_id.strip(): name for model_id, name in models.items() if model_id and model_id.strip()}
     return AvailableModels(
-        source=source, models=[AvailableModel(model_id=model_id, label=model_label(model_id)) for model_id in sorted(unique)]
+        source=source,
+        models=[
+            AvailableModel(model_id=model_id, label=name.strip() if isinstance(name, str) and name.strip() else model_label(model_id))
+            for model_id, name in sorted(unique.items())
+        ],
     )
 
 

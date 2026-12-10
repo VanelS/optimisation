@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -176,6 +177,11 @@ def test_gateway_mode_suggests_the_known_chat_models_without_embeddings(tmp_path
     monkeypatch.setattr(config.settings, "use_openai_compatible", False)
     monkeypatch.setattr(config.settings, "hermes_chat_model_gpt_56_sol_id", "gpt-5.6-sol-2026")
     monkeypatch.setattr(config.settings, "hermes_chat_model_claude_sonnet_46_id", "")
+
+    def gateway_down():
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(admin, "_gateway_models", gateway_down)
     ctx = SimpleNamespace(db_path=tmp_path / "hermes.db")
     admin.database.initialize_raw_db(ctx.db_path)
     with sqlite3.connect(ctx.db_path) as db:
@@ -189,6 +195,31 @@ def test_gateway_mode_suggests_the_known_chat_models_without_embeddings(tmp_path
     assert "gemini-embedding-001" not in ids
     assert "" not in ids
     assert ids == sorted(set(ids))
+
+
+def test_gateway_mode_lists_the_gateway_models_with_their_names(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.settings, "hermes_llm_enabled", True)
+    monkeypatch.setattr(config.settings, "use_openai_compatible", False)
+    monkeypatch.setattr(config.settings, "hermes_llm_ssl_verify", "true")
+    monkeypatch.setattr(config.settings, "ssl_ca_bundle", "")
+    monkeypatch.setattr(config.settings, "hermes_llm_token_url", "https://gateway.test/token")
+    monkeypatch.setattr(config.settings, "hermes_llm_api_base_url", "https://gateway.test/generativeAI/v2/")
+    monkeypatch.setattr(admin.TOKEN_CACHE, "get_token", lambda **_: "tok")
+    seen = []
+
+    def gateway(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.headers["Authorization"]))
+        items = [{"id": "gemini-3.5-flash-lite", "name": "Gemini 3.5 Flash Lite", "inputMaxTokens": 1}, {"id": "gpt-x"}, {"name": "no id"}]
+        return httpx.Response(200, json={"items": items})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(admin.httpx, "Client", lambda **kw: real_client(**kw, transport=httpx.MockTransport(gateway)))
+
+    served = admin.available_models(SimpleNamespace(db_path=tmp_path / "hermes.db"))
+
+    assert seen == [("https://gateway.test/generativeAI/v2/models", "Bearer tok")]
+    assert served.source == "server"
+    assert [(m.model_id, m.label) for m in served.models] == [("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite"), ("gpt-x", "GPT X")]
 
 
 def test_openai_compatible_mode_lists_the_server_models_and_falls_back_when_it_fails(tmp_path, monkeypatch):
