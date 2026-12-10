@@ -11,7 +11,16 @@
         {{ 'CONTROLS.RULES.CATEGORIZATION_RULES' | translate: { count: catRules()?.length ?? 0 } }}
       </button>
     }
+    @if (store.isSectionSetting()) {
+      <button type="button" [class.active]="subTab() === 'settings'" [attr.aria-pressed]="subTab() === 'settings'" (click)="subTab.set('settings')">
+        {{ 'CONTROLS.SETTINGS.TAB' | translate }}
+      </button>
+    }
   </div>
+
+  @if (subTab() === 'settings') {
+    <hermes-control-settings-pane />
+  }
 
   @if (subTab() === 'analysis') {
     @if (store.definitionState() === 'loading') {
@@ -80,7 +89,7 @@
         </div>
       }
     }
-  } @else {
+  } @else if (subTab() === 'categorization') {
     @if (catError()) {
       <div class="panel-error row" role="alert">
         <span>{{ 'CONTROLS.CATEGORIZATION_RULES.LOAD_ERROR' | translate }}</span>

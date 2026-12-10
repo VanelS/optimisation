@@ -252,6 +252,51 @@
   margin-bottom: var(--space-3);
 }
 
+/* ---- Settings tables ---- */
+.settings-head {
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.settings-head p {
+  margin: 0;
+  max-width: 80ch;
+}
+.settings-head .btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.settings-preview {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--violet-300);
+  border-radius: var(--radius);
+  background: var(--violet-50);
+}
+.settings-preview h3 {
+  margin: 0 0 var(--space-3);
+}
+.settings-sheet {
+  margin-top: var(--space-4);
+}
+.settings-sheet h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font: 600 var(--text-sm) / 1.3 var(--font-body);
+  color: var(--ink);
+}
+.settings-sheet .table-wrap {
+  max-height: 360px;
+  overflow: auto;
+}
+.settings-sheet .table {
+  font-size: var(--text-xs);
+}
+.settings-sheet tr.inactive td {
+  color: var(--muted);
+}
+
 @include c.below(c.$bp-md) {
   .main-grid {
     grid-template-columns: 1fr;

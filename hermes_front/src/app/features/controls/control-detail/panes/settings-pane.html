@@ -1,0 +1,65 @@
+@if (state() === 'loading') {
+  <app-spinner [overlay]="true" />
+} @else if (state() === 'error') {
+  <div class="panel-error row" role="alert">
+    <span>{{ 'CONTROLS.SETTINGS.LOAD_ERROR' | translate }}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
+  </div>
+} @else if (data(); as d) {
+  <div class="row settings-head">
+    <p class="muted">
+      {{ (d.stored ? 'CONTROLS.SETTINGS.INTRO' : 'CONTROLS.SETTINGS.NOT_STORED') | translate: { version: d.version ?? '—' } }}
+    </p>
+    <span class="spacer"></span>
+    @if (isAdmin()) {
+      <label class="btn btn-sm" [class.disabled]="importing()">
+        <hermes-icon name="upload" [size]="13" />
+        {{ 'CONTROLS.SETTINGS.IMPORT' | translate }}
+        <input class="sr-only" type="file" accept=".xlsx,.xlsm" [disabled]="importing()" (change)="onFile($event)" />
+      </label>
+    }
+  </div>
+
+  @if (preview(); as p) {
+    <section class="settings-preview" [attr.aria-label]="'CONTROLS.SETTINGS.PREVIEW' | translate">
+      <h3 class="eyebrow">{{ 'CONTROLS.SETTINGS.PREVIEW' | translate }}</h3>
+      <hermes-reference-tables-change [controlId]="d.control_id" [preview]="p" (saved)="onSaved($event)" (dismissed)="preview.set(null)" />
+    </section>
+  }
+
+  @for (sheet of sheets(); track sheet.name) {
+    <section class="settings-sheet">
+      <h3>
+        {{ sheet.name }}
+        <span class="chip mono">{{ sheet.rows.length | hNumber }}</span>
+      </h3>
+      @if (!sheet.rows.length) {
+        <p class="empty">{{ 'CONTROLS.SETTINGS.EMPTY_SHEET' | translate }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                @for (c of sheet.columns; track c) {
+                  <th scope="col">{{ c }}</th>
+                }
+                <th scope="col">{{ 'CONTROLS.SETTINGS.ACTIVE' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of sheet.rows; track $index) {
+                <tr [class.inactive]="row[active] === 'False'">
+                  @for (c of sheet.columns; track c) {
+                    <td>{{ row[c] }}</td>
+                  }
+                  <td>{{ (row[active] === 'False' ? 'COMMON.NO' : 'COMMON.YES') | translate }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+}

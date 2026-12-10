@@ -324,6 +324,33 @@
       "LAUNCHING": "Launching…",
       "LAUNCHED": "Execution {{run}} queued",
       "LAUNCH_ERROR": "Could not launch the execution."
+    },
+    "SETTINGS": {
+      "TAB": "Settings",
+      "INTRO": "Settings tables read by the control, stored with version {{version}}. A run without a settings file uses these tables.",
+      "NOT_STORED": "No table is stored with version {{version}}: the settings still come from the file uploaded at each run. Import a Setting workbook to store them.",
+      "IMPORT": "Import a Setting workbook",
+      "IMPORT_ERROR": "The import failed.",
+      "LOAD_ERROR": "The settings tables are not available.",
+      "PREVIEW": "Proposed change",
+      "ERRORS": "{{n}} error(s) to fix before saving:",
+      "NO_CHANGE": "No change from the stored settings.",
+      "CHANGES": "{{n}} row(s) changed from version {{version}}",
+      "CHANGE": "Change",
+      "SHEET": "Sheet",
+      "RULE": "Rule",
+      "BEFORE": "Before",
+      "AFTER": "After",
+      "KIND": {
+        "added": "Added",
+        "changed": "Changed",
+        "removed": "Removed"
+      },
+      "MORE": "and {{n}} more row(s)",
+      "ADMIN_ONLY": "Only administrators can save a settings change.",
+      "CONFIRM": "Confirm and save",
+      "ACTIVE": "Active",
+      "EMPTY_SHEET": "No row in this sheet."
     }
   }
 }

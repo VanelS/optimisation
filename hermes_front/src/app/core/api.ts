@@ -123,6 +123,23 @@ export class Api {
   ): Observable<DryRunResult> {
     return this.http.post<DryRunResult>(`${this.base}/controls/${enc(id)}/dry-run`, body);
   }
+  /** Settings tables stored with the champion version. */
+  getReferenceTables<T = Json>(id: string): Observable<T> {
+    return this.http.get<T>(`${this.base}/controls/${enc(id)}/reference-tables`);
+  }
+  /** Diff and errors of a workbook import or of row operations. Saves nothing. */
+  previewReferenceTables<T = Json>(id: string, input: { file?: File; operations?: unknown[] }): Observable<T> {
+    const form = new FormData();
+    if (input.file) form.append('file', input.file);
+    if (input.operations) form.append('operations', JSON.stringify(input.operations));
+    return this.http.post<T>(`${this.base}/controls/${enc(id)}/reference-tables/preview`, form);
+  }
+  saveReferenceTables(
+    id: string,
+    body: { tables: Record<string, Record<string, string>[]>; base_version: string | null; make_champion: boolean },
+  ): Observable<ControlVersionResponse> {
+    return this.http.post<ControlVersionResponse>(`${this.base}/controls/${enc(id)}/reference-tables`, body);
+  }
   suggestRules<T = Json>(id: string, form: FormData): Observable<T> {
     return this.http.post<T>(`${this.base}/controls/${enc(id)}/suggest-rules`, form);
   }

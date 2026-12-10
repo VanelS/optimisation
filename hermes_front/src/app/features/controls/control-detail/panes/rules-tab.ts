@@ -19,8 +19,9 @@ import { JudgeRule, describeConditions, isRuleEnabled, ruleConditions, ruleMode 
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { ControlDetailStore } from '../control-detail.store';
 import { errorDetail } from './pane-utils';
+import { SettingsPane } from './settings-pane';
 
-type SubTab = 'analysis' | 'categorization';
+type SubTab = 'analysis' | 'categorization' | 'settings';
 
 /** A change that creates a new version, awaiting confirmation. */
 type PendingChange =
@@ -36,6 +37,7 @@ type PendingChange =
     SpinnerComponent,
     ConfirmDialogComponent,
     CategorizationRulesPanel,
+    SettingsPane,
     ...FORMAT_PIPES,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

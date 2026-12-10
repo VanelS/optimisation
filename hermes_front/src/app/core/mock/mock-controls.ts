@@ -524,6 +524,139 @@ function launch(id: string, body: Json) {
 // ---------------------------------------------------------------- routes
 
 /** Resolves `params[0]` to a control (404 otherwise); `body` defaults to `{}`. */
+// =====================================================================================
+// Settings tables stored with the champion version (/controls/{id}/reference-tables)
+// =====================================================================================
+
+type RefRow = Record<string, string>;
+type RefTables = Record<string, RefRow[]>;
+const BU2 = 'eMatch - Business unit 2 - Full name';
+const BU3 = 'eMatch - Business unit 3 - Full name';
+const BU5 = 'eMatch - Business unit 5 - Domain name';
+const REF_SHEETS: Record<string, { columns: string[]; key: string[]; required: string[] }> = {
+  DefaultService_BU_Section: {
+    columns: [BU2, BU3, BU5, 'Section', 'Section label', 'Service', 'Comment', 'Financing Tick', 'Mode'],
+    key: [BU2, BU3, BU5, 'Section', 'Section label'],
+    required: ['Service'],
+  },
+  Default_EntityService: {
+    columns: ['Entity', 'Followed', 'Default Comment', 'Default Service', 'Mode'],
+    key: ['Entity'],
+    required: ['Entity', 'Default Service'],
+  },
+  Section_Type_NotEligible: { columns: ['Section type', 'Reference source', 'Eligible'], key: ['Section type', 'Reference source'], required: ['Eligible'] },
+  Manager_List_PortoSide: { columns: ['Manager', 'Code_UO', 'Label UO', 'Long Label'], key: ['Code_UO'], required: ['Manager', 'Code_UO'] },
+};
+const refRow = (sheet: string, values: Record<string, string | undefined>): RefRow => ({
+  ...Object.fromEntries(REF_SHEETS[sheet].columns.map((c) => [c, values[c] ?? ''])),
+  Active: values['Active'] ?? 'True',
+});
+const REF_SEED: RefTables = {
+  DefaultService_BU_Section: [
+    { [BU2]: 'INACTIF', Service: 'HP', Comment: 'HP - BU2 = INACTIF', Mode: 'Force' },
+    { [BU2]: 'Pole BGC', Service: 'CMFR', Mode: 'CMF/CMFR' },
+    { [BU3]: 'Global Markets', Service: 'CMFR', Mode: 'CMF/CMFR' },
+    { [BU3]: 'Global Trade', Service: 'CMF', 'Financing Tick': 'True', Mode: 'CMF/CMFR' },
+    { [BU5]: 'Pole Paiements', Service: 'HP', Comment: 'HP - BU5 = Pole Paiements', Mode: 'Force' },
+    { Section: '2F1', Service: 'CMFR', Comment: 'CMFR - 2F1 Followed due to OSI reco', Mode: 'Force' },
+    { 'Section label': 'Titre de PART', Service: 'HP', Comment: 'HP - Titres de participations', Mode: 'Force' },
+  ].map((r) => refRow('DefaultService_BU_Section', r)),
+  Default_EntityService: [
+    { Entity: 'NX', Followed: 'True', 'Default Service': 'CMF', Mode: 'CMF/CMFR' },
+    { Entity: 'PA', Followed: 'True', 'Default Service': 'PnL-BS-PA', Mode: 'CMF/CMFR' },
+    { Entity: 'NX253', Followed: 'False', 'Default Comment': 'HP - Entity desactivated', 'Default Service': 'HP', Mode: 'Force' },
+  ].map((r) => refRow('Default_EntityService', r)),
+  Section_Type_NotEligible: [
+    { 'Section type': 'Reporting', Eligible: 'False' },
+    { 'Section type': 'Technique', Eligible: 'False' },
+    { 'Reference source': 'eMATCH', Eligible: 'False' },
+  ].map((r) => refRow('Section_Type_NotEligible', r)),
+  Manager_List_PortoSide: [
+    { Manager: 'M. Okafor', Code_UO: 'SN98560131', 'Label UO': 'PT-BSA-FIN-FDI CCC EMCO', 'Long Label': 'PT-BSA-FIN-FDI CCC GLOBAL MARKETS EQUITY' },
+    { Manager: 'A. Piedade', Code_UO: 'SN32070464', 'Label UO': 'PT-BSA-FIN-FDI CCC APAC', 'Long Label': 'PT-BSA-FIN-FDI CCC INT APAC' },
+  ].map((r) => refRow('Manager_List_PortoSide', r)),
+};
+
+function refTablesOf(c: ControlSummary): RefTables {
+  const doc = championDoc(c);
+  if (doc && !doc['reference_tables'] && c.control_id === 'section_setting') doc['reference_tables'] = structuredClone(REF_SEED);
+  return structuredClone((doc?.['reference_tables'] as RefTables | undefined) ?? Object.fromEntries(Object.keys(REF_SHEETS).map((s) => [s, []])));
+}
+
+const refKey = (sheet: string, row: RefRow) => REF_SHEETS[sheet].key.map((c) => (row[c] ?? '').toUpperCase()).join('|');
+const refKeyLabel = (sheet: string, row: RefRow) =>
+  REF_SHEETS[sheet].key
+    .filter((c) => row[c])
+    .map((c) => `${c} = ${row[c]}`)
+    .join(' · ') || '(ligne sans critère)';
+
+function refDiff(before: RefTables, after: RefTables): Json[] {
+  const changes: Json[] = [];
+  for (const sheet of Object.keys(REF_SHEETS)) {
+    const old = new Map((before[sheet] ?? []).map((r) => [refKey(sheet, r), r]));
+    const next = new Map((after[sheet] ?? []).map((r) => [refKey(sheet, r), r]));
+    for (const [key, row] of next) {
+      const previous = old.get(key);
+      const columns = previous ? [...REF_SHEETS[sheet].columns, 'Active'].filter((c) => previous[c] !== row[c]) : [];
+      if (!previous) changes.push({ sheet, change: 'added', key: refKeyLabel(sheet, row), before: null, after: row });
+      else if (columns.length) changes.push({ sheet, change: 'changed', key: refKeyLabel(sheet, row), before: previous, after: row, columns });
+    }
+    for (const [key, row] of old) if (!next.has(key)) changes.push({ sheet, change: 'removed', key: refKeyLabel(sheet, row), before: row, after: null });
+  }
+  return changes;
+}
+
+function refErrors(tables: RefTables): string[] {
+  const errors: string[] = [];
+  for (const [sheet, spec] of Object.entries(REF_SHEETS))
+    (tables[sheet] ?? []).forEach((row, i) => {
+      for (const c of spec.required) if (!row[c]) errors.push(`${sheet}, ligne ${i + 1} : « ${c} » est obligatoire.`);
+      if (!spec.key.some((c) => row[c])) errors.push(`${sheet}, ligne ${i + 1} : aucun critère renseigné (${spec.key.join(', ')}).`);
+    });
+  return errors;
+}
+
+/** Row operations, like the back end: one row per match, or an error. A file import cannot be parsed here, so it proposes a fixed edit. */
+function refPreview(c: ControlSummary, body: unknown): Json {
+  const current = refTablesOf(c);
+  const proposed = structuredClone(current);
+  const errors: string[] = [];
+  const raw = body instanceof FormData ? body.get('operations') : null;
+  const operations: Json[] =
+    typeof raw === 'string'
+      ? (JSON.parse(raw) as Json[])
+      : [
+          { op: 'update', sheet: 'DefaultService_BU_Section', match: { Section: '2F1' }, row: { Service: 'CMF', Comment: 'CMF - 2F1' } },
+          { op: 'add', sheet: 'DefaultService_BU_Section', row: { [BU3]: 'Real Assets', Service: 'CMF', 'Financing Tick': 'True', Mode: 'CMF/CMFR' } },
+        ];
+  operations.forEach((o, i) => {
+    const sheet = String(o['sheet']);
+    const spec = REF_SHEETS[sheet];
+    if (!spec) return void errors.push(`Opération ${i + 1} : feuille inconnue « ${sheet} ».`);
+    const row = (o['row'] ?? {}) as RefRow;
+    const match = (o['match'] ?? {}) as RefRow;
+    const unknown = [...Object.keys(row), ...Object.keys(match)].filter((col) => !spec.columns.includes(col));
+    if (unknown.length) return void errors.push(`Opération ${i + 1} : colonne inconnue dans ${sheet} : ${unknown.join(', ')}.`);
+    if (o['op'] === 'add') return void proposed[sheet].push(refRow(sheet, row));
+    const found = proposed[sheet].filter((r) => Object.keys(match).length && Object.entries(match).every(([col, v]) => (r[col] ?? '').toUpperCase() === String(v).toUpperCase()));
+    if (found.length !== 1) return void errors.push(`Opération ${i + 1} : ${found.length} ligne(s) correspondent dans ${sheet} ; une seule attendue.`);
+    if (o['op'] === 'update') Object.assign(found[0], row);
+    else found[0]['Active'] = o['op'] === 'activate' ? 'True' : 'False';
+  });
+  return { base_version: c.champion, tables: proposed, diff: refDiff(current, proposed), errors: [...errors, ...refErrors(proposed)] };
+}
+
+function refSave(c: ControlSummary, body: Json) {
+  if (MOCK_USER.role !== 'admin') return fail(403, 'Seuls les administrateurs peuvent modifier le paramétrage.');
+  if (body['base_version'] !== c.champion)
+    return fail(409, `Le paramétrage a changé depuis l'aperçu (version ${c.champion}, aperçu sur ${String(body['base_version'])}). Recharger puis recommencer.`);
+  const tables = body['tables'] as RefTables;
+  const errors = refErrors(tables);
+  if (errors.length) return fail(422, errors.join(' '));
+  refTablesOf(c);
+  return saveVersion(c, { ...championDoc(c)!, reference_tables: tables }, !!body['make_champion']);
+}
+
 const withControl =
   (handle: (c: ControlSummary, ctx: MockContext) => unknown) =>
   (ctx: MockContext): unknown => {
@@ -532,6 +665,30 @@ const withControl =
   };
 
 export const controlsMocks: MockRoute[] = [
+  // ---- Settings tables ----
+  {
+    method: 'GET',
+    path: /^\/controls\/([^/]+)\/reference-tables$/,
+    handle: withControl((c) => {
+      const stored = !!championDoc(c)?.['reference_tables'] || c.control_id === 'section_setting';
+      return {
+        control_id: c.control_id,
+        version: c.champion,
+        tables: refTablesOf(c),
+        sheets: Object.fromEntries(Object.entries(REF_SHEETS).map(([name, spec]) => [name, spec.columns])),
+        stored,
+      };
+    }),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/reference-tables\/preview$/,
+    handle: (ctx) => {
+      const c = findControl(ctx.params[0]);
+      return c ? refPreview(c, ctx.body) : controlNotFound(ctx.params[0]);
+    },
+  },
+  { method: 'POST', path: /^\/controls\/([^/]+)\/reference-tables$/, handle: withControl((c, { body }) => refSave(c, body as Json)) },
   // ---- Versions ----
   {
     method: 'GET',
