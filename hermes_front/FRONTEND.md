@@ -86,8 +86,8 @@ Key architectural traits (all verified in code):
 |---|---|---|
 | Angular (`@angular/core`, `common`, `compiler`, `forms`, `platform-browser`, `router`) | `^21.0.6` | Framework |
 | `@angular/cdk` | `^21.0.0` | Used for `A11yModule` focus trap (`cdkTrapFocus`) in `features/disposition/disposition-panel.ts` and `features/executions/categorization-evaluations/evaluation-panel.ts`. Only these two imports were found. |
-| `@bpce/neo-ng` | `^20.3.0` | BPCE "Neo" UI kit. Only `@bpce/neo-ng/icon` (`NeoIconComponent`) is imported in the sources (17 files). |
-| `@bpce/design-tokens` | `^5.10.0` | Imported in `src/styles.scss`: `web/css/variables.css` and the icon font `web/assets/fonts/icons/symbols_89C3.css` |
+| `@MyCompany/neo-ng` | `^20.3.0` | MyCompany "Neo" UI kit. Only `@MyCompany/neo-ng/icon` (`NeoIconComponent`) is imported in the sources (17 files). |
+| `@MyCompany/design-tokens` | `^5.10.0` | Imported in `src/styles.scss`: `web/css/variables.css` and the icon font `web/assets/fonts/icons/symbols_89C3.css` |
 | `@ngx-translate/core` | `^17.0.0` | i18n (`TranslatePipe`, `TranslateService`) |
 | `@ngx-translate/http-loader` | `^17.0.0` | Loads `/i18n/{lang}.json` |
 | `rxjs` | `~7.8.0` | Async streams (HTTP, routing events) |
@@ -113,13 +113,13 @@ Key architectural traits (all verified in code):
 | Node / npm | Package manager `npm@10.9.2` (`packageManager`). Jenkins node label `node22.16.0-npm10.9.2`. Docker build image `ubi9/nodejs-20`. No `engines` field. | `package.json`, `Jenkinsfile`, `Dockerfile` |
 | Architecture style | Standalone components only (ESLint rule bans `NgModule`), signals, lazy routes | `eslint.config.js`, `src/app/app.routes.ts` |
 | NgModules | None in the source. One ESLint rule forbids them. | `eslint.config.js` |
-| UI libraries | `@bpce/neo-ng` (icons only), Angular CDK (focus trap only). **No** Angular Material, Bootstrap, Tailwind or PrimeNG. | `package.json`, grep of imports |
+| UI libraries | `@MyCompany/neo-ng` (icons only), Angular CDK (focus trap only). **No** Angular Material, Bootstrap, Tailwind or PrimeNG. | `package.json`, grep of imports |
 | State management | Services with signals. No NgRx. `ControlDetailStore` is a component-scoped injectable. | `src/app/features/controls/control-detail/control-detail.store.ts` |
 | Charts | No chart library. Hand-drawn inline SVG components. | `src/app/features/analytics/*.ts` |
 | Testing | Vitest (unit) + Playwright (e2e). No Karma/Jasmine/Jest/Cypress config. | `angular.json`, `playwright.config.ts` |
 | Lint / format | ESLint 9 flat config; Prettier settings in `package.json`; `.editorconfig` (UTF-8, 2 spaces, single quotes in TS) | `eslint.config.js`, `.editorconfig` |
 | Git hooks | `.githooks/pre-commit` runs `validate.mjs --fast --staged`; `pre-push` runs `validate.mjs --full --range`; installed by the `prepare` script | `.githooks/*`, `scripts/install-hooks.mjs` |
-| CI | `Jenkinsfile` (BPCE shared library): checkout, Sonar, Checkmarx SAST/SCA, OpenShift image build | `Jenkinsfile` |
+| CI | `Jenkinsfile` (MyCompany shared library): checkout, Sonar, Checkmarx SAST/SCA, OpenShift image build | `Jenkinsfile` |
 | Fonts | Google Fonts `@import`: Schibsted Grotesk, Hanken Grotesk, IBM Plex Mono | `src/styles.scss:9` |
 
 ### 2.4 Notes on `README.md`
@@ -651,7 +651,7 @@ Front-end specifics:
 
 - `LoginComponent.onSso()` waits 200 ms and calls `Authenticate.login()` which sets `window.location.href = {apiUrl}/login`.
 - The back end issues the cookies; the front never handles tokens. Cookie names come from back-end settings: `hermes_session` (session) and `hermes_csrf` (CSRF) (`hermes_back/app/config.py:42,47`).
-- In `Sso.authenticateAndLoad()`, the user's roles are the `BPCE-PrflFedrIden` claim plus the server-resolved `role`; the user is accepted only if one of `environment.USER`, `USER_MANAGER`, `ADMIN`, `controller`, `manager`, `admin` matches, else the app redirects to `/login?error=unauthorized`.
+- In `Sso.authenticateAndLoad()`, the user's roles are the `MyCompany-PrflFedrIden` claim plus the server-resolved `role`; the user is accepted only if one of `environment.USER`, `USER_MANAGER`, `ADMIN`, `controller`, `manager`, `admin` matches, else the app redirects to `/login?error=unauthorized`.
 - After a lock and re-authentication, `SessionCoordinator.reconnect()` saves the current URL (`localStorage` `returnUrl` and `sessionStorage` `hermes-return-url`), sets state `reauthenticating`, and navigates to `{apiUrl}/login`. If the API origin differs from the page origin it also appends `?returnUrl=...`.
 
 Back-end counterpart: `hermes_back/app/api/auth.py` (`/login`, `/openid`, `/me`, `/logout`). With `IS_DEV_MODE` the back end bypasses OAuth and creates a session for a fake `dev-user`; `get_current_user` also returns a fake admin in dev mode (`hermes_back/app/services/auth/security.py`).
@@ -747,7 +747,7 @@ The back-end routers for those other writes depend on `get_current_user` (sessio
 | Language | SCSS (`schematics: component: style: scss`; `inlineStyleLanguage: scss`) | `angular.json` |
 | Global entry | `src/styles.scss` (1,016 lines) | `angular.json` `styles` |
 | Design tokens | Two parallel sources: (1) SCSS variables in `src/styles/_charte.scss`, imported per component with `@use 'src/styles/charte' as c;` (header comment says so); (2) CSS custom properties on `:root` in `src/styles.scss` (lines 36-121) | `src/styles/_charte.scss`, `src/styles.scss` |
-| BPCE tokens | `@bpce/design-tokens/web/css/variables.css` and the icon font `symbols_89C3.css` are imported in `styles.scss` (lines 12-13) | `src/styles.scss` |
+| MyCompany tokens | `@MyCompany/design-tokens/web/css/variables.css` and the icon font `symbols_89C3.css` are imported in `styles.scss` (lines 12-13) | `src/styles.scss` |
 | Frameworks | **No** Tailwind, **no** Angular Material theme, **no** Bootstrap | `package.json` |
 | Component styles | Per-component `.scss` via `styleUrl(s)`, some inline styles (e.g. `DashboardStatusPillComponent`, analytics charts) | component files |
 | Theme file name | `_charte.scss`, "Charte graphique (inspiration MySecondCompany)" | `src/styles/_charte.scss:2` |
@@ -866,7 +866,7 @@ Scale (SCSS): `$t-h1 28px`, `$t-h2 24px`, `$t-title 22px`, `$t-lg 18px`, `$t-bas
 
 | Asset | Location | Use |
 |---|---|---|
-| Icon component | `NeoIconComponent` from `@bpce/neo-ng/icon` (17 files); icon font `symbols_89C3.css` from `@bpce/design-tokens` | Icons across list, detail, panels |
+| Icon component | `NeoIconComponent` from `@MyCompany/neo-ng/icon` (17 files); icon font `symbols_89C3.css` from `@MyCompany/design-tokens` | Icons across list, detail, panels |
 | Inline SVG | Navigation icons as `d` path strings in `HomeComponent`; flags in `language-switcher.component.html`; all charts | Sidebar, language switch, analytics |
 | Logos | `public/logo_hermes.png`, `public/logo_hermes.svg`, `public/old_logo_hermes.png` | Login/SSO card, `app-hermes-mark`, favicon link (`index.html` uses `/logo_hermes.png`) |
 | Favicon | `public/favicon.ico` | Present in `public/` (the `<link rel="icon">` in `index.html` points to the PNG logo, not the `.ico`) |
@@ -908,7 +908,7 @@ Legend: **Auth** = the router carries `Depends(get_current_user)` (session cooki
 |---|---|---|---|---|---|---|---|
 | GET | `/api/login` | `Authenticate.login()` (`services/authenticate.ts`), `SessionCoordinator.reconnect()` (browser navigation, not XHR) | `auth.py` `login` | public | none | 302 redirect | Start OIDC (dev mode: creates a dev session) |
 | GET | `/api/openid` | none (IdP callback, browser) | `auth.py` `auth` | public | `code`, `state` | 302 to `{APP_ORIGINS}/sso` + cookies | OIDC callback, creates session |
-| GET | `/api/me` | `Authenticate.me()` | `auth.py` `me` | cookie | none | user claims + `role`, `profiles`, `can_switch_view`, `BPCE-PrflFedrIden` | Current user (`Cache-Control: no-store`) |
+| GET | `/api/me` | `Authenticate.me()` | `auth.py` `me` | cookie | none | user claims + `role`, `profiles`, `can_switch_view`, `MyCompany-PrflFedrIden` | Current user (`Cache-Control: no-store`) |
 | POST | `/api/logout` | `Authenticate.logout()` | `auth.py` `logout` | cookie + CSRF | `{}` | 302 to `{APP_ORIGINS}/login`, cookies deleted | End session |
 | GET | `/api/session` | `SessionCoordinator.checkSession()` | `session.py` `session_status` | cookie | none | `{status, user, idle_expires_at, absolute_expires_at}` or 401 `{status: absent\|locked\|revoked\|expired}` | Session state |
 | POST | `/api/session/refresh` | `SessionCoordinator.refresh()` | `session.py` `refresh` | cookie + CSRF | `{}` | `{status:'active', user}` | Rotate refresh token, extend idle window |
@@ -1296,7 +1296,7 @@ Two-stage image:
 
 ### 11.6 CI/CD (`Jenkinsfile`)
 
-BPCE shared-library pipeline (`@Library('ulg-jenkinssharedlibs@master')`). For all branches (and `.*master`) the stages are: `cleanws`, `checkout`, `variabilisation`, `QA Quality Analysis` (Sonar scanner), `Sast Security Analysis` and `Sca Security Analysis` (Checkmarx), `prepareBuildImage`, `buildImage` (OpenShift). Parameters include `APPLICATION_NAME: 'nxixb-hermes-front'`, `MS_TRIGRAMME: 'ixb'`, `ocp_build_size: 'XXL'`, `osaScan: true`. The Jenkinsfile still carries template residue: `CheckmarxTeamFullName` and `applicationXLD` contain the literal `[CIA_CODE]` (the file says "WARNING: CHANGE CIA CODE AND APP NAME"), and `shareLibsByStage` maps `build`, `pytest` and `deployPypi` to Python helpers and uses `Sonar.sonarPy` for the QA stage, although this is an Angular project. The `build`, `pytest` and `deployPypi` stages are not listed in `stagesByBranches`. **No stage runs `npm test`, `npm run lint`, or Playwright** (**Not found in the code**; the Angular build happens inside the Docker build through `npm run build`). A deployment stage is **Not found in the code**: `stagesByBranches` ends at `buildImage`, while `applicationXLD`/`XLD` are present only as parameters.
+MyCompany shared-library pipeline (`@Library('ulg-jenkinssharedlibs@master')`). For all branches (and `.*master`) the stages are: `cleanws`, `checkout`, `variabilisation`, `QA Quality Analysis` (Sonar scanner), `Sast Security Analysis` and `Sca Security Analysis` (Checkmarx), `prepareBuildImage`, `buildImage` (OpenShift). Parameters include `APPLICATION_NAME: 'nxixb-hermes-front'`, `MS_TRIGRAMME: 'ixb'`, `ocp_build_size: 'XXL'`, `osaScan: true`. The Jenkinsfile still carries template residue: `CheckmarxTeamFullName` and `applicationXLD` contain the literal `[CIA_CODE]` (the file says "WARNING: CHANGE CIA CODE AND APP NAME"), and `shareLibsByStage` maps `build`, `pytest` and `deployPypi` to Python helpers and uses `Sonar.sonarPy` for the QA stage, although this is an Angular project. The `build`, `pytest` and `deployPypi` stages are not listed in `stagesByBranches`. **No stage runs `npm test`, `npm run lint`, or Playwright** (**Not found in the code**; the Angular build happens inside the Docker build through `npm run build`). A deployment stage is **Not found in the code**: `stagesByBranches` ends at `buildImage`, while `applicationXLD`/`XLD` are present only as parameters.
 
 ---
 
