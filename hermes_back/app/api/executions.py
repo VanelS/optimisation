@@ -17,6 +17,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
 
+from app.api import categorization_evaluations
 from app.api.deps import AppContext, context
 from app.api.schemas import (
     ArtifactEntry,
@@ -45,8 +46,9 @@ from app.api.schemas import (
     SSRowDiagnostic,
     SSRuleDiag,
     SSViewMeta,
+    StepProgress,
 )
-from app.core import control_store, repository, tracking
+from app.core import control_store, progress, repository, tracking
 from app.core.database import get_connection
 from app.core.scope import Scope, ensure_in_scope, get_scope, get_user_responsible_controls
 from app.core.utils_io import PathOutsideScopeError, confine, validate_identifier
@@ -61,7 +63,8 @@ from app.schemas.ai import (
     ChatContextServiceBreakdown,
     ChatContextSummary,
 )
-from app.services import audit_queries
+from app.services import audit_queries, row_audit_detail
+from app.services.audit_availability import audit_available
 from app.services.auth.security import get_current_user
 from app.services.execution_manifest import prepare_replay_params, verify_execution_capture
 from app.services.history_store import append_event, occurrence_id
@@ -157,10 +160,24 @@ def get_execution(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) 
     found = repository.get_execution(ctx.db_path, run_id)
     ensure_in_scope(found, scope, ctx.controls_root)
     assert found is not None
-    found["sends"] = repository.list_sends(ctx.db_path, run_id)
+    # SendSummary forbids extra fields: expose only its shape, `target` being the recipient.
+    found["sends"] = [
+        {"send_id": send["send_id"], "status": send["status"], "sent_at": send["sent_at"], "recipient": send["target"]}
+        for send in repository.list_sends(ctx.db_path, run_id)
+    ]
     found["is_terminal"] = found["status"] in repository.TERMINAL_STATUSES
     found["mlflow_trace_url"] = tracking.trace_url(found.get("mlflow_trace_id"))
+    found["steps"] = repository.list_steps(ctx.db_path, run_id)
+    found.update(progress.summarize(found["steps"], found["status"]))
     return _public_execution(found)
+
+
+@router.get("/{run_id}/steps", response_model=list[StepProgress], status_code=status.HTTP_200_OK)
+def get_execution_steps(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) -> list[dict[str, Any]]:
+    """Étapes et sous-étapes du run, dans l'ordre de déclaration."""
+    found = repository.get_execution(ctx.db_path, run_id)
+    ensure_in_scope(found, scope, ctx.controls_root)
+    return repository.list_steps(ctx.db_path, run_id)
 
 
 def _public_execution_manifest(manifest: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -229,6 +246,7 @@ def _sanitize_audit_value(value: Any) -> Any:
 
 def _public_execution(found: dict[str, Any]) -> dict[str, Any]:
     public = dict(found)
+    public["audit_available"] = audit_available(found)
     if isinstance(found.get("transform_metrics"), dict):
         public["transform_metrics"] = dict(found["transform_metrics"])
         manifest = found["transform_metrics"].get("execution_manifest")
@@ -1535,6 +1553,42 @@ def audit_parcours_ligne(run_id: str, row_uid: str, request: Request, ctx: Conte
         return audit_queries.parcours_ligne(root, reference, row_uid, include_sensitive=False, **params)
 
 
+@router.get("/{run_id}/rows/{identity_key}/audit-detail", summary="Dossier d'anomalie d'une occurrence jugée")
+def row_audit_detail_route(
+    run_id: str,
+    identity_key: str,
+    ctx: Context,
+    rule_name: Annotated[str, Query(max_length=200)] = "",
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    evaluations_offset: Annotated[int, Query(ge=0)] = 0,
+    links_offset: Annotated[int, Query(ge=0)] = 0,
+    scope: Scope = Depends(get_scope),
+) -> dict[str, Any]:
+    """Valeurs, trace de contrôle et dossier de catégorisation liés ; 404 occurrence absente, 409 ambiguë."""
+    with _audit_errors():
+        found, root = _run_context(ctx, run_id, scope)
+        processed = Path(found["processed_path"]) if found.get("processed_path") else _processed_parquet(root)
+        try:
+            return row_audit_detail.build_row_audit_detail(
+                root,
+                found,
+                processed,
+                identity_key,
+                rule_name,
+                limit=limit,
+                evaluations_offset=evaluations_offset,
+                links_offset=links_offset,
+            )
+        except row_audit_detail.OccurrenceAmbiguousError as error:
+            raise HTTPException(
+                status_code=409, detail={"code": "occurrence_ambiguous", "message": "Occurrence ambiguë pour cette règle."}
+            ) from error
+        except row_audit_detail.OccurrenceNotFoundError:
+            pass
+    # Raised outside _audit_errors, which would relabel any 404 as an unavailable run.
+    raise HTTPException(status_code=404, detail={"code": "occurrence_not_found", "message": "Occurrence introuvable pour cette règle."})
+
+
 @router.get("/{run_id}/audit/lignes-par-regle/{regle_id}", summary="Attributions effectives d'une règle")
 def audit_lignes_par_regle(run_id: str, regle_id: str, request: Request, ctx: Context, scope: Scope = Depends(get_scope)) -> dict[str, Any]:
     """Producteurs/bénéficiaires ; dimension (macro/sous_macro), limit, offset. Pas les simples propositions."""
@@ -1978,3 +2032,7 @@ def get_chat_context(run_id: str, ctx: Context, scope: Scope = Depends(get_scope
     """
     _found, directory = _ss_validate_run(ctx, run_id, scope)
     return _build_chat_context(directory)
+
+
+# Nested last: inherits this router's prefix and authentication dependency.
+router.include_router(categorization_evaluations.router)
