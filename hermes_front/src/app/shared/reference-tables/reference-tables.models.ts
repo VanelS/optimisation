@@ -31,14 +31,6 @@ export interface ReferenceTablesPreview {
   errors: string[];
 }
 
-/** One row operation, as the assistant proposes it; the back end validates it like an import. */
-export interface ReferenceOperation {
-  op: 'add' | 'update' | 'deactivate' | 'activate';
-  sheet: string;
-  match?: ReferenceRow;
-  row?: ReferenceRow;
-}
-
 export const ACTIVE_COLUMN = 'Active';
 
 /** "Service: HP · Mode: Force" for the given columns (or every non-empty one), skipping blanks. */

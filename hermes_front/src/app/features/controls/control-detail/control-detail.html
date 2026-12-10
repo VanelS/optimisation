@@ -102,6 +102,16 @@
   }
 </section>
 
+<!-- One assistant for every tab, docked beside the page; `?assistant=1` shows it inline in Results. -->
+@if (store.control() && !assistantOpen()) {
+  <hermes-execution-chat
+    [runId]="store.lastRunId()"
+    [controlId]="store.controlId()"
+    [docked]="true"
+    (settingsSaved)="store.refreshControl()"
+  />
+}
+
 @if (launchOpen() && store.control()) {
   <hermes-launch-drawer [periodKey]="period()" (closed)="closeLaunch()" />
 }

@@ -101,6 +101,4 @@
     <h2 class="eyebrow card-title">{{ 'CONTROLS.RESULTS.ASSISTANT' | translate }}</h2>
     <hermes-execution-chat [runId]="store.lastRunId()" [controlId]="store.controlId()" [embedded]="true" />
   </section>
-} @else {
-  <hermes-execution-chat [runId]="store.lastRunId()" [controlId]="store.controlId()" />
 }

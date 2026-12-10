@@ -16,6 +16,7 @@ import { ActivatedRoute, ParamMap } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { catchError, filter, map, of, switchMap, tap } from 'rxjs';
 import { Api, saveBlob } from '../../../core/api';
+import { PageContextService } from '../../../core/page-context.service';
 import { ToastService } from '../../../core/toast.service';
 import { UrlStateService } from '../../../services/url-state.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
@@ -231,7 +232,37 @@ export class SectionSettingResults {
         }
       });
 
-    this.destroyRef.onDestroy(() => clearTimeout(this.timer));
+    // What the assistant may read about this screen: the open control, its filters, the
+    // selection, and the full diagnostic of the rows the user has expanded.
+    const pageContext = inject(PageContextService);
+    effect(() => {
+      const view = this.view();
+      const page = this.page();
+      pageContext.set(
+        'results',
+        view && page
+          ? {
+              run_id: this.runId(),
+              view: view.label,
+              control: this.family()?.label ?? null,
+              status_filter: this.status() || 'all',
+              failing_rule_filter: this.koRules(),
+              search: this.search() || null,
+              column_filters: this.filters(),
+              rows_matching: page.total,
+              sections_on_page: page.rows.map((r) => this.keyOf(r)).filter(Boolean),
+              selected_count: this.selectedCount(),
+              selected_sections: this.allFiltered() ? 'all rows matching the filters' : [...this.selected()].slice(0, 200),
+              expanded_sections: [...this.expanded()].map((i) => page.rows[i] && this.diagnostic(page.rows[i])).filter(Boolean),
+            }
+          : null,
+      );
+    });
+
+    this.destroyRef.onDestroy(() => {
+      clearTimeout(this.timer);
+      pageContext.set('results', null);
+    });
   }
 
   private applyUrl(params: ParamMap, meta: SSResultsMeta): void {

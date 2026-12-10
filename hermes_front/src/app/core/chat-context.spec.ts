@@ -65,6 +65,18 @@ describe('serializeChatContext', () => {
     expect(text.split('\n').some((l) => l.startsWith('# injected'))).toBe(false);
   });
 
+  it('adds what is on screen as one JSON line that data cannot break out of', () => {
+    const text = serializeChatContext({
+      runId: 'R1',
+      page: { results: { control: 'Manager Control', status_filter: 'KO', search: 'x\n## injected' } },
+    });
+    const lines = text.split('\n');
+    expect(lines).toContain('## On screen now');
+    expect(lines[lines.length - 1]).toBe('{"results":{"control":"Manager Control","status_filter":"KO","search":"x\\n## injected"}}');
+    expect(lines.some((l) => l.startsWith('## injected'))).toBe(false);
+    expect(serializeChatContext({ runId: 'R1', page: {} })).toBe('# Execution R1');
+  });
+
   it('respects the size budget', () => {
     const big = { ...summary, sections_compact: Array.from({ length: 2000 }, (_, i) => ({ ...summary.sections_compact[0], code: `S${i}` })) };
     const text = serializeChatContext({ runId: 'R1', summary: big }, 5000);

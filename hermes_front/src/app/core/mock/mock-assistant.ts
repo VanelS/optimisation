@@ -80,6 +80,36 @@ function chatAnswer(question: string, context: string, mode: string): string {
       '[p1: execution=' + run + '; scope=result; tool=row_journey]',
     ].join('\n');
   }
+  // The two kinds of proposal the real assistant can add to an answer (see core/assistant-blocks.ts).
+  const action = (value: unknown) => `\n<<<HERMES_ACTION>>>\n${JSON.stringify(value)}\n<<<END_HERMES_ACTION>>>`;
+  if (/r[èe]gle :|rule:|param[ée]trage|setting/i.test(question)) {
+    return (
+      'I can propose this change to the settings. It sets the service of section **2F1** to HP and adds a rule for ' +
+      'Business unit 3 "Real Assets". Nothing is saved until you review and confirm it.' +
+      action({
+        type: 'settings',
+        operations: [
+          { op: 'update', sheet: 'DefaultService_BU_Section', match: { Section: '2F1' }, row: { Service: 'HP', Comment: 'HP - 2F1' } },
+          {
+            op: 'add',
+            sheet: 'DefaultService_BU_Section',
+            row: { 'eMatch - Business unit 3 - Full name': 'Real Assets', Service: 'CMF', 'Financing Tick': 'True', Mode: 'CMF/CMFR' },
+          },
+        ],
+      })
+    );
+  }
+  if (/[ée]choue|fails|filtre|filter|montre|show/i.test(question)) {
+    return (
+      'The rule that fails most is **Unit Manager FDI**. This filter shows the sections of the Manager control where it is KO.' +
+      action({ type: 'filter', control: 'manager', status: 'KO', ko_rules: ['unit_mgr'] })
+    );
+  }
+  const onScreen = /^\{"(?:results|settings)".*$/m.exec(context)?.[0];
+  if (/section (\S+)/i.test(question) && onScreen) {
+    const code = /section (\S+)/i.exec(question)![1];
+    return `Section **${code}** is on your screen. From its diagnostic: the failing rules are listed with their actual and expected values, and the service rule shows which settings rule decided.`;
+  }
   return [
     '### Summary',
     `For execution \`${run}\`${control ? ` of **${control}**` : ''}, regarding *${question.slice(0, 80)}*:`,

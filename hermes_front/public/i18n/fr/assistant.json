@@ -251,6 +251,33 @@
       "CREATED": "Version {{version}} créée",
       "ERROR": "L'analyse a échoué. Veuillez réessayer.",
       "CREATE_ERROR": "La nouvelle version n'a pas pu être créée."
+    },
+    "SUGGEST": {
+      "LABEL": "Questions suggérées",
+      "WHY_SECTION": "Pourquoi la section {{code}} a-t-elle ce résultat, et quelle règle l’a décidé ?",
+      "DRAFT_REQUEST": "Rédige la demande de correction pour les {{n}} sections sélectionnées.",
+      "RULE_ORDER": "Explique dans quel ordre ces règles de paramétrage s’appliquent.",
+      "PROPOSE_RULE": "Propose d’ajouter une règle : Business unit 3 = … donne le service …",
+      "SUMMARY_KO": "Résume les KO de ce contrôle.",
+      "TOP_RULE": "Quelle règle échoue le plus, et sur quelles sections ?"
+    },
+    "ACTION": {
+      "FILTER_TITLE": "Filtre proposé",
+      "APPLY_FILTER": "Appliquer ce filtre",
+      "FILTER_APPLIED": "Filtre appliqué au tableau.",
+      "FILTER_UNAVAILABLE": "Ouvrez les résultats du contrôle pour appliquer ce filtre.",
+      "CONTROL": {
+        "books": "Book Control",
+        "service": "Service Control",
+        "manager": "Manager Control",
+        "financing": "Financing Control"
+      },
+      "SETTINGS_TITLE": "Changement de paramétrage proposé ({{n}} opération(s))",
+      "REVIEW": "Voir le changement proposé",
+      "PREVIEW_ERROR": "L’aperçu du changement a échoué.",
+      "SAVED": "Enregistré dans la version {{version}}",
+      "IMPORT_TITLE": "Classeur importé : {{file}}",
+      "ATTACH": "Importer un classeur Setting"
     }
   }
 }

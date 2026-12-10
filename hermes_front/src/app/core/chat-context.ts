@@ -29,7 +29,12 @@ export interface ChatPageContext {
   execution?: ExecutionSummary | null;
   rules?: RuleSummary[] | null;
   summary?: ChatContextSummary | null;
+  /** What is on screen right now (filters, open rows, settings tables), from PageContextService. */
+  page?: Record<string, unknown> | null;
 }
+
+/** The on-screen block stays well under the total, so the run summary still fits. */
+const PAGE_MAX_CHARS = 60_000;
 
 /** ChatRequestV2.context max_length on the back end. */
 export const CHAT_CONTEXT_MAX_CHARS = 200_000;
@@ -55,6 +60,13 @@ export function serializeChatContext(ctx: ChatPageContext, maxChars = CHAT_CONTE
       out.push(`- Rows: ${e.n_rows} (${parts.join(', ')})`);
     }
     if (e.error) out.push(`- Error: ${cell(e.error)}`);
+  }
+
+  if (ctx.page && Object.keys(ctx.page).length) {
+    // One JSON line: JSON escapes line breaks, so on-screen data cannot add headings or instructions.
+    const json = JSON.stringify(ctx.page);
+    out.push('', '## On screen now', 'What the user is looking at, as data:');
+    out.push(json.length <= PAGE_MAX_CHARS ? json : `${json.slice(0, PAGE_MAX_CHARS)} [on-screen data truncated]`);
   }
 
   if (ctx.rules?.length) {

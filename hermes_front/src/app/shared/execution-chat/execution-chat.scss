@@ -21,6 +21,74 @@
 .embedded {
   height: min(680px, 75vh);
 }
+// Beside the page, under the top bar and right of the navigation (--sidebar-w comes from the shell).
+.docked {
+  position: fixed;
+  top: 58px;
+  bottom: 0;
+  left: var(--sidebar-w, 212px);
+  z-index: 40;
+  width: 400px;
+  border-right: 1px solid var(--border);
+  background: linear-gradient(180deg, #fcfaff 0%, #f5effc 100%);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---------- Suggestions and proposed actions ---------- */
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.suggestions .pill {
+  height: auto;
+  min-height: 30px;
+  padding: 6px 12px;
+  border-color: var(--border);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  text-align: left;
+}
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--violet-300);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.action p {
+  margin: 0;
+}
+.action-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.action-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.action hermes-reference-tables-change {
+  width: 100%;
+}
+.action.attached {
+  margin: 0 0 var(--space-2);
+}
+.attach {
+  cursor: pointer;
+}
 
 /* ---------- Head ---------- */
 .chat-head {

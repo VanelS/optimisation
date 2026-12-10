@@ -251,6 +251,33 @@
       "CREATED": "Version {{version}} created",
       "ERROR": "The analysis failed. Please retry.",
       "CREATE_ERROR": "The new version could not be created."
+    },
+    "SUGGEST": {
+      "LABEL": "Suggested questions",
+      "WHY_SECTION": "Why does section {{code}} have this result, and which rule decided it?",
+      "DRAFT_REQUEST": "Draft the correction request for the {{n}} selected sections.",
+      "RULE_ORDER": "Explain in which order these settings rules apply.",
+      "PROPOSE_RULE": "Propose adding a rule: Business unit 3 = … gives service …",
+      "SUMMARY_KO": "Summarise the KO of this control.",
+      "TOP_RULE": "Which rule fails most, and on which sections?"
+    },
+    "ACTION": {
+      "FILTER_TITLE": "Proposed filter",
+      "APPLY_FILTER": "Apply this filter",
+      "FILTER_APPLIED": "Filter applied to the table.",
+      "FILTER_UNAVAILABLE": "Open the control's results to apply this filter.",
+      "CONTROL": {
+        "books": "Book Control",
+        "service": "Service Control",
+        "manager": "Manager Control",
+        "financing": "Financing Control"
+      },
+      "SETTINGS_TITLE": "Proposed settings change ({{n}} operation(s))",
+      "REVIEW": "Review the proposed change",
+      "PREVIEW_ERROR": "The change preview failed.",
+      "SAVED": "Saved in version {{version}}",
+      "IMPORT_TITLE": "Imported workbook: {{file}}",
+      "ATTACH": "Import a Setting workbook"
     }
   }
 }

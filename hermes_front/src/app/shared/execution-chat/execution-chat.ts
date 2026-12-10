@@ -12,21 +12,28 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslatePipe } from '@ngx-translate/core';
+import { ActivatedRoute } from '@angular/router';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, catchError, forkJoin, of, switchMap, tap } from 'rxjs';
 import { Api } from '../../core/api';
+import { FilterAction, ParsedAssistantMessage, SettingsAction, parseAssistantMessage } from '../../core/assistant-blocks';
 import { ChatContextSummary, serializeChatContext } from '../../core/chat-context';
-import { ExecutionDetail, RuleSummary } from '../../core/models';
+import { ControlVersionResponse, ExecutionDetail, RuleSummary } from '../../core/models';
+import { PageContextService } from '../../core/page-context.service';
 import { ToastService } from '../../core/toast.service';
 import { FORMAT_PIPES } from '../format.pipes';
 import { IconComponent } from '../icon.component';
 import { EmptyStateComponent } from '../empty-state.component';
 import { MarkdownPipe } from '../markdown.pipe';
+import { ReferenceTablesChange } from '../reference-tables/reference-tables-change';
+import { ReferenceTablesPreview } from '../reference-tables/reference-tables.models';
+import { UrlStateService } from '../../services/url-state.service';
 import { SpinnerComponent } from '../spinner.component';
 import { ChatAuditEvidenceComponent } from './chat-audit-evidence';
 import {
@@ -47,6 +54,25 @@ interface FailedTurn {
   error: string;
 }
 
+/** A settings proposal on its way to a save: previewed by the back end, then confirmed by the user. */
+interface ProposalState {
+  loading?: boolean;
+  preview?: ReferenceTablesPreview;
+  error?: string;
+  /** The version created once the user confirmed. */
+  saved?: string;
+  label?: string;
+}
+
+/** What the results table publishes (features/controls/section-setting-results). */
+interface ResultsOnScreen {
+  expanded_sections?: { section_code: string }[];
+  selected_count?: number;
+}
+
+const DOCK_KEY = 'hermes.assistant.docked';
+const SETTINGS_CONTROL = 'section_setting';
+
 let nextId = 0;
 
 /**
@@ -64,27 +90,61 @@ let nextId = 0;
     EmptyStateComponent,
     MarkdownPipe,
     ChatAuditEvidenceComponent,
+    ReferenceTablesChange,
     ...FORMAT_PIPES,
   ],
   templateUrl: './execution-chat.html',
   styleUrl: './execution-chat.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Lets the page make room for the docked panel: `.page:has(hermes-execution-chat.is-docked)`.
+  host: { '[class.is-docked]': 'docked() && open()' },
 })
 export class ExecutionChat {
   private readonly api = inject(Api);
   private readonly toast = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
+  private readonly pageContext = inject(PageContextService);
+  private readonly urlState = inject(UrlStateService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly runId = input<string | null>(null);
   readonly controlId = input<string | null>(null);
   readonly embedded = input<boolean>(false);
+  /** Side panel on the left of the page, beside the content, where a drawer would cover it. */
+  readonly docked = input<boolean>(false);
+  /** A settings change was confirmed and saved from the panel: the page should reload its control. */
+  readonly settingsSaved = output<ControlVersionResponse>();
 
   protected readonly titleId = `hermes-chat-title-${++nextId}`;
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
 
   protected readonly open = signal(false);
+  /** Assistant answers split into their text and the actions they propose. */
+  protected readonly parsed = computed(
+    () =>
+      new Map<string, ParsedAssistantMessage>(
+        this.messages().map((m) => [m.id, m.role === 'assistant' ? parseAssistantMessage(m.content) : { text: m.content, actions: [] }]),
+      ),
+  );
+  /** Settings proposals by `messageId:index`, plus `attachment` for an imported workbook. */
+  protected readonly proposals = signal<Record<string, ProposalState>>({});
+  protected readonly hasResults = computed(() => 'results' in this.pageContext.snapshot());
+  protected readonly canProposeSettings = computed(() => this.controlId() === SETTINGS_CONTROL);
+  /** Questions that fit what is on screen. */
+  protected readonly suggestions = computed(() => {
+    const page = this.pageContext.snapshot();
+    const results = page['results'] as ResultsOnScreen | undefined;
+    const out: { key: string; params?: Record<string, unknown>; fill?: boolean }[] = [];
+    const section = results?.expanded_sections?.[0]?.section_code;
+    if (section) out.push({ key: 'CHAT.SUGGEST.WHY_SECTION', params: { code: section } });
+    if (results?.selected_count) out.push({ key: 'CHAT.SUGGEST.DRAFT_REQUEST', params: { n: results.selected_count } });
+    if ('settings' in page) out.push({ key: 'CHAT.SUGGEST.RULE_ORDER' }, { key: 'CHAT.SUGGEST.PROPOSE_RULE', fill: true });
+    out.push({ key: 'CHAT.SUGGEST.SUMMARY_KO' }, { key: 'CHAT.SUGGEST.TOP_RULE' });
+    return out.slice(0, 4);
+  });
   protected readonly view = signal<'chat' | 'history' | 'evidence'>('chat');
   private readonly active = computed(() => this.embedded() || this.open());
 
@@ -133,6 +193,8 @@ export class ExecutionChat {
   });
 
   constructor() {
+    // A docked panel stays open from one page to the next within the session.
+    if (sessionStorage.getItem(DOCK_KEY) === '1') afterNextRender(() => this.docked() && this.open.set(true), { injector: this.injector });
     effect(() => {
       const run = this.runId();
       if (!this.active()) return;
@@ -146,12 +208,72 @@ export class ExecutionChat {
   // ---------- Panel ----------
   protected openPanel(): void {
     this.open.set(true);
+    if (this.docked()) sessionStorage.setItem(DOCK_KEY, '1');
     afterNextRender(() => this.composer()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected close(): void {
     this.open.set(false);
     this.confirming.set(null);
+    if (this.docked()) sessionStorage.removeItem(DOCK_KEY);
+  }
+
+  // ---------- Suggestions and proposed actions ----------
+  protected useSuggestion(s: { key: string; params?: Record<string, unknown>; fill?: boolean }): void {
+    const text = this.translate.instant(s.key, s.params) as string;
+    if (!s.fill) return this.send(text);
+    this.draft.set(text);
+    this.composer()?.nativeElement.focus();
+  }
+
+  /** The results table reads its view and filters from the URL: applying a filter is a navigation. */
+  protected applyFilter(a: FilterAction): void {
+    this.urlState.setParams(this.route, {
+      ...(a.control ? { ssView: `family_${a.control}` } : {}),
+      ssStatus: a.status ?? null,
+      ssRules: a.ko_rules?.join(',') ?? null,
+      ssQ: a.search ?? null,
+    });
+    this.toast.success('CHAT.ACTION.FILTER_APPLIED');
+  }
+
+  /** Asks the back end what the proposal would change. Nothing is saved here. */
+  protected reviewProposal(key: string, a: SettingsAction): void {
+    this.previewSettings(key, { operations: a.operations });
+  }
+
+  protected onAttach(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) this.previewSettings('attachment', { file }, file.name);
+  }
+
+  private previewSettings(key: string, source: { file?: File; operations?: unknown[] }, label?: string): void {
+    const control = this.controlId();
+    if (!control) return;
+    this.setProposal(key, { loading: true, label });
+    this.api
+      .previewReferenceTables<ReferenceTablesPreview>(control, source)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (preview) => this.setProposal(key, { preview, label }),
+        error: (e: HttpErrorResponse) =>
+          this.setProposal(key, { label, error: typeof e.error?.detail === 'string' ? e.error.detail : 'CHAT.ACTION.PREVIEW_ERROR' }),
+      });
+  }
+
+  protected onProposalSaved(key: string, res: ControlVersionResponse): void {
+    this.setProposal(key, { saved: res.version, label: this.proposals()[key]?.label });
+    this.settingsSaved.emit(res);
+    this.toast.success(res.is_champion ? 'CONTROLS.RULES.VERSION_CHAMPION' : 'CONTROLS.RULES.VERSION_CREATED', { version: res.version });
+  }
+
+  protected setProposal(key: string, state: ProposalState | null): void {
+    this.proposals.update((all) => {
+      const { [key]: _old, ...rest } = all;
+      return state ? { ...rest, [key]: state } : rest;
+    });
   }
 
   protected showHistory(): void {
@@ -349,6 +471,7 @@ export class ExecutionChat {
       execution: this.execution(),
       rules: this.rules(),
       summary: this.summary(),
+      page: this.pageContext.snapshot(),
     });
   }
 

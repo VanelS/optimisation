@@ -27,6 +27,7 @@ import { LaunchDrawerComponent } from './launch-drawer/launch-drawer';
 import { DispositionsTab } from './panes/dispositions-tab';
 import { EvidenceTab } from './panes/evidence-tab';
 import { MainTab } from './panes/main-tab';
+import { ExecutionChat } from '../../../shared/execution-chat/execution-chat';
 import { OccurrencesTab } from './panes/occurrences-tab';
 import { ResultsTab } from './panes/results-tab';
 import { RulesTab } from './panes/rules-tab';
@@ -73,6 +74,7 @@ const isDraft = (p: unknown): p is ControlDetailDraft => {
     ControlPlanningComponent,
     ControlHistory,
     LaunchDrawerComponent,
+    ExecutionChat,
   ],
   providers: [ControlDetailStore],
   templateUrl: './control-detail.html',

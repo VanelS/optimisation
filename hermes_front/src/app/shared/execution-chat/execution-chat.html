@@ -3,16 +3,22 @@
     <ng-container [ngTemplateOutlet]="panel" />
   </section>
 } @else {
-  <button
-    type="button"
-    class="btn btn-primary fab"
-    aria-haspopup="dialog"
-    [attr.aria-expanded]="open()"
-    (click)="openPanel()"
-  >
-    <hermes-icon name="sparkles" [size]="15" />{{ 'CHAT.FAB' | translate }}
-  </button>
-  @if (open()) {
+  @if (!(docked() && open())) {
+    <button
+      type="button"
+      class="btn btn-primary fab"
+      [attr.aria-haspopup]="docked() ? null : 'dialog'"
+      [attr.aria-expanded]="open()"
+      (click)="openPanel()"
+    >
+      <hermes-icon name="sparkles" [size]="15" />{{ 'CHAT.FAB' | translate }}
+    </button>
+  }
+  @if (open() && docked()) {
+    <aside class="chat docked" [attr.aria-labelledby]="titleId" (keydown.escape)="close()">
+      <ng-container [ngTemplateOutlet]="panel" />
+    </aside>
+  } @else if (open()) {
     <div class="overlay" (click)="close()" aria-hidden="true"></div>
     <aside
       class="drawer chat"
@@ -198,7 +204,47 @@
             <ol class="messages" aria-live="polite">
               @for (m of messages(); track m.id) {
                 <li class="msg" [class.user]="m.role === 'user'" [class.assistant]="m.role === 'assistant'">
-                  <div class="bubble md" [innerHTML]="m.content | markdown"></div>
+                  @let pm = parsed().get(m.id);
+                  <div class="bubble md" [innerHTML]="pm?.text ?? m.content | markdown"></div>
+                  @for (a of pm?.actions ?? []; track $index) {
+                    @if (a.type === 'filter') {
+                      <div class="action">
+                        <p class="action-title"><hermes-icon name="filter" [size]="13" />{{ 'CHAT.ACTION.FILTER_TITLE' | translate }}</p>
+                        <p class="action-values">
+                          @if (a.control) {
+                            <span class="chip">{{ 'CHAT.ACTION.CONTROL.' + a.control | translate }}</span>
+                          }
+                          @if (a.status) {
+                            <span class="chip">{{ 'STATUS.' + a.status | translate }}</span>
+                          }
+                          @for (r of a.ko_rules ?? []; track r) {
+                            <span class="chip">{{ 'PLANNING.SS.RULE.' + r | translate }}</span>
+                          }
+                          @if (a.search) {
+                            <span class="chip mono">{{ a.search }}</span>
+                          }
+                        </p>
+                        @if (hasResults()) {
+                          <button type="button" class="btn btn-sm" (click)="applyFilter(a)">{{ 'CHAT.ACTION.APPLY_FILTER' | translate }}</button>
+                        } @else {
+                          <p class="muted small">{{ 'CHAT.ACTION.FILTER_UNAVAILABLE' | translate }}</p>
+                        }
+                      </div>
+                    } @else {
+                      @let key = m.id + ':' + $index;
+                      <div class="action">
+                        <p class="action-title">
+                          <hermes-icon name="settings" [size]="13" />{{ 'CHAT.ACTION.SETTINGS_TITLE' | translate: { n: a.operations.length } }}
+                        </p>
+                        <ng-container *ngTemplateOutlet="proposal; context: { $implicit: key, state: proposals()[key] }" />
+                        @if (!proposals()[key]) {
+                          <button type="button" class="btn btn-sm" [disabled]="!canProposeSettings()" (click)="reviewProposal(key, a)">
+                            {{ 'CHAT.ACTION.REVIEW' | translate }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  }
                   @if (m.artifacts.length) {
                     <div class="artifacts">
                       @for (a of m.artifacts; track a.name) {
@@ -224,7 +270,7 @@
                           </button>
                         }
                       }
-                      <button type="button" class="icon-btn" [attr.aria-label]="'CHAT.COPY' | translate" [attr.title]="'CHAT.COPY' | translate" (click)="copy(m.content)">
+                      <button type="button" class="icon-btn" [attr.aria-label]="'CHAT.COPY' | translate" [attr.title]="'CHAT.COPY' | translate" (click)="copy(pm?.text ?? m.content)">
                         <hermes-icon name="copy" [size]="13" />
                       </button>
                       @if (m.id === lastAssistantId()) {
@@ -277,7 +323,29 @@
           <button type="button" class="link-btn" (click)="newConversation()">{{ 'CHAT.NEW' | translate }}</button>
         </p>
       }
+      @if (canSend() && !draft()) {
+        <ul class="suggestions" [attr.aria-label]="'CHAT.SUGGEST.LABEL' | translate">
+          @for (s of suggestions(); track s.key) {
+            <li>
+              <button type="button" class="pill" (click)="useSuggestion(s)">{{ s.key | translate: s.params }}</button>
+            </li>
+          }
+        </ul>
+      }
+      @if (proposals()['attachment']; as at) {
+        <div class="action attached">
+          <p class="action-title"><hermes-icon name="paperclip" [size]="13" />{{ 'CHAT.ACTION.IMPORT_TITLE' | translate: { file: at.label } }}</p>
+          <ng-container *ngTemplateOutlet="proposal; context: { $implicit: 'attachment', state: at }" />
+        </div>
+      }
       <div class="composer">
+        @if (canProposeSettings()) {
+          <label class="btn btn-ghost btn-icon attach" [attr.title]="'CHAT.ACTION.ATTACH' | translate">
+            <hermes-icon name="paperclip" [size]="15" />
+            <span class="sr-only">{{ 'CHAT.ACTION.ATTACH' | translate }}</span>
+            <input class="sr-only" type="file" accept=".xlsx,.xlsm" (change)="onAttach($event)" />
+          </label>
+        }
         <label class="sr-only" [for]="titleId + '-input'">{{ 'CHAT.PLACEHOLDER' | translate }}</label>
         <textarea
           #composer
@@ -303,5 +371,25 @@
       </div>
       <p class="hint">{{ 'CHAT.HINT' | translate }}</p>
     </footer>
+  }
+</ng-template>
+
+<!-- A settings change on its way to a save: the diff comes from the back end, the save from the user's click. -->
+<ng-template #proposal let-key let-state="state">
+  @if (state?.loading) {
+    <app-spinner />
+  } @else if (state?.saved) {
+    <p><span class="chip chip-ok">{{ 'CHAT.ACTION.SAVED' | translate: { version: state.saved } }}</span></p>
+  } @else if (state?.error) {
+    <p class="field-error" role="alert">{{ state.error | translate }}</p>
+    <button type="button" class="btn btn-sm" (click)="setProposal(key, null)">{{ 'COMMON.CLOSE' | translate }}</button>
+  } @else if (state?.preview) {
+    <hermes-reference-tables-change
+      [controlId]="controlId()!"
+      [preview]="state.preview"
+      [primary]="false"
+      (saved)="onProposalSaved(key, $event)"
+      (dismissed)="setProposal(key, null)"
+    />
   }
 </ng-template>
