@@ -902,6 +902,12 @@ class RuleDiagnostic:
     """Valeur actuelle."""
     expected: str
     """Valeur attendue (si disponible)."""
+    applied_rule: str = ""
+    """Règle qui a décidé le résultat (libellé issu du paramétrage)."""
+    is_default: bool = False
+    """Vrai quand une règle par défaut (plus large que le code section) a décidé."""
+    default_level: str = ""
+    """Niveau de la règle par défaut : section_label, bu5, bu3, bu2, entity, entity_prefix."""
 @dataclass(frozen=True)
 class SectionDiagnostic:
     """Diagnostic complet d'une section."""
@@ -921,8 +927,12 @@ def build_section_diagnostics(processed: pd.DataFrame) -> dict[str, SectionDiagn
     *_status. Pour les anciennes exécutions, reconstitue OK/KO depuis les booléens.
     """
     from app.main_pipeline_control.step2_data_transformation.transform.section_setting import (
+        DEFAULT_RULE_LEVELS,
+        OUT_SERVICE_COMMENT,
+        OUT_SERVICE_RULE_LEVEL,
         RULE_CATALOG,
         RULE_COLUMNS,
+        RULE_SERVICE,
         SECTION_STATUS,
         STATUS_KO,
         STATUS_OK,
@@ -941,15 +951,20 @@ def build_section_diagnostics(processed: pd.DataFrame) -> dict[str, SectionDiagn
         "unit_mgr_authorized": "unit_mgr_actual",
         "books_coherency": "section_code",
     }
-    _EXPECTED_COLS: dict[str, str] = {
-        "service": "service_expected",
-        "unit_mgr": "unit_mgr_expected",
-        "section_mgr": "section_mgr_expected",
-        "mgr_hierarchy": "",
-        "financing": "",
-        "unit_mgr_authorized": "",
-        "books_coherency": "",
+    # Première colonne non vide ; aucune pour books_coherency (pas de valeur attendue unique).
+    _EXPECTED_COLS: dict[str, tuple[str, ...]] = {
+        "service": ("service_expected",),
+        "unit_mgr": ("unit_mgr_expected",),
+        "section_mgr": ("section_mgr_expected",),
+        "mgr_hierarchy": ("porto_mgr_name", "sec_mgr_mgr_name"),
+        "financing": ("financing_tick_expected",),
+        "unit_mgr_authorized": ("unit_mgr_expected",),
+        "books_coherency": (),
     }
+
+    def _text(row: pd.Series, col: str) -> str:
+        value = row.get(col) if col in processed.columns else None
+        return "" if value is None or pd.isna(value) else str(value)
     for _, row in processed.iterrows():
         section_code = str(row.get("section_code", ""))
         rules_diag: list[RuleDiagnostic] = []
@@ -971,9 +986,10 @@ def build_section_diagnostics(processed: pd.DataFrame) -> dict[str, SectionDiagn
             cat = RULE_CATALOG.get(rule_id, {})
             label = cat.get("label_fr", rule_id)
             actual_col = _ACTUAL_COLS.get(rule_id, "")
-            expected_col = _EXPECTED_COLS.get(rule_id, "")
             actual = str(row.get(actual_col, "")) if actual_col and actual_col in processed.columns else ""
-            expected = str(row.get(expected_col, "")) if expected_col and expected_col in processed.columns else ""
+            expected = next((t for t in (_text(row, c) for c in _EXPECTED_COLS.get(rule_id, ())) if t), "")
+            # Seule la règle service passe par la cascade du paramétrage ; anciens runs : champs vides.
+            level = _text(row, OUT_SERVICE_RULE_LEVEL) if rule_id == RULE_SERVICE else ""
             rules_diag.append(
                 RuleDiagnostic(
                     rule_id=rule_id,
@@ -982,6 +998,9 @@ def build_section_diagnostics(processed: pd.DataFrame) -> dict[str, SectionDiagn
                     detail=detail,
                     actual=actual,
                     expected=expected,
+                    applied_rule=_text(row, OUT_SERVICE_COMMENT) if rule_id == RULE_SERVICE else "",
+                    is_default=level in DEFAULT_RULE_LEVELS,
+                    default_level=level if level in DEFAULT_RULE_LEVELS else "",
                 )
             )
         # Sort: KO first, then PENDING, then OK

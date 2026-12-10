@@ -56,6 +56,8 @@ _ALLOWED_COLUMNS: set[str] = {
     "desactivated",
     "followed_madonne",
     "comment_actual",
+    "service_expected_comment",
+    "service_rule_level",
     # ctrl boolean columns
     "ctrl_service_ok",
     "ctrl_unit_mgr_ok",
@@ -138,7 +140,9 @@ section_code, section_status, section_label, section_type, service_actual, \
 service_expected, unit_mgr_actual, unit_mgr_expected, section_mgr_actual, \
 section_mgr_expected, bu3, bu5, bu7, accounting_entity, area, \
 operational_responsibility, financing, financing_business, desactivated, \
-followed_madonne, comment_actual, ctrl_service_ok, ctrl_unit_mgr_ok, \
+followed_madonne, comment_actual, service_expected_comment, \
+service_rule_level (niveau de la règle qui a décidé le service attendu : section, \
+section_label, bu5, bu3, bu2, entity, entity_prefix), ctrl_service_ok, ctrl_unit_mgr_ok, \
 ctrl_unit_mgr_authorized_ok, ctrl_section_mgr_ok, ctrl_mgr_hierarchy_ok, \
 ctrl_financing_ok, ctrl_books_coherency_ok, n_ko, n_pending.
 

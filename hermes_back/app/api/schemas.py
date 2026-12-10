@@ -1014,6 +1014,12 @@ class SSRuleDiag(Body):
     detail: str
     actual: str
     expected: str
+    applied_rule: str = ""
+    """Règle du paramétrage qui a décidé le résultat."""
+    is_default: bool = False
+    """Vrai quand une règle par défaut a décidé (aucune règle sur le code section)."""
+    default_level: str = ""
+    """Niveau de la règle par défaut : section_label, bu5, bu3, bu2, entity, entity_prefix."""
 class SSRowDiagnostic(Body):
     """Diagnostic complet d'une section, enrichi sur les seules lignes paginées."""
     section_code: str

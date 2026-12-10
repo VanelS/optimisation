@@ -101,6 +101,11 @@ OUT_AREA = "area"
 OUT_SERVICE_ACTUAL = "service_actual"
 OUT_SERVICE_EXPECTED = "service_expected"
 OUT_SERVICE_COMMENT = "service_expected_comment"
+# Niveau de la règle qui a décidé le service attendu (Ticket-3131)
+OUT_SERVICE_RULE_LEVEL = "service_rule_level"
+LEVEL_SECTION = "section"
+# Niveaux « par défaut » : toute règle plus large qu'une règle posée sur le code section
+DEFAULT_RULE_LEVELS = ("section_label", "bu5", "bu3", "bu2", "entity", "entity_prefix")
 OUT_UNIT_MGR_ACTUAL = "unit_mgr_actual"
 OUT_SEC_MGR_ACTUAL = "section_mgr_actual"
 OUT_BU3 = "bu3"
@@ -398,9 +403,9 @@ def _build_entity_lookup(setting_entity: pd.DataFrame) -> tuple[dict, dict]:
             "comment": _str(row.get(_ENT_DEFAULT_COMMENT)),
         }
         if len(entity) <= 3:  # NX, PA, FL, NY → prefixes
-            prefix_map[entity.upper()] = entry
+            prefix_map[entity.upper()] = entry | {"level": "entity_prefix"}
         else:
-            exact_map[entity.upper()] = entry
+            exact_map[entity.upper()] = entry | {"level": "entity"}
     return exact_map, prefix_map
 def _lookup_entity_service(entity_code: str, exact_map: dict, prefix_map: dict) -> dict | None:
     """Cherche le service par défaut pour une entité (exact d'abord, puis préfixe)."""
@@ -444,15 +449,15 @@ def _build_bu_lookup(
         }
         # Priority order : section exact, section label, BU5, BU3, BU2
         if section:
-            section_exact[section.upper()] = entry
+            section_exact[section.upper()] = entry | {"level": LEVEL_SECTION}
         elif label:
-            label_contains.append((label.lower(), entry))
+            label_contains.append((label.lower(), entry | {"level": "section_label"}))
         elif bu5:
-            bu5_map[bu5.upper()] = entry
+            bu5_map[bu5.upper()] = entry | {"level": "bu5"}
         elif bu3:
-            bu3_map[bu3.upper()] = entry
+            bu3_map[bu3.upper()] = entry | {"level": "bu3"}
         elif bu2:
-            bu2_map[bu2.upper()] = entry
+            bu2_map[bu2.upper()] = entry | {"level": "bu2"}
     return section_exact, label_contains, bu5_map, bu3_map, bu2_map
 def _first_match(values: tuple[str, ...], mapping: dict[str, dict]) -> dict | None:
     """Première valeur (code, puis libellé complet) présente dans le mapping."""
@@ -1025,30 +1030,33 @@ def _derive_service_for_row(
     bu5_map: dict,
     bu3_map: dict,
     bu2_map: dict,
-) -> tuple[str, str]:
+) -> tuple[str, str, str]:
     """Dérive le service attendu pour une section (ligne de l'Analysis Base).
 
     Cascade :
     1. Désactivée → HP
     2. Type/Source non éligible → HP
     3. Règle Entité + Règle BU combinées
+
+    Retourne (service, commentaire, niveau de la règle qui a décidé).
     """
     # 1. Désactivée
     if _bool(row.get(OUT_DESACTIVATED)):
-        return _HP, "HP - Section desactivated"
+        return _HP, "HP - Section desactivated", "desactivated"
     # 2. Type non éligible
     section_type = _str(row.get(OUT_SECTION_TYPE)).upper()
     ref_source = _str(row.get(OUT_REF_SOURCE)).upper()
     if section_type in not_eligible_types:
-        return _HP, f"HP - Section type = {section_type}"
+        return _HP, f"HP - Section type = {section_type}", "section_type"
     if ref_source in not_eligible_sources:
-        return _HP, f"HP - Reference source = {ref_source}"
+        return _HP, f"HP - Reference source = {ref_source}", "reference_source"
     # 3. Règle entité
     entity_code = _str(row.get(OUT_ENTITY))
     entity_rule = _lookup_entity_service(entity_code, entity_exact, entity_prefix_map)
+    entity_level = entity_rule["level"] if entity_rule else ""
     # Entité non suivie (Followed=False) → HP
     if entity_rule and not entity_rule["followed"] and entity_rule["service"].upper() == _HP:
-        return _HP, entity_rule["comment"] or f"HP - Entity {entity_code} not followed"
+        return _HP, entity_rule["comment"] or f"HP - Entity {entity_code} not followed", entity_level
     # 4. Règle BU
     bu_rule = _lookup_bu_service(
         _str(row.get(OUT_SECTION)),
@@ -1065,13 +1073,17 @@ def _derive_service_for_row(
     # Mode Force dans l'entité → entité l'emporte
     if entity_rule and entity_rule["mode"].upper() == "FORCE":
         if entity_rule["service"].upper() == _HP:
-            return _HP, entity_rule["comment"] or f"HP - Entity {entity_code} (Force)"
+            return _HP, entity_rule["comment"] or f"HP - Entity {entity_code} (Force)", entity_level
         # Force non-HP (ex: MyCompany Factor, PnL-BS-PA)
-        return entity_rule["service"], entity_rule["comment"] or f"Entity {entity_code} (Force)"
+        return entity_rule["service"], entity_rule["comment"] or f"Entity {entity_code} (Force)", entity_level
     # Combiner
     prefix = entity_code[:2] if len(entity_code) >= 2 else ""
     followed_madonne = _bool(row.get(OUT_FOLLOWED_MADONNE))
-    return _combine_service_rules(entity_rule, bu_rule, prefix, followed_madonne)
+    service, comment = _combine_service_rules(entity_rule, bu_rule, prefix, followed_madonne)
+    # Même ordre que _combine_service_rules : sans règle BU, ou entité HP, c'est l'entité qui décide.
+    bu_decides = bool(bu_rule and bu_rule["service"]) and not (entity_rule and entity_rule["service"].upper() == _HP)
+    level = bu_rule["level"] if bu_decides else entity_level
+    return service, comment, level if service else ""
 # ════════════════════════════════════════════════════════════════════════════
 # 2. Contrôle des managers
 # ════════════════════════════════════════════════════════════════════════════
@@ -1527,8 +1539,9 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
     # Appliquer la dérivation
     service_expected = []
     service_comments = []
+    service_levels = []
     for _, row in result.iterrows():
-        svc, cmt = _derive_service_for_row(
+        svc, cmt, level = _derive_service_for_row(
             row,
             not_eligible_types,
             not_eligible_sources,
@@ -1542,8 +1555,10 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
         )
         service_expected.append(svc)
         service_comments.append(cmt)
+        service_levels.append(level)
     result[OUT_SERVICE_EXPECTED] = service_expected
     result[OUT_SERVICE_COMMENT] = service_comments
+    result[OUT_SERVICE_RULE_LEVEL] = service_levels
     # Contrôle service — tri-état : PENDING quand aucune règle n'a pu dériver un service attendu
     svc_statuses = []
     svc_oks = []

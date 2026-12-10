@@ -1351,6 +1351,9 @@ def section_setting_results_data(
                                 detail=r.detail,
                                 actual=r.actual,
                                 expected=r.expected,
+                                applied_rule=r.applied_rule,
+                                is_default=r.is_default,
+                                default_level=r.default_level,
                             )
                             for r in diag.rules
                         ],

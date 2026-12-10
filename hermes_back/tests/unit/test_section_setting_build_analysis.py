@@ -17,6 +17,7 @@ from app.main_pipeline_control.step2_data_transformation.transform.section_setti
     SECTION_STATUS,
     build_analysis,
 )
+from app.main_pipeline_control.step4_action.postprocess.section_setting_excel import build_section_diagnostics
 
 OK, KO, PENDING = "OK", "KO", "PENDING"
 RULES = [rule_id for _, _, _, rule_id in RULE_COLUMNS]
@@ -156,6 +157,54 @@ def test_rule_statuses_per_section(result, code):
     assert _statuses(result, code) == statuses
     assert result.loc[code, SECTION_STATUS] == overall
     assert result.loc[code, "service_expected"] == service
+
+
+# section -> level of the rule that decided the expected service
+LEVELS = {
+    "2F1": "section",
+    "L01": "section_label",
+    "B51": "bu5",
+    "B31": "bu3",
+    "U21": "bu2",
+    "E01": "entity_prefix",
+    "N01": "",
+    "D01": "desactivated",
+    "T01": "section_type",
+    "M01": "entity_prefix",
+    "F01": "entity",
+}
+
+
+@pytest.mark.parametrize("code", LEVELS)
+def test_level_of_the_rule_that_decided_the_service(result, code):
+    assert result.loc[code, "service_rule_level"] == LEVELS[code]
+
+
+def _service_diagnostic(frame: pd.DataFrame, code: str):
+    diagnostic = build_section_diagnostics(frame)[code]
+    return next(rule for rule in diagnostic.rules if rule.rule_id == "service")
+
+
+def test_diagnostic_names_the_default_rule_and_its_level(result):
+    frame = result.reset_index()
+    by_bu3 = _service_diagnostic(frame, "B31")
+    assert (by_bu3.is_default, by_bu3.default_level, by_bu3.expected) == (True, "bu3", "CMFR")
+    by_section = _service_diagnostic(frame, "2F1")
+    assert (by_section.is_default, by_section.default_level, by_section.applied_rule) == (False, "", "CMFR - 2F1")
+    # A deactivated section is decided by a specific rule, not by a default one.
+    assert _service_diagnostic(frame, "D01").is_default is False
+
+
+def test_diagnostic_gives_an_expected_value_for_hierarchy(result):
+    rules = {rule.rule_id: rule for rule in build_section_diagnostics(result.reset_index())["2F1"].rules}
+    assert rules["mgr_hierarchy"].expected == "garnier laurence"
+    assert rules["books_coherency"].expected == ""
+
+
+def test_diagnostic_of_a_run_older_than_the_level_column(result):
+    old_run = result.reset_index().drop(columns=["service_rule_level"])
+    rule = _service_diagnostic(old_run, "B31")
+    assert (rule.is_default, rule.default_level) == (False, "")
 
 
 def test_one_row_per_section(result):
