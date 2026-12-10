@@ -35,6 +35,7 @@ from app.api.deps import AppContext, context
 from app.config import settings
 from app.core.database import get_db
 from app.core.scope import Scope, ensure_in_scope, get_scope
+from app.core.utils_io import confine, validate_identifier
 from app.domain.audit_queries import AuditIncompleteError, AuditQueryError, AuditQueryIntegrityError
 from app.infrastructure.activity_decorator import log_action
 from app.infrastructure.activity_logger import LogAction
@@ -56,6 +57,7 @@ from app.schemas.ai import (
     SqlGenRequest,
     SqlGenResponse,
 )
+from app.services import audit_queries
 from app.services.ai.audit_chat_service import AuditChatRun, AuditChatService
 from app.services.ai.chat_artifact_service import generate_chat_artifacts, requested_formats
 from app.services.ai.chat_service import ChatService
@@ -772,6 +774,89 @@ def list_conversation_artifacts(
     return _office_artifacts(ctx, conv.run_id)
 
 
+@router.get(
+    "/chat/conversations/{conversation_id}/messages/{message_id}/audit-evidence",
+    summary="Pagination des preuves d'audit d'une réponse",
+    responses={404: {}, 409: {}, 422: {}, 503: {}},
+)
+def get_chat_audit_evidence(
+    conversation_id: str,
+    message_id: str,
+    proof_index: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0),
+    links_offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+    ctx: AppContext = Depends(context),
+    scope: Scope = Depends(get_scope),
+) -> dict:
+    """Une preuve persistée du message ; évaluations et liens de sa ligne relus dans la même publication."""
+    owner_id = extract_owner_id(current_user)
+    conv = chat_history_store.get_conversation(db, conversation_id, owner_id)
+    if conv is None or conv.run_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation introuvable.")
+    _authorize_chat_history(ctx, conv, scope)
+    message = next((m for m in chat_history_store.get_messages(db, conversation_id, owner_id) if m.id == message_id), None)
+    if message is None or message.audit_details_json is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preuves indisponibles.")
+    # Same re-authorization as the history: current scope and unchanged chat permissions.
+    _authorize_chat_history(ctx, conv, scope, [message])
+    try:
+        proofs = message.audit_details["preuves"]
+        if proof_index >= len(proofs):
+            raise HTTPException(status_code=422, detail="Preuve inexistante pour ce message.")
+        proof = proofs[proof_index]
+        facts = proof.get("facts") or {}
+        row_uid = facts.get("row_uid")
+        empty = {"total": 0, "limit": 0, "offset": 0, "items": []}
+        journey = {"evaluations": empty, "liens": empty}
+        if row_uid is not None:
+            run_id = validate_identifier(proof["execution_id"], field="run_id")
+            found = _authorize_chat_run(ctx, run_id, scope)
+            reference = (found.get("transform_metrics") or {}).get("audit_publication")
+            if reference is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preuves indisponibles.")
+            if reference.get("execution_id") != run_id or reference.get("manifest_sha256") != proof["publication"]:
+                raise AuditQueryIntegrityError("publication changed since the answer")
+            if reference.get("audit_statut") == "incomplet":
+                raise AuditIncompleteError("standard consultation requires complete audit")
+            root = confine(ctx.untracked_dir, "runs", validate_identifier(str(found["control_id"]), field="control_id"), run_id)
+            journey = audit_queries.parcours_ligne(
+                root, reference, row_uid, offset=offset, links_offset=links_offset, include_sensitive=False
+            )
+    except HTTPException:
+        raise
+    except AuditQueryError as exc:
+        http_status = {
+            "audit_query_invalid": 422,
+            "audit_query_timeout": 504,
+            "audit_query_budget_exceeded": 413,
+            "audit_query_failed": 503,
+        }
+        raise HTTPException(
+            status_code=http_status.get(exc.code, 409), detail={"code": exc.code, "message": "Preuve d'audit indisponible ou invalide."}
+        ) from exc
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": "audit_query_integrity", "message": "Preuve d'audit indisponible ou invalide."}
+        ) from exc
+    evaluations, links = journey["evaluations"], journey["liens"]
+    return {
+        "message_id": message_id,
+        "proof_index": proof_index,
+        "proof_count": len(proofs),
+        "proof": {key: proof.get(key) for key in ("execution_id", "publication", "scope", "tool")},
+        "facts": {key: value for key, value in facts.items() if value is None or isinstance(value, str | int | float | bool)},
+        "evaluations": evaluations["items"],
+        "evaluations_total": evaluations["total"],
+        "offset": offset,
+        "limit": evaluations["limit"],
+        "links": links["items"],
+        "links_total": links["total"],
+        "links_offset": links_offset,
+    }
+
+
 # ---------------------------------------------------------------------------
 # POST /api/ai/chat — chatbot avec persistance (v2)
 # ---------------------------------------------------------------------------
@@ -920,6 +1005,8 @@ def chat_with_persistence(
             model=body.model,
             request_id=body.request_id,
             artifact_names=generated_names or None,
+            # AuditChatText carries the proofs that /audit-evidence pages back later.
+            audit_details=getattr(answer, "audit_details", None),
         )
     except ValueError as exc:
         raise HTTPException(

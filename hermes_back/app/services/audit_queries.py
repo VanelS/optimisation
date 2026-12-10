@@ -1,4 +1,4 @@
-"""Six synchronous consultations of a SQLite-referenced immutable publication.
+"""Seven synchronous consultations of a SQLite-referenced immutable publication.
 
 Routes authorize every run (both for comparison) BEFORE calling these helpers.
 Use a ``def`` route or offload the entire call, never a SQLAlchemy session. Pass
@@ -23,6 +23,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from app.domain import audit_rule_misses
 from app.domain.audit_queries import (
     AuditComparisonError,
     AuditIncompleteError,
@@ -34,7 +35,7 @@ from app.domain.audit_queries import (
     LineSearch,
 )
 from app.services.audit_arrow import SCHEMAS
-from app.services.audit_publication import AuditPublicationError, read_publication_manifest
+from app.services.audit_publication import ROW_STAGE_VERSIONS, AuditPublicationError, read_publication_manifest
 from app.services.audit_settings import AuditResourceLimits
 
 DIMENSIONS = ("macro", "sous_macro")
@@ -52,6 +53,21 @@ SENSITIVE_FIELDS = {
     "motif_exclusion",
 }
 BRANCH_FIELDS = {"path", "node_type", "boolean_result", "skipped_paths", "executed", "operator", "matched"}
+CHILD_TABLES = {"regles": "evaluation_regle", "historique": "evaluation_historique", "ia": "evaluation_ia", "ml": "evaluation_ml"}
+STAGE_FIELDS = (
+    "invocation_id",
+    "sequence",
+    "stage",
+    "eligible",
+    "executed",
+    "entry_reason",
+    "outcome_reason",
+    "conflicts",
+    "before",
+    "after",
+)
+# read_publication_manifest already verifies every listed file (size, digest, schema, counts) before returning it.
+verified_publication_manifest = read_publication_manifest
 
 
 def _worker() -> None:
@@ -95,6 +111,10 @@ class _Reader:
         self.resources = {entry["resource_ref"]: entry for entry in manifest["files"] if "resource_ref" in entry}
         self.resource_bytes = [0]
         self.other_manifest: dict | None = None
+        self.row_docs: dict[str, list[tuple[str, dict]]] = {}
+        self.miss_views: dict[str, str] = {}
+        self.miss_children: dict[str, dict] = {}
+        self.dictionaries: dict[str, dict] = {}
 
     def check(self) -> None:
         if self.expired.is_set() or time.monotonic() >= self.deadline:
@@ -188,6 +208,88 @@ class _Reader:
     def result(self, row_uid: str) -> dict | None:
         records = self.rows("SELECT * FROM resultat WHERE row_uid=? LIMIT 1", [row_uid])
         return records[0] if records else None
+
+    def row_stage_documents(self, ref: str) -> list[tuple[str, dict]]:
+        """Stage boundaries of one row stage resource, each stamped with its execution, invocation and row."""
+        if self.resources.get(ref, {}).get("resource_version") not in ROW_STAGE_VERSIONS:
+            raise AuditQueryIntegrityError("not a row stage resource")
+        return _stamped(ref, self.resource(ref))
+
+    def row_documents(self, row_uid: str) -> list[tuple[str, dict]]:
+        """Row stage resources of ``row_uid``. Manifests without a row index are matched by reading each resource."""
+        if row_uid not in self.row_docs:
+            found = []
+            for ref, entry in self.resources.items():
+                if entry.get("resource_version") not in ROW_STAGE_VERSIONS or entry.get("row_uid") not in (None, row_uid):
+                    continue
+                document = self.resource(ref)
+                if document.get("row_uid") != row_uid:
+                    continue
+                if document.get("execution_id") != self.manifest["execution_id"]:
+                    raise AuditQueryIntegrityError("foreign row stage evidence")
+                found.append((ref, document))
+            self.row_docs[row_uid] = found
+        return self.row_docs[row_uid]
+
+    def row_evaluations(self, row_uid: str) -> tuple[str, list]:
+        """SQL and parameters selecting every evaluation of ``row_uid``, compacted rule misses rebuilt."""
+        if row_uid not in self.miss_views:
+            rebuilt = [pair for _, document in self.row_documents(row_uid) if "rule_misses" in document for pair in self._misses(document)]
+            view = f"rule_misses_{len(self.miss_views)}" if rebuilt else ""
+            if rebuilt:
+                self.connection.register(
+                    view, pa.Table.from_pylist([evaluation for evaluation, _ in rebuilt], schema=SCHEMAS["evaluation"])
+                )
+                self.miss_children.update((evaluation["evaluation_id"], child) for evaluation, child in rebuilt)
+            self.miss_views[row_uid] = view
+        sql = "SELECT * FROM evaluation WHERE row_uid=?"
+        view = self.miss_views[row_uid]
+        return (f"{sql} UNION ALL SELECT * FROM {_identifier(view)}" if view else sql), [row_uid]
+
+    def _misses(self, document: dict) -> list[tuple[dict, dict]]:
+        try:
+            ref = document["rule_misses"]["dictionary_ref"]
+            if ref not in self.dictionaries:
+                dictionary = self.resource(ref)
+                audit_rule_misses.validate_dictionary(dictionary)
+                self.dictionaries[ref] = dictionary
+            return audit_rule_misses.materialize(document, self.dictionaries[ref])
+        except (audit_rule_misses.RuleMissError, KeyError, TypeError):
+            raise AuditQueryIntegrityError("invalid rule miss evidence") from None
+
+    def evaluation_children(self, table: str, evaluation_id: str, limit: int) -> list[dict]:
+        """Typed proof rows of one evaluation; a rebuilt rule miss yields its rebuilt rule proof."""
+        if table not in CHILD_TABLES.values():
+            raise AuditQueryInputError("invalid evaluation table")
+        children = self.rows(f"SELECT * FROM {table} WHERE evaluation_id=? LIMIT ?", [evaluation_id, limit])
+        if not children and table == "evaluation_regle" and evaluation_id in self.miss_children:
+            children = [self.miss_children[evaluation_id]]
+        return children
+
+
+def _stamped(ref: str, document: dict) -> list[tuple[str, dict]]:
+    stages = document.get("stages")
+    if not isinstance(stages, list) or not all(isinstance(stage, dict) for stage in stages):
+        raise AuditQueryIntegrityError("invalid stage boundary evidence")
+    identity = {key: document.get(key) for key in ("execution_id", "invocation_id", "row_uid")}
+    return [(ref, {**stage, **identity}) for stage in stages]
+
+
+def _attach_proofs(reader: _Reader, evaluations: list[dict]) -> None:
+    for evaluation in evaluations:
+        children = reader.evaluation_children(CHILD_TABLES[evaluation["etape_type"]], evaluation["evaluation_id"], 1)
+        evaluation["preuve"] = reader.project(children[0]) if children else None
+        evaluation["attribution_effective"] = bool(evaluation["champs_attribues"])
+
+
+def _links(reader: _Reader, row_uid: str, limit: int | None, offset: int) -> dict:
+    return reader.page(
+        "SELECT *,CASE WHEN row_uid_source=? THEN 'producteur' ELSE 'beneficiaire' END role_ligne FROM lignage WHERE row_uid_source=? OR row_uid_cible=?",
+        [row_uid, row_uid, row_uid],
+        "etape_id,dimension,lien_id",
+        limit,
+        offset,
+    )
 
 
 def _branches(value: Any) -> Any:
@@ -463,26 +565,59 @@ def parcours_ligne(
             return _response(None)
         lines = reader.rows("SELECT * FROM ligne_donnee WHERE row_uid=? LIMIT 1", [row_uid])
         result = reader.result(row_uid)
-        evaluations = reader.page("SELECT * FROM evaluation WHERE row_uid=?", [row_uid], "etape_rang,rang,evaluation_id", limit, offset)
-        for evaluation in evaluations["items"]:
-            table = {"regles": "evaluation_regle", "historique": "evaluation_historique", "ia": "evaluation_ia"}[evaluation["etape_type"]]
-            children = reader.rows(f"SELECT * FROM {table} WHERE evaluation_id=? LIMIT 1", [evaluation["evaluation_id"]])
-            evaluation["preuve"] = reader.project(children[0]) if children else None
-            evaluation["attribution_effective"] = bool(evaluation["champs_attribues"])
-        links = reader.page(
-            "SELECT *,CASE WHEN row_uid_source=? THEN 'producteur' ELSE 'beneficiaire' END role_ligne FROM lignage WHERE row_uid_source=? OR row_uid_cible=?",
-            [row_uid, row_uid, row_uid],
-            "etape_id,dimension,lien_id",
-            limit,
-            links_offset,
-        )
+        evaluations = reader.page(*reader.row_evaluations(row_uid), "etape_rang,rang,evaluation_id", limit, offset)
+        _attach_proofs(reader, evaluations["items"])
         return _response(
             reader,
             ligne=reader.project(lines[0]) if lines else None,
             resultat=result,
             preuves_finales=reader.final_proofs(result),
             evaluations=evaluations,
-            liens=links,
+            liens=_links(reader, row_uid, limit, links_offset),
+        )
+
+
+def dossier_categorisation(
+    root: Path,
+    reference: Mapping | None,
+    row_uid: str,
+    *,
+    invocation_id: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+    links_offset: int = 0,
+    deadline: float | None = None,
+    limits: AuditResourceLimits | None = None,
+    include_sensitive: bool = False,
+) -> dict:
+    """Categorization evidence of one linked occurrence: stage boundaries, evaluations, links, result, final proofs.
+
+    ``invocation_id`` comes from the control trace and keeps only the boundaries of that invocation.
+    """
+    with _operation(root, reference, limits, include_sensitive, deadline=deadline) as reader:
+        if reader is None:
+            return {"availability": "unavailable", "reason": "audit_not_published"}
+        if not reader.rows("SELECT row_uid FROM ligne_donnee WHERE row_uid=? LIMIT 1", [row_uid]):
+            return {"availability": "unavailable", "reason": "occurrence_not_published"}
+        stages = [
+            {key: boundary.get(key) for key in STAGE_FIELDS}
+            for ref, document in reader.row_documents(row_uid)
+            for _, boundary in _stamped(ref, document)
+            if invocation_id is None or boundary["invocation_id"] == invocation_id
+        ]
+        stages.sort(key=lambda stage: (stage["invocation_id"], stage["sequence"]))
+        evaluations = reader.page(*reader.row_evaluations(row_uid), "etape_rang,rang,evaluation_id", limit, offset)
+        _attach_proofs(reader, evaluations["items"])
+        result = reader.result(row_uid)
+        return _response(
+            reader,
+            availability="available",
+            reason=None,
+            stages=stages,
+            evaluations=evaluations,
+            links=_links(reader, row_uid, limit, links_offset),
+            result=result,
+            final_proofs=reader.final_proofs(result),
         )
 
 

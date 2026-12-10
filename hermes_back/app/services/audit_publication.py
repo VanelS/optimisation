@@ -36,6 +36,7 @@ from app.services.audit_store import AuditStore
 
 VERSION = "audit-publication@1"
 DIMENSIONS = ("macro", "sous_macro")
+ROW_STAGE_VERSIONS = ("audit-row-stages@2",)
 EVENT_COLUMNS = (
     "kind",
     "execution_id",
@@ -983,6 +984,9 @@ def _manifest(
             entry.update(
                 resource_ref=relative.as_posix(), resource_version=document.get("schema_version") if isinstance(document, dict) else None
             )
+            if entry["resource_version"] in ROW_STAGE_VERSIONS:
+                # Row index: readers open only the resource of the requested row.
+                entry["row_uid"] = document.get("row_uid")
         entries.append(entry)
     return {
         "schema_version": VERSION,
@@ -1046,6 +1050,10 @@ def read_publication_manifest(artifacts_root: Path, reference: Mapping[str, Any]
         raise
     except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         raise AuditPublicationError("publication manifest verification failed") from None
+
+
+# Name used by readers (ML sources, audit queries): the manifest above is returned only once every file is verified.
+verified_publication_manifest = read_publication_manifest
 
 
 def publish_audit(
