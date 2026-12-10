@@ -63,7 +63,7 @@ export class Authenticate {
   hasRoles(roles: readonly string[]): boolean {
     const u = this.currentUser();
     if (!u) return false;
-    const claim = u['BPCE-PrflFedrIden'];
+    const claim = u['MyCompany-PrflFedrIden'];
     const owned = new Set<string>([...(Array.isArray(claim) ? claim : claim ? [claim] : []), u.role ?? '']);
     return roles.some((r) => owned.has(r));
   }

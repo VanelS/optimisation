@@ -19,7 +19,7 @@ export interface MeResponse {
   role?: Role;
   profiles?: UserProfileKind[];
   can_switch_view?: boolean;
-  'BPCE-PrflFedrIden'?: string | string[];
+  'MyCompany-PrflFedrIden'?: string | string[];
   [key: string]: unknown;
 }
 

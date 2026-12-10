@@ -11,7 +11,7 @@ const shield =
 const file = 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z';
 const tray = 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4';
 
-/** Lucide-style 24×24 stroke icons (stand-in for the private BPCE Neo icon font). */
+/** Lucide-style 24×24 stroke icons (stand-in for the private MyCompany Neo icon font). */
 export const ICONS = {
   dashboard: [rect(3, 3, 7, 7, 1), rect(14, 3, 7, 7, 1), rect(14, 14, 7, 7, 1), rect(3, 14, 7, 7, 1)],
   shield: [shield],

@@ -15,7 +15,7 @@ export const MOCK_USER: MeResponse = {
   role: 'admin',
   profiles: ['ccc', 'datr'],
   can_switch_view: true,
-  'BPCE-PrflFedrIden': ['NXIH1-ASHTAG_FINSAIGHT_HERMES_ADMIN'],
+  'MyCompany-PrflFedrIden': ['NXIH1-ASHTAG_FINSAIGHT_HERMES_ADMIN'],
 };
 
 export const MOCK_PEOPLE = [
