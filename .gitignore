@@ -24,4 +24,5 @@
 
 venv/
 jira_todo/
+tets_data/
 .gitignore

@@ -93,7 +93,11 @@ class _DsetParser:
             pos = content.find(b"\x00" + col_bytes + b"\x1b")
         if pos == -1:
             return None
-        search_area = content[pos : pos + 500]
+        # Fenêtre bornée au bloc de cette colonne : sinon le "Column.Constant" de la
+        # colonne suivante (à < 500 octets) fait lire une colonne compressée comme vide.
+        end = pos + 500
+        next_block = content.find(b"\x1bEasyMorph.CompressedField", pos + len(col_bytes) + 2, end)
+        search_area = content[pos : next_block if next_block != -1 else end]
         if b"Column.Constant" in search_area:
             # Colonne constante : toutes les valeurs sont vides
             return [""] * self._total_rows
