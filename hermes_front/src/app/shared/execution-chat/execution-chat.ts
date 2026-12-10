@@ -71,6 +71,7 @@ interface ResultsOnScreen {
 }
 
 const DOCK_KEY = 'hermes.assistant.docked';
+const RIGHT_CLASS = 'assistant-docked-right';
 const SETTINGS_CONTROL = 'section_setting';
 
 let nextId = 0;
@@ -114,6 +115,8 @@ export class ExecutionChat {
   readonly embedded = input<boolean>(false);
   /** Side panel on the left of the page, beside the content, where a drawer would cover it. */
   readonly docked = input<boolean>(false);
+  /** Which edge a docked panel sits on. */
+  readonly dockSide = input<'left' | 'right'>('left');
   /** A settings change was confirmed and saved from the panel: the page should reload its control. */
   readonly settingsSaved = output<ControlVersionResponse>();
 
@@ -195,6 +198,12 @@ export class ExecutionChat {
   constructor() {
     // A docked panel stays open from one page to the next within the session.
     if (sessionStorage.getItem(DOCK_KEY) === '1') afterNextRender(() => this.docked() && this.open.set(true), { injector: this.injector });
+    // On the right the panel would cover the page scrollbar: the shell narrows its scrolling
+    // area instead (`:host-context(.assistant-docked-right)` in home.component.scss).
+    effect(() =>
+      document.body.classList.toggle(RIGHT_CLASS, this.docked() && this.open() && this.dockSide() === 'right'),
+    );
+    this.destroyRef.onDestroy(() => document.body.classList.remove(RIGHT_CLASS));
     effect(() => {
       const run = this.runId();
       if (!this.active()) return;

@@ -33,6 +33,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.deps import AppContext, context
 from app.config import settings
+from app.core import admin_settings
 from app.core.database import get_db
 from app.core.scope import Scope, ensure_in_scope, get_scope
 from app.core.utils_io import confine, validate_identifier
@@ -498,11 +499,9 @@ def list_chat_models(
     current_user: dict = Depends(get_current_user),
 ) -> ChatModelsResponse:
     return ChatModelsResponse(
-        models=[
-            {"key": "gpt-5.6-sol", "label": "GPT 5.6 Sol"},
-            {"key": "claude-sonnet-4.6", "label": "Claude Sonnet 4.6"},
-        ],
-        default_model=settings.hermes_chat_default_model,
+        # Seuls les modèles laissés actifs par l'administrateur sont proposés.
+        models=[{"key": model["key"], "label": model["label"]} for model in admin_settings.chat_models() if model["enabled"]],
+        default_model=admin_settings.default_chat_model(settings.hermes_chat_default_model),
     )
 
 

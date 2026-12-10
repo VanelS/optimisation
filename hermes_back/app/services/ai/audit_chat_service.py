@@ -31,6 +31,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.exceptions import HTTPException
 from app.config import settings
+from app.core import admin_settings
 from app.core.openai_compatible import LLMError, OpenAICompatibleLLM, from_gateway_messages
 from app.domain.audit_queries import (
     AuditIncompleteError,
@@ -649,7 +650,7 @@ class AuditChatService:
         try:
             if not _identifier(execution_id) or not isinstance(question, str) or not question.strip():
                 raise AuditQueryInputError("invalid audit chat request")
-            if model not in {"gpt-5.6-sol", "claude-sonnet-4.6"}:
+            if model not in {item["key"] for item in admin_settings.chat_models()}:
                 raise AuditQueryInputError("unsupported audit model")
             turn = _Turn(
                 self.clock() + self.limits.deadline_seconds,

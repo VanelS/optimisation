@@ -97,6 +97,8 @@ export class RowsGrid {
   readonly ruleNames = input<string[]>([]);
   /** Incremented by the host to show KO rows and open the first unjudged one. */
   readonly focusKo = input(0);
+  /** Set by the host to show the KO rows of one rule (no row is opened). */
+  readonly focusRule = input('');
 
   readonly judgeRow = output<JudgedRow>();
   readonly bulkJudge = output<JudgedRow[]>();
@@ -110,15 +112,15 @@ export class RowsGrid {
 
   // ---- shared state ----
   /** Back to the first page when the host refocuses the grid or switches mode. */
-  protected readonly pageIndex = linkedSignal(() => (this.focusKo(), this.evaluationMode(), 0));
+  protected readonly pageIndex = linkedSignal(() => (this.focusKo(), this.focusRule(), this.evaluationMode(), 0));
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   private readonly reloadTick = signal(0);
   private sub?: Subscription;
 
   // ---- judged rows ----
-  protected readonly status = linkedSignal<RowStatusFilter>(() => (this.focusKo() > 0 ? 'ko' : ''));
-  protected readonly rule = linkedSignal(() => (this.focusKo(), ''));
+  protected readonly status = linkedSignal<RowStatusFilter>(() => (this.focusKo() > 0 || this.focusRule() ? 'ko' : ''));
+  protected readonly rule = linkedSignal(() => (this.focusKo(), this.focusRule()));
   protected readonly page = signal<RowsPage | null>(null);
   protected readonly sort = signal<SortState | null>(null);
   protected readonly selection = signal(new Map<string, JudgedRow>());

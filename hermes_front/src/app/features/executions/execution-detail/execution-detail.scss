@@ -176,6 +176,98 @@
 .table td.pct .meter span {
   background: var(--ko);
 }
+// Folded sections: the title is the toggle and stretches over the whole header, so the
+// header is one click target (same pattern as the family cards).
+.fold-head {
+  position: relative;
+  cursor: pointer;
+}
+.fold-head h2 {
+  margin: 0;
+}
+.fold-toggle {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.fold-toggle::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-2));
+  border-radius: var(--radius);
+}
+.fold-toggle:focus-visible {
+  outline: none;
+}
+.fold-toggle:focus-visible::after {
+  outline: 2px solid var(--violet-600);
+}
+.fold-head:hover h2,
+.fold-head:hover .fold-side .hermes-icon {
+  color: var(--violet-700);
+}
+.fold-head.closed {
+  margin-bottom: 0;
+}
+.fold-side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+.top-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.top-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px 52px auto 14px;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 9px var(--space-2);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.top-rules li:last-child .top-rule {
+  border-bottom: none;
+}
+.top-rule:hover {
+  background: var(--violet-50);
+}
+.top-rule:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: -2px;
+}
+.top-rule .meter {
+  background: var(--neutral-bg);
+}
+.top-rule .meter span {
+  background: var(--ko);
+}
+.top-rule .small {
+  text-align: right;
+}
+.top-rule .hermes-icon {
+  color: var(--muted);
+}
+.more-rules {
+  margin-top: var(--space-3);
+}
+.rows-mode {
+  margin-bottom: var(--space-3);
+}
 .truncate-cell {
   max-width: 260px;
   overflow: hidden;

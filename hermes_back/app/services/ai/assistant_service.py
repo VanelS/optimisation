@@ -14,7 +14,7 @@ import pandas as pd
 from openpyxl import load_workbook
 from app import config_control as cc
 from app.api.deps import AppContext
-from app.core import control_store, database, repository
+from app.core import admin_settings, control_store, database, repository
 from app.core.database import get_connection
 from app.core.utils_io import confine, forbid_write_to_code, validate_version
 from app.main_pipeline_control.graph.builder import validate_static
@@ -109,7 +109,10 @@ def resolve_input(ctx: AppContext, ref: str) -> Path:
     raise AssistantError("input_not_found", 404)
 def search_controls(ctx: AppContext, query: str, limit: int) -> list[api.ControlSummary]:
     result = []
+    disabled = admin_settings.load(ctx.controls_root.parent)["disabled_controls"]
     for control_id in control_store.list_controls(ctx.controls_root):
+        if control_id in disabled:
+            continue
         try:
             champion = control_store.champion_version(ctx.controls_root, control_id)
             params = load_definition(ctx, control_id, champion)[1] if champion else None
@@ -133,7 +136,8 @@ def load_definition(ctx: AppContext, control_id: str, version: str) -> tuple[byt
     control_store.control_directory(ctx.controls_root, control_id)
     validate_version(version)
     path = confine(ctx.controls_root, control_id, f"{version}.json")
-    if not path.is_file():
+    # Désactivé par l'administrateur : l'assistant ne le prépare ni ne le lance, quel que soit le rôle.
+    if not path.is_file() or admin_settings.is_control_disabled(control_id, ctx.controls_root.parent):
         raise AssistantError("control_not_found", 404)
     with path.open("rb") as stream:
         content = stream.read(1024 * 1024 + 1)

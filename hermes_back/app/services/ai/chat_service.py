@@ -26,6 +26,7 @@ import httpx
 import pandas as pd
 from app.config import Settings
 from app.config import settings as _default_settings
+from app.core import admin_settings
 from app.core.openai_compatible import OpenAICompatibleLLM, from_gateway_messages
 from app.schemas.ai import ChatRequest
 from app.services.ai.chat_tool_service import (
@@ -136,13 +137,21 @@ class ChatService:
     """Chatbot contextuel basé sur les résultats d'une exécution de contrôle."""
     def __init__(self, cfg: Settings = _default_settings) -> None:
         self._cfg = cfg
-        self._model_ids = {
+        self._configured_model_ids = {
             "gpt-5.6-sol": cfg.hermes_chat_model_gpt_56_sol_id,
             "claude-sonnet-4.6": cfg.hermes_chat_model_claude_sonnet_46_id,
         }
         if cfg.use_openai_compatible:
             # OPENAI_MODEL prime ; sinon l'ID configuré, sinon la clé publique elle-même.
-            self._model_ids = {key: cfg.resolve_model(model_id or key) for key, model_id in self._model_ids.items()}
+            self._configured_model_ids = {key: cfg.resolve_model(model_id or key) for key, model_id in self._configured_model_ids.items()}
+
+    @property
+    def _model_ids(self) -> dict[str, str]:
+        """Modèles câblés et modèles ajoutés par l'administrateur, moins ceux qu'il a désactivés (relu à chaque appel)."""
+        data = admin_settings.load()
+        added = {model["key"]: self._cfg.resolve_model(model["model_id"]) for model in data["custom_models"]}
+        return {key: model_id for key, model_id in {**self._configured_model_ids, **added}.items() if key not in data["disabled_models"]}
+
     # ------------------------------------------------------------------
     # Public API — legacy (no tool calling)
     # ------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """Schémas Pydantic pour les endpoints IA (génération SQL et chatbot contextuel)."""
 from __future__ import annotations
 import datetime as _dt
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, field_validator
 class ColumnMeta(BaseModel):
     """Métadonnées d'une colonne source."""
@@ -60,7 +60,9 @@ class GeneratedSqlListSchema(BaseModel):
 # ---------------------------------------------------------------------------
 # Chatbot contextuel — POST /api/ai/chat
 # ---------------------------------------------------------------------------
-ChatModelKey = Literal["gpt-5.6-sol", "claude-sonnet-4.6"]
+# Clé publique d'un modèle du catalogue (câblé ou ajouté dans la console d'administration) ;
+# son existence et son activation sont vérifiées à l'appel, pas par le schéma.
+ChatModelKey = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
 class ChatModel(BaseModel):
     """Modèle de chat exposé au frontend, sans identifiant technique."""
     key: ChatModelKey

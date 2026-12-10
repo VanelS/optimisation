@@ -184,10 +184,35 @@
       </div>
 
       <section class="card" id="rules">
-        <div class="card-head">
-          <h2>{{ 'EXECUTIONS.DETAIL.RULES' | translate }}</h2>
+        <div class="card-head fold-head">
+          <div>
+            <h2>
+              <button
+                type="button"
+                class="fold-toggle"
+                [attr.aria-expanded]="rulesOpen()"
+                aria-controls="rules-body"
+                (click)="rulesOpen.set(!rulesOpen())"
+              >
+                {{ 'EXECUTIONS.DETAIL.RULES' | translate }}
+              </button>
+            </h2>
+            @if (rules().data; as list) {
+              <p class="sub">
+                {{
+                  (rulesKo().length ? 'EXECUTIONS.DETAIL.RULES_SYNTHESIS' : 'EXECUTIONS.DETAIL.RULES_ALL_OK')
+                    | translate: { ko: rulesKo().length, total: list.length }
+                }}
+              </p>
+            }
+          </div>
           @if (rules().data; as list) {
-            <span class="small muted">{{ 'EXECUTIONS.DETAIL.RULES_COUNT' | translate: { count: list.length } }}</span>
+            <span class="fold-side">
+              <span class="small muted">
+                {{ (rulesOpen() ? 'EXECUTIONS.DETAIL.HIDE_DETAIL' : 'EXECUTIONS.DETAIL.RULES_ALL') | translate: { count: list.length } }}
+              </span>
+              <hermes-icon [name]="rulesOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
+            </span>
           }
         </div>
         @if (rules().error) {
@@ -199,8 +224,34 @@
           <app-spinner [overlay]="true" />
         } @else if (!rulesSorted().length) {
           <p class="empty">{{ 'EXECUTIONS.DETAIL.NO_RULES' | translate }}</p>
+        } @else if (!rulesOpen()) {
+          @if (topRules().length) {
+            <ul class="top-rules" id="rules-body" [attr.aria-label]="'EXECUTIONS.DETAIL.RULES_TOP' | translate">
+              @for (r of topRules(); track r.rule_name) {
+                <li>
+                  <button
+                    type="button"
+                    class="top-rule"
+                    [attr.title]="'EXECUTIONS.DETAIL.RULE_ROWS' | translate: { rule: r.rule_name }"
+                    (click)="showRule(r.rule_name)"
+                  >
+                    <span class="mono truncate">{{ r.rule_name }}</span>
+                    <span class="meter" aria-hidden="true"><span [style.width.%]="r.pct_ko"></span></span>
+                    <span class="small mono muted">{{ r.pct_ko }}%</span>
+                    <span class="chip chip-ko">{{ r.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
+                    <hermes-icon name="chevron-right" [size]="14" />
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (rulesKo().length > topRules().length) {
+              <button type="button" class="link-btn small more-rules" (click)="rulesOpen.set(true)">
+                {{ 'EXECUTIONS.DETAIL.RULES_MORE' | translate: { count: rulesKo().length - topRules().length } }}
+              </button>
+            }
+          }
         } @else {
-          <div class="table-wrap">
+          <div class="table-wrap" id="rules-body">
             <table class="table">
               <thead>
                 <tr>
@@ -216,7 +267,20 @@
               <tbody>
                 @for (r of rulesSorted(); track r.rule_name) {
                   <tr>
-                    <td class="mono">{{ r.rule_name }}</td>
+                    <td class="mono">
+                      @if (r.n_ko) {
+                        <button
+                          type="button"
+                          class="link-btn mono"
+                          [attr.title]="'EXECUTIONS.DETAIL.RULE_ROWS' | translate: { rule: r.rule_name }"
+                          (click)="showRule(r.rule_name)"
+                        >
+                          {{ r.rule_name }}
+                        </button>
+                      } @else {
+                        {{ r.rule_name }}
+                      }
+                    </td>
                     <td class="num">{{ r.n_ok | hNumber }}</td>
                     <td class="num" [class.text-ko]="r.n_ko > 0">{{ r.n_ko | hNumber }}</td>
                     <td class="num">{{ r.n_total | hNumber }}</td>
@@ -235,33 +299,65 @@
       </section>
 
       <section class="card" id="dispositions">
-        <div class="card-head">
+        <div class="card-head fold-head" [class.closed]="!rowsOpen()">
           <div>
-            <h2>{{ 'EXECUTIONS.DETAIL.ROWS' | translate }}</h2>
-            <p class="sub">{{ (rowsMode() === 'judged' ? 'EXECUTIONS.DETAIL.ROWS_SUB' : 'EXECUTIONS.DETAIL.EVAL_ROWS_SUB') | translate }}</p>
+            <h2>
+              <button
+                type="button"
+                class="fold-toggle"
+                [attr.aria-expanded]="rowsOpen()"
+                aria-controls="rows-body"
+                (click)="rowsOpen.set(!rowsOpen())"
+              >
+                {{ 'EXECUTIONS.DETAIL.ROWS' | translate }}
+              </button>
+            </h2>
+            <p class="sub">
+              @if (!rowsOpen()) {
+                {{ 'EXECUTIONS.DETAIL.ROWS_SYNTHESIS' | translate: { count: (e.n_rows | hNumber) } }}
+              } @else {
+                {{ (rowsMode() === 'judged' ? 'EXECUTIONS.DETAIL.ROWS_SUB' : 'EXECUTIONS.DETAIL.EVAL_ROWS_SUB') | translate }}
+              }
+            </p>
           </div>
-          @if (isCategorization()) {
-            <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.DETAIL.ROWS_MODE' | translate">
-              <button type="button" [class.active]="rowsMode() === 'judged'" [attr.aria-pressed]="rowsMode() === 'judged'" (click)="rowsMode.set('judged')">
-                {{ 'EXECUTIONS.DETAIL.MODE_JUDGED' | translate }}
-              </button>
-              <button type="button" [class.active]="rowsMode() === 'evaluation'" [attr.aria-pressed]="rowsMode() === 'evaluation'" (click)="rowsMode.set('evaluation')">
-                {{ 'EXECUTIONS.DETAIL.MODE_EVALUATION' | translate }}
-              </button>
-            </div>
-          }
+          <span class="fold-side">
+            @if (e.n_ko) {
+              <span class="chip chip-ko">{{ e.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
+            }
+            @if (e.n_pending) {
+              <span class="chip chip-warn">{{ e.n_pending | hNumber }} {{ 'STATUS.PENDING' | translate }}</span>
+            }
+            <span class="chip chip-ok">{{ e.n_ok | hNumber }} {{ 'STATUS.OK' | translate }}</span>
+            <hermes-icon [name]="rowsOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
+          </span>
         </div>
-        <hermes-rows-grid
-          [runId]="e.run_id"
-          [isManualEntries]="isManualEntries()"
-          [evaluationMode]="rowsMode() === 'evaluation'"
-          [ruleNames]="ruleNames()"
-          [focusKo]="focusKo()"
-          (judgeRow)="openRows([$event])"
-          (bulkJudge)="openRows($event)"
-          (evaluateRow)="evaluateUid.set($event)"
-          (evaluationsChanged)="onEvaluationSaved()"
-        />
+        <!-- Not rendered while folded: the grid loads its first page only when someone asks for the rows. -->
+        @if (rowsOpen()) {
+          <div id="rows-body">
+            @if (isCategorization()) {
+              <div class="segmented rows-mode" role="group" [attr.aria-label]="'EXECUTIONS.DETAIL.ROWS_MODE' | translate">
+                <button type="button" [class.active]="rowsMode() === 'judged'" [attr.aria-pressed]="rowsMode() === 'judged'" (click)="rowsMode.set('judged')">
+                  {{ 'EXECUTIONS.DETAIL.MODE_JUDGED' | translate }}
+                </button>
+                <button type="button" [class.active]="rowsMode() === 'evaluation'" [attr.aria-pressed]="rowsMode() === 'evaluation'" (click)="rowsMode.set('evaluation')">
+                  {{ 'EXECUTIONS.DETAIL.MODE_EVALUATION' | translate }}
+                </button>
+              </div>
+            }
+            <hermes-rows-grid
+              [runId]="e.run_id"
+              [isManualEntries]="isManualEntries()"
+              [evaluationMode]="rowsMode() === 'evaluation'"
+              [ruleNames]="ruleNames()"
+              [focusKo]="focusKo()"
+              [focusRule]="focusRule()"
+              (judgeRow)="openRows([$event])"
+              (bulkJudge)="openRows($event)"
+              (evaluateRow)="evaluateUid.set($event)"
+              (evaluationsChanged)="onEvaluationSaved()"
+            />
+          </div>
+        }
       </section>
 
       @if (isCategorization()) {

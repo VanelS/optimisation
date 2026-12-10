@@ -263,5 +263,133 @@
         "unknown": "Unknown"
       }
     }
+  },
+  "CONSOLE": {
+    "TITLE": "Admin console",
+    "SUBTITLE": "Choose which controls users see and which chat models are offered, and watch the state of the platform.",
+    "TABS": {
+      "controls": "Controls",
+      "models": "LLM models",
+      "platform": "Platform",
+      "activity": "Activity"
+    },
+    "STATUS": "Status",
+    "ENABLED": "Enabled",
+    "DISABLED": "Disabled",
+    "N_ENABLED": "{{count}} enabled",
+    "N_DISABLED": "{{count}} disabled",
+    "CONTROL_ENABLED": "“{{name}}” is shown to users again.",
+    "CONTROL_DISABLED": "“{{name}}” is now hidden from users.",
+    "MODELS_SAVED": "Chat models updated.",
+    "CONTROLS": {
+      "TITLE": "Controls shown to users",
+      "HINT": "A disabled control cannot be seen, opened, launched or rerun by controllers and managers, and the assistant ignores it. Its past executions stay readable. Administrators keep full access.",
+      "CONTROL": "Control",
+      "VERSION": "Champion version",
+      "SHOWN": "Shown to users",
+      "TOGGLE": "Show “{{name}}” to users",
+      "EMPTY_TITLE": "No control yet",
+      "EMPTY_MESSAGE": "Controls appear here once they are created."
+    },
+    "MODELS": {
+      "TITLE": "Chat models offered to users",
+      "HINT": "Every model of the catalogue. Only the ones switched on can be picked by users in the execution chat and the assistant; the default is preselected.",
+      "MODEL": "Model",
+      "DEFAULT": "Default",
+      "OFFERED": "Offered",
+      "IS_DEFAULT": "Default",
+      "MAKE_DEFAULT": "Make default",
+      "NOT_CONFIGURED": "Not configured",
+      "NOT_CONFIGURED_HINT": "No gateway ID is set on the server for this model: it cannot answer even when enabled.",
+      "TOGGLE": "Offer “{{name}}” to users",
+      "PIPELINE": "The control pipeline (categorization, resolution) uses its own model, set by the server configuration:",
+      "ADD_TITLE": "Add a model from the GenAI gateway",
+      "ADD_HINT": "Give the model a name users will see and the technical ID the gateway expects. It is added switched off.",
+      "LABEL": "Name shown to users",
+      "LABEL_PLACEHOLDER": "Gemini 3.5 Flash",
+      "GATEWAY_ID": "Gateway model ID",
+      "GATEWAY_ID_PLACEHOLDER": "the ID used in gateway requests",
+      "ADD": "Add model",
+      "ADDED": "“{{name}}” added. Switch it on to offer it to users.",
+      "ERROR_EXISTS": "A model with this name or this gateway ID is already in the catalogue.",
+      "ERROR_INVALID": "Enter a name with letters or digits, and a gateway ID without spaces.",
+      "BUILTIN": "set by the server",
+      "DELETE": "Remove",
+      "DELETE_FOR": "Remove “{{name}}” from the catalogue",
+      "DELETE_CONFIRM": "Remove this model?",
+      "DELETED": "“{{name}}” removed from the catalogue."
+    },
+    "SWITCHES": {
+      "TITLE": "Feature switches",
+      "HINT": "Read-only: set by the server environment at start-up.",
+      "llm": "LLM calls",
+      "assistant": "Assistant",
+      "assistant_chat": "Assistant chat",
+      "assistant_confirmation": "Assistant confirmation"
+    },
+    "GATEWAY": {
+      "TITLE": "GenAI gateway",
+      "HINT": "Checks that the gateway accepts the server's credentials.",
+      "CHECK": "Check now",
+      "OK": "Reachable",
+      "KO": "Unreachable",
+      "MODE": "Mode",
+      "ENVIRONMENT": "Environment",
+      "PIPELINE_MODEL": "Pipeline model",
+      "MODES": {
+        "disabled": "LLM disabled",
+        "gateway": "GenAI gateway",
+        "openai_compatible": "OpenAI-compatible endpoint"
+      }
+    },
+    "SPEND": {
+      "TITLE": "AI spend",
+      "HINT": "Control-pipeline LLM calls over the last 30 days, per day and per model.",
+      "TODAY": "Today: {{spent}} € of {{cap}} €",
+      "DAY": "Day",
+      "CALLS": "Calls",
+      "TOKENS_IN": "Tokens in",
+      "TOKENS_OUT": "Tokens out",
+      "COST": "Cost",
+      "EMPTY_TITLE": "No LLM call recorded",
+      "EMPTY_MESSAGE": "Nothing was spent over the last 30 days."
+    },
+    "ADMINS": {
+      "TITLE": "Administrator allow-list",
+      "HINT": "E-mails listed in data/admins.json on the server. Edit the file to change it.",
+      "EMPTY": "The list is empty: nobody is an administrator.",
+      "NO_FILE": "No allow-list file on the server: administrator rights come from the SSO roles."
+    },
+    "RUNNING": {
+      "TITLE": "Running executions",
+      "HINT": "An execution without a sign of life for too long is flagged as stalled.",
+      "RUN": "Execution",
+      "LAUNCHED_BY": "Launched by",
+      "STARTED": "Started",
+      "LAST_SIGNAL": "Last signal",
+      "STALLED": "Stalled",
+      "EMPTY_TITLE": "Nothing is running",
+      "EMPTY_MESSAGE": "No execution is in progress."
+    },
+    "SCHEDULES": {
+      "TITLE": "Schedules",
+      "HINT": "The calendar of each control.",
+      "FREQUENCY": "Frequency",
+      "OWNER": "Default owner",
+      "UPDATED": "Updated",
+      "EMPTY_TITLE": "No schedule",
+      "EMPTY_MESSAGE": "No control has a calendar yet."
+    },
+    "LOGS": {
+      "TITLE": "Recent activity",
+      "HINT": "The last 50 logged actions.",
+      "WHEN": "When",
+      "USER": "User",
+      "ACTION": "Action",
+      "DURATION": "Duration",
+      "DETAIL": "Detail",
+      "EMPTY_TITLE": "No activity",
+      "EMPTY_MESSAGE": "No action has been logged yet."
+    }
   }
 }

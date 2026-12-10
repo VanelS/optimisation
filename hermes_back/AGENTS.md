@@ -50,6 +50,9 @@ Garde-fous deterministes, versionnes avec le code (source unique : `scripts/vali
 6. **Contrats API** (schemas Pydantic, routes, reponses) : retro-compatibles (champs ajoutes optionnels, aucun retire ni renomme).
 7. **Ne jamais modifier sans validation humaine** les fichiers proteges :
    `Dockerfile`, `Jenkinsfile`, `requirements.txt`, `requirements-dev.txt`, `pyproject.toml`, `pytest.ini`, `conftest.py`, `tests/conftest.py`, `app/config.py`, `app/config_control.py`, `app/api/app.py`, `app/api/auth.py`, `app/api/session.py`, `app/core/database.py`, `app/core/migrations/**`, `app/services/auth/**`, `app/schemas/**`.
+   Validation accordee par l'utilisateur le 2026-12-10 pour `app/api/app.py` : montage du routeur de la console d'administration (`app/api/admin.py`).
+   Validation accordee par l'utilisateur le 2026-12-10 pour `app/schemas/ai.py` et `app/config.py` : catalogue des modeles de chat gere depuis la console d'administration.
+   Validation accordee par l'utilisateur le 2026-12-10 pour `app/schemas/assistant_api.py` : meme catalogue pour l'assistant.
 8. Ne pas ajouter de dependance sans demande explicite.
 9. Ne pas toucher aux plans `.kilo/plans/` ni au travail en cours de l'utilisateur sans demande.
 

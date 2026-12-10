@@ -335,14 +335,41 @@ tr.open td {
   }
 }
 .family {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.family:hover {
+  border-color: var(--violet-300);
+  box-shadow: var(--shadow-lg, var(--shadow));
+}
+.family:has(.family-name:focus-visible) {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
 }
 .family.active {
   border-color: var(--violet-600);
   box-shadow: var(--shadow);
+}
+// The name button stretches over the whole card, so the rectangle is one click target
+// without nesting the status chips (buttons themselves) inside another button.
+.family-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.family-name:focus-visible {
+  outline: none;
+}
+.family:hover .family-name {
+  color: var(--violet-700);
 }
 .family-name {
   display: flex;
@@ -366,9 +393,14 @@ tr.open td {
   gap: 6px;
 }
 .counts .chip {
+  position: relative; // above the stretched name button: each chip still opens its own status
+  z-index: 1;
   border: none;
   font-family: inherit;
   cursor: pointer;
+}
+.counts .chip:hover {
+  filter: brightness(0.95);
 }
 .reasons {
   display: flex;

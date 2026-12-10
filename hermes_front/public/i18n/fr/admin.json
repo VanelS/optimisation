@@ -263,5 +263,133 @@
         "unknown": "Inconnu"
       }
     }
+  },
+  "CONSOLE": {
+    "TITLE": "Console d'administration",
+    "SUBTITLE": "Choisissez les contrôles visibles par les utilisateurs et les modèles de chat proposés, et suivez l'état de la plateforme.",
+    "TABS": {
+      "controls": "Contrôles",
+      "models": "Modèles LLM",
+      "platform": "Plateforme",
+      "activity": "Activité"
+    },
+    "STATUS": "Statut",
+    "ENABLED": "Activé",
+    "DISABLED": "Désactivé",
+    "N_ENABLED": "{{count}} activé(s)",
+    "N_DISABLED": "{{count}} désactivé(s)",
+    "CONTROL_ENABLED": "« {{name}} » est de nouveau visible par les utilisateurs.",
+    "CONTROL_DISABLED": "« {{name}} » est maintenant masqué aux utilisateurs.",
+    "MODELS_SAVED": "Modèles de chat mis à jour.",
+    "CONTROLS": {
+      "TITLE": "Contrôles visibles par les utilisateurs",
+      "HINT": "Un contrôle désactivé ne peut être ni vu, ni ouvert, ni lancé, ni relancé par les contrôleurs et les managers, et l'assistant l'ignore. Ses exécutions passées restent consultables. Les administrateurs gardent un accès complet.",
+      "CONTROL": "Contrôle",
+      "VERSION": "Version champion",
+      "SHOWN": "Visible par les utilisateurs",
+      "TOGGLE": "Rendre « {{name}} » visible par les utilisateurs",
+      "EMPTY_TITLE": "Aucun contrôle",
+      "EMPTY_MESSAGE": "Les contrôles apparaissent ici une fois créés."
+    },
+    "MODELS": {
+      "TITLE": "Modèles de chat proposés aux utilisateurs",
+      "HINT": "Tous les modèles du catalogue. Seuls ceux qui sont activés peuvent être choisis par les utilisateurs dans le chat d'exécution et l'assistant ; le modèle par défaut est présélectionné.",
+      "MODEL": "Modèle",
+      "DEFAULT": "Par défaut",
+      "OFFERED": "Proposé",
+      "IS_DEFAULT": "Par défaut",
+      "MAKE_DEFAULT": "Définir par défaut",
+      "NOT_CONFIGURED": "Non configuré",
+      "NOT_CONFIGURED_HINT": "Aucun identifiant gateway n'est défini sur le serveur pour ce modèle : il ne peut pas répondre, même activé.",
+      "TOGGLE": "Proposer « {{name}} » aux utilisateurs",
+      "PIPELINE": "Le pipeline de contrôle (catégorisation, résolution) utilise son propre modèle, fixé par la configuration du serveur :",
+      "ADD_TITLE": "Ajouter un modèle du gateway GenAI",
+      "ADD_HINT": "Donnez au modèle le nom que verront les utilisateurs et l'identifiant technique attendu par le gateway. Il est ajouté désactivé.",
+      "LABEL": "Nom affiché aux utilisateurs",
+      "LABEL_PLACEHOLDER": "Gemini 3.5 Flash",
+      "GATEWAY_ID": "Identifiant gateway du modèle",
+      "GATEWAY_ID_PLACEHOLDER": "l'identifiant utilisé dans les requêtes au gateway",
+      "ADD": "Ajouter le modèle",
+      "ADDED": "« {{name}} » ajouté. Activez-le pour le proposer aux utilisateurs.",
+      "ERROR_EXISTS": "Un modèle portant ce nom ou cet identifiant gateway est déjà dans le catalogue.",
+      "ERROR_INVALID": "Saisissez un nom contenant des lettres ou des chiffres, et un identifiant gateway sans espace.",
+      "BUILTIN": "fixé par le serveur",
+      "DELETE": "Retirer",
+      "DELETE_FOR": "Retirer « {{name}} » du catalogue",
+      "DELETE_CONFIRM": "Retirer ce modèle ?",
+      "DELETED": "« {{name}} » retiré du catalogue."
+    },
+    "SWITCHES": {
+      "TITLE": "Interrupteurs de fonctionnalités",
+      "HINT": "Lecture seule : fixés par l'environnement du serveur au démarrage.",
+      "llm": "Appels LLM",
+      "assistant": "Assistant",
+      "assistant_chat": "Chat de l'assistant",
+      "assistant_confirmation": "Confirmation par l'assistant"
+    },
+    "GATEWAY": {
+      "TITLE": "Gateway GenAI",
+      "HINT": "Vérifie que le gateway accepte les identifiants du serveur.",
+      "CHECK": "Vérifier",
+      "OK": "Joignable",
+      "KO": "Injoignable",
+      "MODE": "Mode",
+      "ENVIRONMENT": "Environnement",
+      "PIPELINE_MODEL": "Modèle du pipeline",
+      "MODES": {
+        "disabled": "LLM désactivé",
+        "gateway": "Gateway GenAI",
+        "openai_compatible": "Point d'accès compatible OpenAI"
+      }
+    },
+    "SPEND": {
+      "TITLE": "Dépense IA",
+      "HINT": "Appels LLM du pipeline de contrôle sur les 30 derniers jours, par jour et par modèle.",
+      "TODAY": "Aujourd'hui : {{spent}} € sur {{cap}} €",
+      "DAY": "Jour",
+      "CALLS": "Appels",
+      "TOKENS_IN": "Tokens en entrée",
+      "TOKENS_OUT": "Tokens en sortie",
+      "COST": "Coût",
+      "EMPTY_TITLE": "Aucun appel LLM enregistré",
+      "EMPTY_MESSAGE": "Rien n'a été dépensé sur les 30 derniers jours."
+    },
+    "ADMINS": {
+      "TITLE": "Liste blanche des administrateurs",
+      "HINT": "E-mails listés dans data/admins.json sur le serveur. Modifiez le fichier pour la changer.",
+      "EMPTY": "La liste est vide : personne n'est administrateur.",
+      "NO_FILE": "Aucun fichier de liste blanche sur le serveur : les droits d'administration viennent des rôles du SSO."
+    },
+    "RUNNING": {
+      "TITLE": "Exécutions en cours",
+      "HINT": "Une exécution sans signe de vie depuis trop longtemps est signalée comme figée.",
+      "RUN": "Exécution",
+      "LAUNCHED_BY": "Lancée par",
+      "STARTED": "Début",
+      "LAST_SIGNAL": "Dernier signal",
+      "STALLED": "Figée",
+      "EMPTY_TITLE": "Rien ne tourne",
+      "EMPTY_MESSAGE": "Aucune exécution n'est en cours."
+    },
+    "SCHEDULES": {
+      "TITLE": "Calendriers",
+      "HINT": "Le calendrier de chaque contrôle.",
+      "FREQUENCY": "Fréquence",
+      "OWNER": "Responsable par défaut",
+      "UPDATED": "Mis à jour",
+      "EMPTY_TITLE": "Aucun calendrier",
+      "EMPTY_MESSAGE": "Aucun contrôle n'a encore de calendrier."
+    },
+    "LOGS": {
+      "TITLE": "Activité récente",
+      "HINT": "Les 50 dernières actions journalisées.",
+      "WHEN": "Quand",
+      "USER": "Utilisateur",
+      "ACTION": "Action",
+      "DURATION": "Durée",
+      "DETAIL": "Détail",
+      "EMPTY_TITLE": "Aucune activité",
+      "EMPTY_MESSAGE": "Aucune action n'a encore été journalisée."
+    }
   }
 }

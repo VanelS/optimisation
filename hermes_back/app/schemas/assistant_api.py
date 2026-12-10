@@ -153,7 +153,8 @@ class ChatAcknowledgement(PublicDTO):
 class MessageCreate(PublicDTO):
     request_id: UUID
     content: str = Field(min_length=1, max_length=4000)
-    model: Literal["gpt-5.6-sol", "claude-sonnet-4.6"] = "gpt-5.6-sol"
+    # Any key of the chat catalogue (wired or added in the admin console); availability is checked at send time.
+    model: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")] = "gpt-5.6-sol"
 class ChatAction(PublicDTO):
     tool: str
     result: dict | list

@@ -107,6 +107,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import config
 from app.api import (
+    admin,
     ai_sql,
     assistant,
     auth,
@@ -338,6 +339,7 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
         schedules.router,
         occurrences.router,
         user_profiles.router,
+        admin.router,
         # Before categorization_ml, whose GET /{kind} would shadow /campaigns and /taxonomy/...
         categorization_ml_data.router,
         categorization_ml.router,

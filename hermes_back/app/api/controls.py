@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pandas as pd
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 
 from app.api.deps import AppContext, context
 from app.api.mapping_assistance import register_mapping_routes
@@ -52,7 +52,7 @@ from app.api.schemas import (
     ValidateSourceResponse,
 )
 from app.config import VERSION, resolve_manual_entries_reevaluation, settings
-from app.core import control_store, repository
+from app.core import admin_settings, control_store, repository
 from app.core.budget import BudgetExceededError
 from app.core.database import get_connection
 from app.core.error_reformulator import reformulate_sync
@@ -84,7 +84,19 @@ logger = logging.getLogger(__name__)
 _APP_NAME = settings.app_name
 _APP_VERSION = VERSION
 
-router = APIRouter(prefix="/api/controls", tags=["contrôles"], dependencies=[Depends(get_current_user)])
+def _hidden_controls(ctx: AppContext, user: Any) -> list[str]:
+    """Contrôles désactivés par l'administrateur : absents pour tous les rôles sauf admin."""
+    return [] if user.get("role") == Role.admin.value else admin_settings.load(ctx.controls_root.parent)["disabled_controls"]
+
+
+def _visible_control(request: Request, ctx: Annotated[AppContext, Depends(context)], user: Annotated[Any, Depends(get_current_user)]) -> None:
+    """Une seule garde pour toutes les routes `/{control_id}/...` : lecture, lancement, règles, versions."""
+    control_id = request.path_params.get("control_id")
+    if control_id in _hidden_controls(ctx, user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {control_id!r}")
+
+
+router = APIRouter(prefix="/api/controls", tags=["contrôles"], dependencies=[Depends(get_current_user), Depends(_visible_control)])
 register_mapping_routes(router)
 
 
@@ -147,14 +159,17 @@ def _not_found(error: Exception) -> HTTPException:
 
 
 @router.get("", response_model=list[ControlSummary], status_code=status.HTTP_200_OK)
-def list_controls(ctx: Context) -> list[ControlSummary]:
+def list_controls(ctx: Context, user: Annotated[Any, Depends(get_current_user)]) -> list[ControlSummary]:
     """Liste des contrôles avec leur champion et leur dernière exécution.
 
     La dernière exécution vient de SQLite, jamais de MLflow : une recherche MLflow
     par ligne serait un N+1 sur la base que les workers écrivent (§11.1b).
     """
     result = []
+    hidden = _hidden_controls(ctx, user)
     for control_id in control_store.list_controls(ctx.controls_root):
+        if control_id in hidden:
+            continue
         described = control_store.describe(ctx.controls_root, control_id)
         extra = _maquette_fields(ctx.controls_root, control_id, described.get("champion"))
         result.append(

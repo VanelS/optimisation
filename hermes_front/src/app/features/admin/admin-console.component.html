@@ -1,0 +1,520 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">{{ 'NAV.ADMIN' | translate }}</p>
+      <h1>{{ 'CONSOLE.TITLE' | translate }}</h1>
+      <p class="sub">{{ 'CONSOLE.SUBTITLE' | translate }}</p>
+    </div>
+    <button type="button" class="btn btn-sm" [disabled]="loading()" (click)="load(); checkHealth()">
+      <hermes-icon name="refresh" [size]="14" />{{ 'COMMON.REFRESH' | translate }}
+    </button>
+  </header>
+
+  @if (loading() && !data()) {
+    <section class="card state"><app-spinner [overlay]="true" /></section>
+  } @else if (loadError()) {
+    <section class="card state">
+      <p class="panel-error" role="alert">{{ 'COMMON.LOAD_ERROR' | translate }}</p>
+      <button type="button" class="btn btn-sm" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
+    </section>
+  } @else if (data(); as d) {
+    <div class="tabs" role="tablist" [attr.aria-label]="'CONSOLE.TITLE' | translate">
+      @for (t of tabs; track t; let i = $index) {
+        <button
+          type="button"
+          class="tab"
+          role="tab"
+          [id]="'console-tab-' + t"
+          [class.active]="tab() === t"
+          [attr.aria-selected]="tab() === t"
+          [attr.aria-controls]="'console-panel-' + t"
+          [attr.tabindex]="tab() === t ? 0 : -1"
+          (click)="tab.set(t)"
+          (keydown)="onTabKey($event, i)"
+        >
+          <hermes-icon [name]="tabIcons[t]" [size]="14" />{{ 'CONSOLE.TABS.' + t | translate }}
+          @if (t === 'activity' && stalled()) {
+            <span class="chip chip-warn mono">{{ stalled() }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="panel" role="tabpanel" [id]="'console-panel-' + tab()" [attr.aria-labelledby]="'console-tab-' + tab()">
+      @switch (tab()) {
+        @case ('controls') {
+          <section class="card flush">
+            <div class="card-head list-head">
+              <div>
+                <h2>{{ 'CONSOLE.CONTROLS.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.CONTROLS.HINT' | translate }}</p>
+              </div>
+              <div class="row">
+                <span class="chip chip-ok">{{ 'CONSOLE.N_ENABLED' | translate: { count: enabledControls() } }}</span>
+                <span class="chip chip-info">
+                  {{ 'CONSOLE.N_DISABLED' | translate: { count: d.controls.length - enabledControls() } }}
+                </span>
+              </div>
+            </div>
+            @if (!d.controls.length) {
+              <hermes-empty-state icon="shield" title="CONSOLE.CONTROLS.EMPTY_TITLE" message="CONSOLE.CONTROLS.EMPTY_MESSAGE" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'CONSOLE.CONTROLS.CONTROL' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.CONTROLS.VERSION' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.STATUS' | translate }}</th>
+                      <th scope="col" class="actions-col">{{ 'CONSOLE.CONTROLS.SHOWN' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (c of d.controls; track c.control_id) {
+                      <tr [class.off]="!c.enabled">
+                        <td>
+                          <a class="link-btn" [routerLink]="['/controls', c.control_id]">{{ c.label || c.control_id }}</a>
+                          <div class="mono muted small">{{ c.control_id }}</div>
+                        </td>
+                        <td class="mono">{{ c.champion || '—' }}</td>
+                        <td>
+                          <span class="chip" [class.chip-ok]="c.enabled" [class.chip-info]="!c.enabled">
+                            <span class="dot"></span>{{ (c.enabled ? 'CONSOLE.ENABLED' : 'CONSOLE.DISABLED') | translate }}
+                          </span>
+                        </td>
+                        <td class="actions-col">
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="c.enabled"
+                            [attr.aria-label]="'CONSOLE.CONTROLS.TOGGLE' | translate: { name: c.label || c.control_id }"
+                            [disabled]="saving() === c.control_id"
+                            (click)="toggleControl(c)"
+                          ></button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+        }
+
+        @case ('models') {
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>{{ 'CONSOLE.MODELS.ADD_TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.MODELS.ADD_HINT' | translate }}</p>
+              </div>
+            </div>
+            <form class="add-model" [formGroup]="modelForm" (ngSubmit)="addModel()" novalidate>
+              <div class="field">
+                <label for="model-label">{{ 'CONSOLE.MODELS.LABEL' | translate }}</label>
+                <input
+                  id="model-label"
+                  class="input"
+                  formControlName="label"
+                  autocomplete="off"
+                  [placeholder]="'CONSOLE.MODELS.LABEL_PLACEHOLDER' | translate"
+                  [attr.aria-invalid]="modelForm.controls.label.invalid && modelForm.controls.label.touched"
+                />
+              </div>
+              <div class="field">
+                <label for="model-id">{{ 'CONSOLE.MODELS.GATEWAY_ID' | translate }}</label>
+                <input
+                  id="model-id"
+                  class="input mono"
+                  formControlName="modelId"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [placeholder]="'CONSOLE.MODELS.GATEWAY_ID_PLACEHOLDER' | translate"
+                  [attr.aria-invalid]="modelForm.controls.modelId.invalid && modelForm.controls.modelId.touched"
+                />
+              </div>
+              <button type="submit" class="btn btn-primary submit" [disabled]="!!saving()">
+                @if (saving() === 'model:new') {
+                  <app-spinner [size]="12" />
+                } @else {
+                  <hermes-icon name="plus" [size]="14" />
+                }
+                {{ 'CONSOLE.MODELS.ADD' | translate }}
+              </button>
+            </form>
+            <p class="field-error" aria-live="polite">
+              @if (addError()) {
+                <hermes-icon name="alert-circle" [size]="13" />{{ addError() | translate }}
+              } @else if (modelForm.touched && modelForm.invalid) {
+                <hermes-icon name="alert-circle" [size]="13" />{{ 'CONSOLE.MODELS.ERROR_INVALID' | translate }}
+              }
+            </p>
+          </section>
+
+          <section class="card flush">
+            <div class="card-head list-head">
+              <div>
+                <h2>{{ 'CONSOLE.MODELS.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.MODELS.HINT' | translate }}</p>
+              </div>
+              <div class="row">
+                <span class="chip chip-ok">{{ 'CONSOLE.N_ENABLED' | translate: { count: enabledModels() } }}</span>
+                <span class="chip chip-info">
+                  {{ 'CONSOLE.N_DISABLED' | translate: { count: d.models.length - enabledModels() } }}
+                </span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'CONSOLE.MODELS.MODEL' | translate }}</th>
+                    <th scope="col">{{ 'CONSOLE.MODELS.GATEWAY_ID' | translate }}</th>
+                    <th scope="col">{{ 'CONSOLE.STATUS' | translate }}</th>
+                    <th scope="col">{{ 'CONSOLE.MODELS.DEFAULT' | translate }}</th>
+                    <th scope="col" class="actions-col">{{ 'CONSOLE.MODELS.OFFERED' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of d.models; track m.key) {
+                    <tr [class.off]="!m.enabled">
+                      <td>
+                        {{ m.label }}
+                        <div class="mono muted small">{{ m.key }}</div>
+                      </td>
+                      <td class="mono small">
+                        {{ m.model_id || '—' }}
+                        @if (m.builtin) {
+                          <div class="muted">{{ 'CONSOLE.MODELS.BUILTIN' | translate }}</div>
+                        }
+                      </td>
+                      <td>
+                        <span class="row">
+                          <span class="chip" [class.chip-ok]="m.enabled" [class.chip-info]="!m.enabled">
+                            <span class="dot"></span>{{ (m.enabled ? 'CONSOLE.ENABLED' : 'CONSOLE.DISABLED') | translate }}
+                          </span>
+                          @if (!m.configured) {
+                            <span class="chip chip-warn" [title]="'CONSOLE.MODELS.NOT_CONFIGURED_HINT' | translate">
+                              {{ 'CONSOLE.MODELS.NOT_CONFIGURED' | translate }}
+                            </span>
+                          }
+                        </span>
+                      </td>
+                      <td>
+                        @if (m.key === d.default_model) {
+                          <span class="chip chip-violet">{{ 'CONSOLE.MODELS.IS_DEFAULT' | translate }}</span>
+                        } @else {
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-sm"
+                            [disabled]="!m.enabled || !!saving()"
+                            (click)="setDefault(m)"
+                          >
+                            {{ 'CONSOLE.MODELS.MAKE_DEFAULT' | translate }}
+                          </button>
+                        }
+                      </td>
+                      <td class="actions-col">
+                        <span class="row-actions">
+                          @if (confirmDelete() === m.key) {
+                            <span class="text-ko small">{{ 'CONSOLE.MODELS.DELETE_CONFIRM' | translate }}</span>
+                            <button type="button" class="btn btn-sm" (click)="confirmDelete.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+                            <button type="button" class="btn btn-danger btn-sm" (click)="deleteModel(m)">{{ 'CONSOLE.MODELS.DELETE' | translate }}</button>
+                          } @else {
+                            @if (!m.builtin) {
+                              <button
+                                type="button"
+                                class="btn btn-ghost btn-sm btn-icon"
+                                [disabled]="!!saving()"
+                                [attr.aria-label]="'CONSOLE.MODELS.DELETE_FOR' | translate: { name: m.label }"
+                                [title]="'CONSOLE.MODELS.DELETE_FOR' | translate: { name: m.label }"
+                                (click)="confirmDelete.set(m.key)"
+                              >
+                                <hermes-icon name="trash" [size]="13" />
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              class="switch"
+                              role="switch"
+                              [attr.aria-checked]="m.enabled"
+                              [attr.aria-label]="'CONSOLE.MODELS.TOGGLE' | translate: { name: m.label }"
+                              [disabled]="!!saving()"
+                              (click)="toggleModel(m)"
+                            ></button>
+                          }
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="foot muted small">
+              {{ 'CONSOLE.MODELS.PIPELINE' | translate }} <span class="mono">{{ d.pipeline_model }}</span>
+            </p>
+          </section>
+        }
+
+        @case ('platform') {
+          <div class="grid-2">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>{{ 'CONSOLE.SWITCHES.TITLE' | translate }}</h2>
+                  <p class="sub">{{ 'CONSOLE.SWITCHES.HINT' | translate }}</p>
+                </div>
+              </div>
+              <dl class="kv">
+                @for (s of switches(); track s[0]) {
+                  <dt>{{ 'CONSOLE.SWITCHES.' + s[0] | translate }}</dt>
+                  <dd>
+                    <span class="chip" [class.chip-ok]="s[1]" [class.chip-info]="!s[1]">
+                      <span class="dot"></span>{{ (s[1] ? 'CONSOLE.ENABLED' : 'CONSOLE.DISABLED') | translate }}
+                    </span>
+                  </dd>
+                }
+              </dl>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>{{ 'CONSOLE.GATEWAY.TITLE' | translate }}</h2>
+                  <p class="sub">{{ 'CONSOLE.GATEWAY.HINT' | translate }}</p>
+                </div>
+                <button type="button" class="btn btn-sm" [disabled]="checkingHealth()" (click)="checkHealth()">
+                  @if (checkingHealth()) {
+                    <app-spinner [size]="12" />
+                  } @else {
+                    <hermes-icon name="zap" [size]="14" />
+                  }
+                  {{ 'CONSOLE.GATEWAY.CHECK' | translate }}
+                </button>
+              </div>
+              <dl class="kv">
+                <dt>{{ 'CONSOLE.STATUS' | translate }}</dt>
+                <dd aria-live="polite">
+                  @if (health(); as h) {
+                    @if (h.mode === 'disabled') {
+                      <span class="chip chip-info"><span class="dot"></span>{{ 'CONSOLE.DISABLED' | translate }}</span>
+                    } @else if (h.ok) {
+                      <span class="chip chip-ok"><span class="dot"></span>{{ 'CONSOLE.GATEWAY.OK' | translate }}</span>
+                      <span class="muted small mono">{{ h.latency_ms }} ms</span>
+                    } @else {
+                      <span class="chip chip-ko"><span class="dot"></span>{{ 'CONSOLE.GATEWAY.KO' | translate }}</span>
+                      <span class="muted small mono">{{ h.detail }}</span>
+                    }
+                  } @else {
+                    <span class="muted">…</span>
+                  }
+                </dd>
+                <dt>{{ 'CONSOLE.GATEWAY.MODE' | translate }}</dt>
+                <dd>{{ 'CONSOLE.GATEWAY.MODES.' + d.llm_mode | translate }}</dd>
+                <dt>{{ 'CONSOLE.GATEWAY.ENVIRONMENT' | translate }}</dt>
+                <dd class="mono">{{ d.llm_environment }}</dd>
+                <dt>{{ 'CONSOLE.GATEWAY.PIPELINE_MODEL' | translate }}</dt>
+                <dd class="mono">{{ d.pipeline_model }}</dd>
+              </dl>
+            </section>
+          </div>
+
+          <section class="card flush">
+            <div class="card-head list-head">
+              <div>
+                <h2>{{ 'CONSOLE.SPEND.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.SPEND.HINT' | translate }}</p>
+              </div>
+              <span class="chip" [class.chip-ok]="d.spent_today_eur < d.budget_per_day_eur" [class.chip-ko]="d.spent_today_eur >= d.budget_per_day_eur">
+                {{ 'CONSOLE.SPEND.TODAY' | translate: { spent: d.spent_today_eur | hNumber, cap: d.budget_per_day_eur | hNumber } }}
+              </span>
+            </div>
+            @if (!d.spend.length) {
+              <hermes-empty-state icon="chart" title="CONSOLE.SPEND.EMPTY_TITLE" message="CONSOLE.SPEND.EMPTY_MESSAGE" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'CONSOLE.SPEND.DAY' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.MODELS.MODEL' | translate }}</th>
+                      <th scope="col" class="num">{{ 'CONSOLE.SPEND.CALLS' | translate }}</th>
+                      <th scope="col" class="num">{{ 'CONSOLE.SPEND.TOKENS_IN' | translate }}</th>
+                      <th scope="col" class="num">{{ 'CONSOLE.SPEND.TOKENS_OUT' | translate }}</th>
+                      <th scope="col" class="num">{{ 'CONSOLE.SPEND.COST' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of d.spend; track s.day + s.model) {
+                      <tr>
+                        <td class="nowrap">{{ s.day | hDate }}</td>
+                        <td class="mono">{{ s.model }}</td>
+                        <td class="num mono">{{ s.calls | hNumber }}</td>
+                        <td class="num mono">{{ s.tokens_in | hNumber }}</td>
+                        <td class="num mono">{{ s.tokens_out | hNumber }}</td>
+                        <td class="num mono">{{ s.cost_eur | hNumber }} €</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>{{ 'CONSOLE.ADMINS.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.ADMINS.HINT' | translate }}</p>
+              </div>
+              @if (d.admins; as admins) {
+                <span class="chip mono">{{ admins.length }}</span>
+              }
+            </div>
+            @if (d.admins; as admins) {
+              <ul class="emails">
+                @for (email of admins; track email) {
+                  <li class="mono">{{ email }}</li>
+                } @empty {
+                  <li class="muted">{{ 'CONSOLE.ADMINS.EMPTY' | translate }}</li>
+                }
+              </ul>
+            } @else {
+              <p class="panel-warn">{{ 'CONSOLE.ADMINS.NO_FILE' | translate }}</p>
+            }
+          </section>
+        }
+
+        @case ('activity') {
+          <section class="card flush">
+            <div class="card-head list-head">
+              <div>
+                <h2>{{ 'CONSOLE.RUNNING.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.RUNNING.HINT' | translate }}</p>
+              </div>
+              <span class="chip mono">{{ d.running.length }}</span>
+            </div>
+            @if (!d.running.length) {
+              <hermes-empty-state icon="check-circle" title="CONSOLE.RUNNING.EMPTY_TITLE" message="CONSOLE.RUNNING.EMPTY_MESSAGE" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'CONSOLE.RUNNING.RUN' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.CONTROLS.CONTROL' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.RUNNING.LAUNCHED_BY' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.RUNNING.STARTED' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.RUNNING.LAST_SIGNAL' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.STATUS' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of d.running; track r.run_id) {
+                      <tr>
+                        <td><a class="link-btn mono" [routerLink]="['/executions', r.run_id]">{{ r.run_id }}</a></td>
+                        <td class="mono">{{ r.control_id }}</td>
+                        <td>{{ r.launched_by_name || '—' }}</td>
+                        <td class="muted nowrap">{{ r.started_at | hDateTime }}</td>
+                        <td class="muted nowrap">{{ r.last_heartbeat_at | hDateTime }}</td>
+                        <td>
+                          @if (r.is_stalled) {
+                            <span class="chip chip-warn"><span class="dot"></span>{{ 'CONSOLE.RUNNING.STALLED' | translate }}</span>
+                          } @else {
+                            <span class="chip chip-violet">
+                              <span class="dot"></span>{{ r.current_node || ('STATUS.RUNNING' | translate) }}
+                            </span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+
+          <section class="card flush">
+            <div class="card-head list-head">
+              <div>
+                <h2>{{ 'CONSOLE.SCHEDULES.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.SCHEDULES.HINT' | translate }}</p>
+              </div>
+              <span class="chip mono">{{ d.schedules.length }}</span>
+            </div>
+            @if (!d.schedules.length) {
+              <hermes-empty-state icon="calendar" title="CONSOLE.SCHEDULES.EMPTY_TITLE" message="CONSOLE.SCHEDULES.EMPTY_MESSAGE" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'CONSOLE.CONTROLS.CONTROL' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.SCHEDULES.FREQUENCY' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.SCHEDULES.OWNER' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.SCHEDULES.UPDATED' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.STATUS' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of d.schedules; track s.control_id) {
+                      <tr>
+                        <td class="mono">{{ s.control_id }}</td>
+                        <td>{{ s.frequency | formatLabel }}</td>
+                        <td>{{ s.default_owner_name || '—' }}</td>
+                        <td class="muted nowrap">{{ s.updated_at | hDateTime }}</td>
+                        <td>
+                          <span class="chip" [class.chip-ok]="s.active" [class.chip-info]="!s.active">
+                            <span class="dot"></span>{{ (s.active ? 'CONSOLE.ENABLED' : 'CONSOLE.DISABLED') | translate }}
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+
+          <section class="card flush">
+            <div class="card-head list-head">
+              <div>
+                <h2>{{ 'CONSOLE.LOGS.TITLE' | translate }}</h2>
+                <p class="sub">{{ 'CONSOLE.LOGS.HINT' | translate }}</p>
+              </div>
+            </div>
+            @if (!d.logs.length) {
+              <hermes-empty-state icon="list" title="CONSOLE.LOGS.EMPTY_TITLE" message="CONSOLE.LOGS.EMPTY_MESSAGE" />
+            } @else {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'CONSOLE.LOGS.WHEN' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.LOGS.USER' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.LOGS.ACTION' | translate }}</th>
+                      <th scope="col" class="num">{{ 'CONSOLE.LOGS.DURATION' | translate }}</th>
+                      <th scope="col">{{ 'CONSOLE.LOGS.DETAIL' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (l of d.logs; track $index) {
+                      <tr>
+                        <td class="muted nowrap">{{ l.action_start_time | hDateTime }}</td>
+                        <td class="mono">{{ l.email || '—' }}</td>
+                        <td><span class="chip">{{ l.action }}</span></td>
+                        <td class="num mono">{{ l.duration_ms === null ? '—' : (l.duration_ms | hNumber) + ' ms' }}</td>
+                        <td class="mono muted small truncate detail" [title]="l.description || ''">{{ l.description || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+        }
+      }
+    </div>
+  }
+</section>

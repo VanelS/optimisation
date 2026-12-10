@@ -5,6 +5,7 @@ import time
 from urllib.parse import urlsplit
 import httpx
 from app.config import settings
+from app.core import admin_settings
 from app.core.openai_compatible import OpenAICompatibleLLM
 from app.services.ai import assistant_native_adapter as native_adapter
 from app.services.ai.assistant_oauth_cache import TOKEN_CACHE
@@ -34,10 +35,13 @@ def get_model_protocol(model: str) -> str:
 def available_models():
     if not settings.hermes_llm_enabled:
         return []
-    if settings.use_openai_compatible:
-        return list(MODELS)  # gateway IDs are optional: OPENAI_MODEL or the public key is sent
-    ids = (settings.hermes_chat_model_gpt_56_sol_id, settings.hermes_chat_model_claude_sonnet_46_id)
-    return [model for model, model_id in zip(MODELS, ids, strict=True) if model_id]
+    # The admin console's catalogue, enabled models only. In OpenAI-compatible mode gateway IDs are
+    # optional: OPENAI_MODEL or the public key is sent.
+    return [
+        model["key"]
+        for model in admin_settings.chat_models()
+        if model["enabled"] and (model["model_id"] or settings.use_openai_compatible)
+    ]
 def tls_context():
     raw = settings.hermes_llm_ssl_verify.strip()
     if raw.lower() in {"false", "0", "no"}:
@@ -84,7 +88,7 @@ class ProviderUsage(list):
 def complete(messages, model, deadline, output_tokens, protocol="json"):
     if model not in available_models():
         raise AssistantError("provider_unavailable", 503)
-    model_ids = dict(zip(MODELS, (settings.hermes_chat_model_gpt_56_sol_id, settings.hermes_chat_model_claude_sonnet_46_id), strict=True))
+    model_ids = {item["key"]: item["model_id"] for item in admin_settings.chat_models()}
     try:
         if settings.use_openai_compatible:
             # JSON protocol over {OPENAI_BASE_URL}/chat/completions: no OAuth token, no gateway.

@@ -39,6 +39,8 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { RowsGrid } from '../rows-grid/rows-grid';
 
 const POLL_MS = 2000;
+/** Rules shown in the synthesis, worst first. */
+const TOP_RULES = 5;
 const CATEGORIZATION = 'manual_entries_categorization';
 /** Failures the user repairs by correcting the mapping and relaunching from the control. */
 export const isMappingError = (error: string | null | undefined): boolean =>
@@ -110,6 +112,10 @@ export class ExecutionDetail {
   protected readonly rerunOpen = signal(false);
   protected readonly rowsMode = signal<'judged' | 'evaluation'>('judged');
   protected readonly focusKo = signal(0);
+  /** Rules and Rows open as a synthesis; the full tables come on demand. */
+  protected readonly rulesOpen = signal(false);
+  protected readonly rowsOpen = signal(false);
+  protected readonly focusRule = signal('');
   private readonly grid = viewChild(RowsGrid);
 
   protected readonly controlId = computed(() => this.exec()?.control_id ?? '');
@@ -125,6 +131,8 @@ export class ExecutionDetail {
   protected readonly rulesSorted = computed(() =>
     [...(this.rules().data ?? [])].sort((a, b) => b.n_ko - a.n_ko || a.rule_name.localeCompare(b.rule_name)),
   );
+  protected readonly rulesKo = computed(() => this.rulesSorted().filter((r) => r.n_ko > 0));
+  protected readonly topRules = computed(() => this.rulesKo().slice(0, TOP_RULES));
   protected readonly ruleNames = computed(() => (this.rules().data ?? []).map((r) => r.rule_name).sort());
 
   private timer?: ReturnType<typeof setTimeout>;
@@ -154,6 +162,9 @@ export class ExecutionDetail {
     this.evaluateUid.set(null);
     this.rerunOpen.set(false);
     this.rowsMode.set('judged');
+    this.rulesOpen.set(false);
+    this.rowsOpen.set(false);
+    this.focusRule.set('');
     this.focusedFor = null;
     this.poll(id);
   }
@@ -214,13 +225,23 @@ export class ExecutionDetail {
     if (!force && this.focusedFor === this.runId()) return;
     this.focusedFor = this.runId();
     this.rowsMode.set('judged');
+    this.focusRule.set('');
+    this.rowsOpen.set(true);
     this.focusKo.update((n) => n + 1);
     setTimeout(() => document.getElementById('dispositions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   /** In-page jump: a plain #anchor would resolve against <base href> and reload the app. */
   protected jump(id: string): void {
+    if (id === 'dispositions') this.rowsOpen.set(true);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /** From the rules synthesis: the KO rows of that rule. */
+  protected showRule(rule: string): void {
+    this.focusRule.set(rule);
+    this.rowsMode.set('judged');
+    this.jump('dispositions');
   }
 
   protected openRows(rows: JudgedRow[]): void {

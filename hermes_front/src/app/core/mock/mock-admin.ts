@@ -1,10 +1,11 @@
 import { emptyDefinition } from '../../controle-creation/models/controle.model';
 import { HttpParams } from '@angular/common/http';
 import { UserProfileRecord } from '../models';
-import { MOCK_PEOPLE, MOCK_USER } from './fixtures';
+import { AdminOverview } from '../../features/admin/admin-console.service';
+import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_PEOPLE, MOCK_USER } from './fixtures';
 import { MockRoute, fail, reply } from './mock-types';
 
-/** Mock routes owned by the admin area: session drafts, user profiles, ML administration. */
+/** Mock routes owned by the admin area: session drafts, user profiles, ML administration, admin console. */
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -601,4 +602,135 @@ const mlRoutes: MockRoute[] = [
   },
 ];
 
-export const adminMocks: MockRoute[] = [...sessionRoutes, ...profileRoutes, ...mlRoutes];
+// ---------------- Admin console ----------------
+
+const day = (offset: number) => iso(-offset * DAY).slice(0, 10);
+const consoleState: AdminOverview = {
+  controls: MOCK_CONTROLS.map((c, i) => ({
+    control_id: c.control_id,
+    label: c.label,
+    champion: c.champion ?? null,
+    enabled: i !== MOCK_CONTROLS.length - 1,
+  })),
+  models: [
+    { key: 'gpt-5.6-sol', label: 'GPT 5.6 Sol', model_id: 'gw-gpt-56-sol', builtin: true, configured: true, enabled: true },
+    {
+      key: 'claude-sonnet-4.6',
+      label: 'Claude Sonnet 4.6',
+      model_id: 'gw-claude-sonnet-46',
+      builtin: true,
+      configured: true,
+      enabled: true,
+    },
+    { key: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', model_id: 'gw-gemini-35-flash', builtin: false, configured: true, enabled: false },
+  ],
+  default_model: 'gpt-5.6-sol',
+  switches: { llm: true, assistant: true, assistant_chat: true, assistant_confirmation: false },
+  llm_mode: 'gateway',
+  llm_environment: 'dev',
+  pipeline_model: 'gemini-3.5-flash',
+  budget_per_run_eur: 1,
+  budget_per_day_eur: 5,
+  spent_today_eur: 0.412,
+  spend: [
+    { day: day(0), model: 'gemini-3.5-flash', calls: 184, tokens_in: 412_300, tokens_out: 38_900, cost_eur: 0.412 },
+    { day: day(1), model: 'gemini-3.5-flash', calls: 402, tokens_in: 902_100, tokens_out: 81_250, cost_eur: 0.897 },
+    { day: day(1), model: 'gpt-5.6-sol', calls: 12, tokens_in: 30_400, tokens_out: 6_100, cost_eur: 0.204 },
+    { day: day(3), model: 'gemini-3.5-flash', calls: 96, tokens_in: 210_700, tokens_out: 19_300, cost_eur: 0.208 },
+  ],
+  running: MOCK_EXECUTIONS.filter((e) => e.status === 'running').map((e, i) => ({
+    run_id: e.run_id,
+    control_id: e.control_id,
+    launched_by_name: e.launched_by ?? null,
+    started_at: e.started_at ?? null,
+    current_node: 'Transformation',
+    last_heartbeat_at: iso(i ? -40 * 60_000 : -20_000),
+    is_stalled: i > 0,
+  })),
+  schedules: MOCK_CONTROLS.slice(0, 3).map((c, i) => ({
+    control_id: c.control_id,
+    frequency: i ? 'quarterly' : 'monthly',
+    active: i !== 2,
+    default_owner_name: MOCK_PEOPLE[i],
+    updated_at: iso(-(i + 2) * DAY),
+    updated_by: MOCK_PEOPLE[0],
+  })),
+  admins: [MOCK_PEOPLE[0], MOCK_PEOPLE[3]],
+  logs: ['StartExecution', 'CreateControlVersion', 'Login', 'ExportExcel'].map((action, i) => ({
+    email: MOCK_PEOPLE[i % MOCK_PEOPLE.length],
+    action,
+    action_start_time: iso(-(i + 1) * 17 * 60_000),
+    duration_ms: 30 + i * 210,
+    description: JSON.stringify({ app_name: 'HERMES', status: 'Submitted', control_id: MOCK_CONTROLS[0].control_id }),
+  })),
+};
+
+const modelsState = () => ({
+  models: consoleState.models.map((m) => ({ ...m })),
+  default_model: consoleState.default_model,
+});
+
+const consoleRoutes: MockRoute[] = [
+  {
+    method: 'POST',
+    path: /^\/admin\/models$/,
+    handle: ({ body }) => {
+      const { label = '', model_id = '' } = (body ?? {}) as { label?: string; model_id?: string };
+      const key = label
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/^[-._]+|[-._]+$/g, '');
+      if (!key || !model_id || /\s/.test(model_id)) return fail(422, { code: 'model_invalid' });
+      if (consoleState.models.some((m) => m.key === key || m.model_id === model_id))
+        return fail(409, { code: 'model_exists' });
+      consoleState.models.push({ key, label: label.trim(), model_id, builtin: false, configured: true, enabled: false });
+      return reply(201, modelsState());
+    },
+  },
+  {
+    method: 'DELETE',
+    path: /^\/admin\/models\/([^/]+)$/,
+    handle: ({ params: [key] }) => {
+      const i = consoleState.models.findIndex((m) => m.key === key);
+      if (i < 0) return fail(404, { code: 'model_not_found' });
+      if (consoleState.models[i].builtin) return fail(409, { code: 'model_builtin' });
+      consoleState.models.splice(i, 1);
+      return modelsState();
+    },
+  },
+  { method: 'GET', path: /^\/admin\/overview$/, handle: () => consoleState },
+  {
+    method: 'GET',
+    path: /^\/admin\/gateway-health$/,
+    handle: () => ({ mode: consoleState.llm_mode, ok: true, detail: null, latency_ms: 142 }),
+  },
+  {
+    method: 'PUT',
+    path: /^\/admin\/controls\/([^/]+)$/,
+    handle: ({ params: [id], body }) => {
+      const control = consoleState.controls.find((c) => c.control_id === id);
+      if (!control) return fail(404, { code: 'control_not_found' });
+      control.enabled = !!(body as { enabled?: boolean })?.enabled;
+      return { ...control };
+    },
+  },
+  {
+    method: 'PUT',
+    path: /^\/admin\/models$/,
+    handle: ({ body }) => {
+      const { enabled = [], default_model = '' } = (body ?? {}) as { enabled?: string[]; default_model?: string };
+      const known = consoleState.models.map((m) => m.key);
+      if (
+        enabled.some((k) => !known.includes(k)) ||
+        !known.includes(default_model) ||
+        (enabled.length && !enabled.includes(default_model))
+      )
+        return fail(422, { code: 'models_invalid' });
+      consoleState.models.forEach((m) => (m.enabled = enabled.includes(m.key)));
+      consoleState.default_model = default_model;
+      return modelsState();
+    },
+  },
+];
+
+export const adminMocks: MockRoute[] = [...sessionRoutes, ...profileRoutes, ...mlRoutes, ...consoleRoutes];

@@ -1,0 +1,137 @@
+@use 'src/styles/charte' as c;
+
+.panel {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+.list-head {
+  padding: var(--space-4) var(--space-5) 0;
+}
+.state {
+  position: relative;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+
+  .panel-error {
+    margin: 0;
+    flex: 1;
+  }
+}
+.actions-col {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+// A disabled row stays readable: only its name is toned down, the status chip carries the state.
+tr.off td:first-child {
+  opacity: 0.65;
+}
+.foot {
+  margin: 0;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+}
+.kv dd {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+}
+.emails {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2;
+  font-size: var(--text-sm);
+
+  li {
+    padding: 4px 0;
+  }
+}
+.detail {
+  max-width: 420px;
+}
+.add-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: var(--space-4);
+}
+.add-model .submit {
+  height: 38px;
+}
+.field-error {
+  min-height: 16px;
+  margin: var(--space-2) 0 0;
+}
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+// Enabled is green, disabled is blue: red stays reserved for KO results and errors.
+.switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 11px;
+  background: var(--info);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background 0.18s;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s;
+  }
+  &[aria-checked='true'] {
+    background: var(--ok);
+  }
+  &[aria-checked='true']::after {
+    transform: translateX(16px);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--violet-600);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none;
+  }
+}
+
+@include c.below(c.$bp-sm) {
+  .grid-2,
+  .add-model {
+    grid-template-columns: 1fr;
+  }
+  .emails {
+    columns: 1;
+  }
+}

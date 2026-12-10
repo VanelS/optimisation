@@ -42,10 +42,3 @@
   color: inherit;
 }
 
-// The assistant docked on the left (400px wide) sits beside the page, not over it.
-.page {
-  transition: padding-left var(--d-base) var(--ease-out);
-}
-.page:has(+ hermes-execution-chat.is-docked) {
-  padding-left: 416px;
-}

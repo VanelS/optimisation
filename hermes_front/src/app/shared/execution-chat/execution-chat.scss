@@ -33,6 +33,12 @@
   background: linear-gradient(180deg, #fcfaff 0%, #f5effc 100%);
   box-shadow: var(--shadow-sm);
 }
+.docked-right {
+  left: auto;
+  right: 0;
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
 
 /* ---------- Suggestions and proposed actions ---------- */
 .suggestions {

@@ -15,7 +15,7 @@
     </button>
   }
   @if (open() && docked()) {
-    <aside class="chat docked" [attr.aria-labelledby]="titleId" (keydown.escape)="close()">
+    <aside class="chat docked" [class.docked-right]="dockSide() === 'right'" [attr.aria-labelledby]="titleId" (keydown.escape)="close()">
       <ng-container [ngTemplateOutlet]="panel" />
     </aside>
   } @else if (open()) {

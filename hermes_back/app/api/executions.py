@@ -51,7 +51,7 @@ from app.api.schemas import (
     SSViewMeta,
     StepProgress,
 )
-from app.core import control_store, progress, repository, tracking
+from app.core import admin_settings, control_store, progress, repository, tracking
 from app.core.database import get_connection
 from app.core.scope import Scope, ensure_in_scope, get_scope, get_user_responsible_controls
 from app.core.utils_io import PathOutsideScopeError, confine, validate_identifier
@@ -107,6 +107,9 @@ def rerun_execution(
     found = repository.get_execution(ctx.db_path, run_id)
     if found is not None:
         ensure_in_scope(found, scope, ctx.controls_root)
+        # L'historique d'un contrôle désactivé reste lisible ; seul l'administrateur peut le relancer.
+        if user.get("role") != "admin" and admin_settings.is_control_disabled(found["control_id"], ctx.controls_root.parent):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {found['control_id']!r}")
     return submit(run_id, payload, ctx, user)
 
 

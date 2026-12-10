@@ -38,6 +38,13 @@ export const routes: Routes = [
         loadComponent: () => import('./home/home-dashboard.component').then((m) => m.HomeDashboardComponent),
       },
       {
+        path: 'admin/console',
+        canActivate: [mlAdminGuard],
+        title: 'PAGE_TITLES.ADMIN_CONSOLE',
+        loadComponent: () =>
+          import('./features/admin/admin-console.component').then((m) => m.AdminConsoleComponent),
+      },
+      {
         path: 'admin/categorization-ml',
         canActivate: [mlAdminGuard],
         title: 'PAGE_TITLES.ML_ADMIN',

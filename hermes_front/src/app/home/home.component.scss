@@ -280,6 +280,14 @@
 .canvas:focus {
   outline: none;
 }
+// The assistant docked on the right (400px wide): the scrolling area stops at its edge,
+// so the page and its scrollbar stay beside the panel, not under it.
+.canvas {
+  transition: margin-right var(--d-base) var(--ease-out);
+}
+:host-context(.assistant-docked-right) .canvas {
+  margin-right: 400px;
+}
 
 @include c.below(1180px) {
   .search {
