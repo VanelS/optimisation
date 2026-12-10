@@ -61,7 +61,7 @@ caches (`__pycache__/`, `.ruff_cache/`, `.pytest_cache/`, `.mypy_cache/`,
 - `app/core/errors.py`
 - `app/core/issue_explainer.py`
 - `app/core/issue_templates.py`
-- `app/core/langchain_bpce.py`
+- `app/core/langchain_MyCompany.py`
 - `app/core/llm.py`
 - `app/core/llm_cache.py`
 - `app/core/mem_debug.py`

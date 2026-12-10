@@ -124,7 +124,7 @@ flowchart LR
 | `pdfplumber` | `~=0.11` | PDF text extraction (`app/services/readers/pdf_reader.py`) |
 | `rapidfuzz` | `~=3.10` | Fuzzy matching |
 | `python-ulid` | `~=3.0` | Run identifiers (ULID) |
-| `requests` | `~=2.32` | JWKS fetch, GenAI token and chat calls (`langchain_bpce.py`) |
+| `requests` | `~=2.32` | JWKS fetch, GenAI token and chat calls (`langchain_MyCompany.py`) |
 | `httpx` | `~=0.28` | Other LLM calls (`chat_service`, `sql_gen_service`, `audit_chat_service`, `assistant_provider`) |
 | `authlib` | `~=1.6` | OIDC client (`app/services/auth/oauth_client.py`) |
 | `joserfc` | `~=1.7` | JWKS `KeySet` and `JoseError` in `app/services/auth/auth_service.py` |
@@ -203,7 +203,7 @@ hermes_back/
 │   │   ├── migrations/runner.py     # 49 numbered migrations
 │   │   ├── repository.py            # Raw SQL for executions, sends, dispositions, planning
 │   │   ├── control_store.py         # Versioned control JSON + CHAMPION marker
-│   │   ├── langchain_bpce.py        # GenAI gateway chat model and embeddings
+│   │   ├── langchain_MyCompany.py        # GenAI gateway chat model and embeddings
 │   │   ├── llm.py, llm_cache.py, budget.py, prompts.py, tracking.py (MLflow), progress.py ...
 │   ├── domain/                      # Pure logic: scheduling/, audit_*, categorization_*
 │   ├── infrastructure/              # activity_logger, activity_decorator, rule_engine*, sun_exporter*
@@ -981,7 +981,7 @@ Compatibility shims: `services/sqlite_reader.py`, `services/rule_suggestion_serv
 | `budget.py` | `check_before_spending` (raises before the call), `record_call`; defaults 1.0 EUR per run and 5.0 EUR per day. Used only by `step1_data_ingestion/resolution.py` |
 | `llm_cache.py` | One JSON per key; the raw response is written **before** parsing |
 | `prompts.py` | `load_prompts(family, version=None)`; reads the `CHAMPION` marker when no version is given; `str.format` rendering; SHA-256 feeds the cache key |
-| `langchain_bpce.py` | GenAI gateway chat model and embeddings (see section 10) |
+| `langchain_MyCompany.py` | GenAI gateway chat model and embeddings (see section 10) |
 | `tracking.py`, `cost_tracking.py` | MLflow facade (no MLflow import at module import; no-op run when disabled) and price table |
 | `progress.py` | `ProgressReporter` persisting `execution_steps` (min interval 2 s; stall threshold `HERMES_STALL_AFTER_S`, default 900) |
 | `scope.py` | `get_scope`, `ensure_in_scope` |
@@ -1227,7 +1227,7 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 | System | Purpose | Files | Configuration | Authentication |
 |---|---|---|---|---|
 | **OIDC SSO** ("MyCompany") | User login, ID token validation | `services/auth/oauth_client.py`, `auth_service.py`, `security.py`, `session_service.py`; `api/auth.py`, `api/session.py` | `CLIENT_ID`, `CLIENT_SECRET`, `TOKEN_URI`, `AUTHORIZATION_URI`, `USER_INFO_URI`, `JWKS_URI`, `ISSUER`, `SCOPES`, `REDIRECT_URI`, `SERVER_METADATA_URL`, `SSL_CA_BUNDLE`, role variables | Authorization code via Authlib (`client_secret_post`); id_token validated against the JWKS |
-| **GenAI gateway (LLM)** | Chat, categorization arbitration, SQL generation, rule suggestion, mapping assistance, error reformulation, assistant, audit chat, range resolution | `core/langchain_bpce.py`, `core/llm.py`, `services/ai/assistant_provider.py`, `chat_service.py`, `sql_gen_service.py`, `audit_chat_service.py` | `HERMES_LLM_*`, `HERMES_CHAT_*`, `HERMES_ASSISTANT_*`, `GENAI_ENVIRONMENT`, `LLM_PROVIDER`, `TEMPERATURE`, `SEED`, budget variables | OAuth2 `client_credentials` (HTTP Basic with client id and secret) to the token URL, then Bearer on the `/texts` endpoint |
+| **GenAI gateway (LLM)** | Chat, categorization arbitration, SQL generation, rule suggestion, mapping assistance, error reformulation, assistant, audit chat, range resolution | `core/langchain_MyCompany.py`, `core/llm.py`, `services/ai/assistant_provider.py`, `chat_service.py`, `sql_gen_service.py`, `audit_chat_service.py` | `HERMES_LLM_*`, `HERMES_CHAT_*`, `HERMES_ASSISTANT_*`, `GENAI_ENVIRONMENT`, `LLM_PROVIDER`, `TEMPERATURE`, `SEED`, budget variables | OAuth2 `client_credentials` (HTTP Basic with client id and secret) to the token URL, then Bearer on the `/texts` endpoint |
 | **MLflow** | Run, params, metrics, artifacts and traces of executions | `core/tracking.py`, `core/cost_tracking.py`, `graph/execute.py`, `graph/nodes.py`, `orchestrator/runner.py` | `MLFLOW_*` | none in code; default store is local SQLite; `/api/health` reports its state |
 | **EasyMorph** | No runtime integration: `.dset` files are parsed and the logic is reproduced in Python | `step1_data_ingestion/easymorph.py`, `transform/easymorph_expression.py`, `categorization_mapping_compiler.py` | none | file parsing only |
 | **Result sending** | Downstream send of control results | `step4_action/write_data/sinks.py` | `action.send`, `action.send_target` | **Simulated** (`FakeResultSink`, receipt `simulated: true`, written under `untracked/fake_db/`); no real target |
@@ -1237,7 +1237,7 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 | Cloud SDKs (AWS, Azure), message brokers, object storage | | | | **Not found in the code** |
 | HTTP proxy | | | | No proxy-specific code found; only `assistant_provider` sets `trust_env=False` |
 
-**GenAI gateway details** (`app/core/langchain_bpce.py`): `MyCompanyChatModel(BaseChatModel)` with `model_name` default `gemini-3.5-flash`, `max_tokens` 65535, `request_timeout=180`, `token_timeout=30`, `max_attempts` 1-3, `environment` `dev|prod|bench`. The token is cached per instance and refreshed on 401. The request body is Vertex-style (`modelId`, `input.messages`, `generationConfig`). Retries: 429/500/502/503/504 with exponential back-off (429 honors `Retry-After`); 400 is never retried. Tool calling is simulated (schemas injected in the prompt, a JSON `tool_calls` block parsed from the answer). Gateway host values are placeholders in the code read. An embeddings class exists (`MyCompanyEmbeddings`, default `gemini-embedding-001`) but no caller was found in `app/`.
+**GenAI gateway details** (`app/core/langchain_MyCompany.py`): `MyCompanyChatModel(BaseChatModel)` with `model_name` default `gemini-3.5-flash`, `max_tokens` 65535, `request_timeout=180`, `token_timeout=30`, `max_attempts` 1-3, `environment` `dev|prod|bench`. The token is cached per instance and refreshed on 401. The request body is Vertex-style (`modelId`, `input.messages`, `generationConfig`). Retries: 429/500/502/503/504 with exponential back-off (429 honors `Retry-After`); 400 is never retried. Tool calling is simulated (schemas injected in the prompt, a JSON `tool_calls` block parsed from the answer). Gateway host values are placeholders in the code read. An embeddings class exists (`MyCompanyEmbeddings`, default `gemini-embedding-001`) but no caller was found in `app/`.
 
 **Other LLM transports**: `chat_service`, `sql_gen_service` and `audit_chat_service` call the gateway with `httpx` (timeouts 15 s token / 60 s call); `assistant_provider` uses `httpx` with a strict TLS context that refuses `verify=false`.
 
@@ -1253,7 +1253,7 @@ Source: `hermes_front` (read-only inspection of `package.json`, `src/app/app.con
 
 | Topic | Finding |
 |---|---|
-| Framework | Angular `^21.0.6`, standalone bootstrap, zoneless change detection; `@bpce/neo-ng`, `@ngx-translate`, `rxjs ~7.8` |
+| Framework | Angular `^21.0.6`, standalone bootstrap, zoneless change detection; `@MyCompany/neo-ng`, `@ngx-translate`, `rxjs ~7.8` |
 | Base URL | `src/app/environments/environment.ts` copies `window.env.*`, generated from `public/env.js` (template `public/env.template.js`, variable `ENV_API_URL`). The local `env.js` sets `apiUrl = 'http://localhost:8000/api'`. `src/app/core/api.ts` resolves `API` as `window.HERMES_API_URL ?? environment.apiUrl`, with a fallback to `/api` on localhost or the front host name with `-front` removed plus `/api` |
 | Proxy | No `proxy.conf.json`, no `proxyConfig` in `angular.json`; `nginx.conf` serves static files only. In development the front calls the back end **cross-origin**, hence the need for CORS with credentials |
 | HTTP client | `provideHttpClient(withFetch(), withInterceptors([credentialsInterceptor, sessionInterceptor]))` |
@@ -1447,7 +1447,7 @@ Items are grouped by theme; each was observed in the code that was read, except 
 
 | Issue | Evidence |
 |---|---|
-| **`app/core/llm.py` imports a module that does not exist.** It does `from app.core.langchain_MyCompany import MyCompanyChatModel`, but the file on disk is `app/core/langchain_bpce.py`. Importing `app.core.llm` raised `ModuleNotFoundError: No module named 'app.core.langchain_MyCompany'` when executed during this analysis. `tests/unit/test_mapping_transport.py` uses the same missing name. `build_chat_model` is the entry point for categorization arbitration, rule suggestion, error reformulation, mapping assistance and range resolution, so those features fail at import unless the module is provided elsewhere (this looks like a renaming inconsistency) | `app/core/llm.py:6`, `app/core/langchain_bpce.py` |
+| **`app/core/llm.py` imports a module that does not exist.** It does `from app.core.langchain_MyCompany import MyCompanyChatModel`, but the file on disk is `app/core/langchain_MyCompany.py`. Importing `app.core.llm` raised `ModuleNotFoundError: No module named 'app.core.langchain_MyCompany'` when executed during this analysis. `tests/unit/test_mapping_transport.py` uses the same missing name. `build_chat_model` is the entry point for categorization arbitration, rule suggestion, error reformulation, mapping assistance and range resolution, so those features fail at import unless the module is provided elsewhere (this looks like a renaming inconsistency) | `app/core/llm.py:6`, `app/core/langchain_MyCompany.py` |
 | `rule_engine.py` and `sun_exporter.py` import `app.domain.models`, `app.domain.ports` and `app.domain.rules`, which do not exist. `sun_exporter` has no importer; `rule_engine` is only imported by a legacy test excluded from collection | `app/infrastructure/` |
 | **Front/back path mismatch**: the front calls `POST /api/controles`, the back end serves `POST /api/controls` | section 11.3 |
 | `README.md` and `python_files.md` describe the former UC-012 hexagonal design (`/api/ctrl012/*`, `app/application/`, `app/routers/`) that no longer exists | `README.md` |
@@ -1464,7 +1464,7 @@ Items are grouped by theme; each was observed in the code that was read, except 
 | Concern | Evidence |
 |---|---|
 | **`/api/logs*` are fully public when `NXIXB_GP_API_KEY` is empty**, including `DELETE /api/logs` and `/purge`; the key is read once at import time; there is no user authentication or role check on these routes | `app/api/logs.py`, `app/api/app.py` docstring |
-| **TLS verification disabled** for gateway calls: `httpx` calls with `verify=False` are hard-coded in `sql_gen_service.py` (lines 138, 179), `chat_service.py` (174, 237) and `audit_chat_service.py` (163, 185), and the setting `HERMES_LLM_SSL_VERIFY` defaults to `"False"`. Other paths (`langchain_bpce`, `assistant_provider`) apply stricter verification | `app/services/ai/` |
+| **TLS verification disabled** for gateway calls: `httpx` calls with `verify=False` are hard-coded in `sql_gen_service.py` (lines 138, 179), `chat_service.py` (174, 237) and `audit_chat_service.py` (163, 185), and the setting `HERMES_LLM_SSL_VERIFY` defaults to `"False"`. Other paths (`langchain_MyCompany`, `assistant_provider`) apply stricter verification | `app/services/ai/` |
 | CSRF is enforced only on session, logout, assistant and ML-admin routes. Controls, executions, inputs, evaluations, datasets, workbooks, databases, chat, SQL generation, closing, dispositions, evidence and `/api/admin/user-profiles` (grant and revoke) are mutating routes without CSRF validation; protection relies on the Origin check, which only rejects requests that carry an `Origin` header, and on cookies that are `SameSite=None` when deployed | `app/api/*` |
 | `DELETE /api/ai/sql-gen/{id}` is documented "(ADMIN)" but only requires a session | `app/api/ai_sql.py:520` |
 | `POST /api/ai/chat` (legacy) and `POST /api/ai/chat/conversations` do not authorize the requested `run_id` against the user's scope | `app/api/ai_sql.py` |
@@ -1512,7 +1512,7 @@ Items are grouped by theme; each was observed in the code that was read, except 
 - The ML categorization admin is "local-only; production storage/resources are not approved" (comment in `app/config.py`).
 - `TODO` markers found: `app/api/executions.py:1246` (create `build_reporting_views_only()` if performance is insufficient), `app/main_pipeline_control/step4_action/postprocess/section_setting_excel.py:810` (validate the definition of "FDI" with the business), `app/services/ai/sql_gen_service.py:84` (stub SQL text).
 - Hard-coded model names (`gemini-3.0-flash`, `claude-sonnet-4-6`, `gpt-5.6-sol`, `claude-sonnet-4.6`) and a hard-coded chat model catalogue in code rather than configuration.
-- Naming drift in code and comments (`MyCompany`, `langchain_bpce`, `NXIXB_GP_API_KEY`, `Hermes`/`Hermès`) caused by anonymization or rebranding.
+- Naming drift in code and comments (`MyCompany`, `langchain_MyCompany`, `NXIXB_GP_API_KEY`, `Hermes`/`Hermès`) caused by anonymization or rebranding.
 - `extract_sheets.py` at the repository root has hard-coded absolute user paths and is not part of the application; stray files at the root (`debug.log`, `diffmen.txt`, `diff_men.txt`, `coverage.xml`, `workflow_categorisation_ecritures_manuelles.docx`, `agent.env`).
 
 ### 15.6 Front-end consequences
