@@ -218,3 +218,16 @@ def test_a_run_without_a_settings_file_ingests_the_stored_tables(tmp_path: Path)
     nothing: dict[str, str] = {}
     _expand_multisheet_sources(ControlParams.model_validate(_definition()), {}, nothing, {}, tmp_path, "20261210_120000")
     assert nothing == {}
+
+
+def test_the_chat_prompt_states_the_proposal_contract():
+    from app.services.ai import chat_service
+    from app.services.ai.chat_tool_service import parse_tool_call
+
+    prompt = chat_service._ACTION_PROMPT_EXTENSION
+    assert chat_service.ACTION_START in prompt and chat_service.ACTION_END in prompt
+    for sheet, spec in rt.SHEETS.items():
+        assert f"{sheet} : {', '.join(spec.columns)}" in prompt
+    assert "qu'après confirmation" in prompt
+    # A proposal block is not a tool call: the tool loop must leave it in the answer.
+    assert parse_tool_call(f'{chat_service.ACTION_START}\n{{"type": "filter"}}\n{chat_service.ACTION_END}') is None

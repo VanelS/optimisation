@@ -34,6 +34,7 @@ from app.services.ai.chat_tool_service import (
     parse_tool_call,
     prepare_chat_dataframe,
 )
+from app.services.reference_tables import SHEETS as REFERENCE_SHEETS
 logger = logging.getLogger(__name__)
 _MAX_TOOL_LOOPS = 4  # nombre max d'allers-retours outil (budget total)
 # ---------------------------------------------------------------------------
@@ -84,6 +85,50 @@ _TOOL_PROMPT_EXTENSION = f"""\
 {TOOLS_DESCRIPTION}
 === FIN OUTILS ===
 """
+# ---------------------------------------------------------------------------
+# System prompt extension: actions the model may PROPOSE (section_setting only)
+# ---------------------------------------------------------------------------
+# Le modèle ne dispose d'aucun outil d'écriture. Il peut seulement décrire une action ;
+# l'interface l'affiche en carte et l'utilisateur décide. Une proposition de paramétrage
+# repasse par la même validation qu'un import de classeur avant tout enregistrement.
+ACTION_START = "<<<HERMES_ACTION>>>"
+ACTION_END = "<<<END_HERMES_ACTION>>>"
+_ACTION_PROMPT_EXTENSION = (
+    """
+=== PROPOSITIONS À CONFIRMER ===
+Tu ne modifies jamais rien toi-même. Tu peux PROPOSER une action : l'utilisateur la voit \
+sous forme de carte et décide seul de l'appliquer. Ajoute au plus un bloc de chaque type à \
+la FIN de ta réponse finale (jamais dans une réponse qui contient un TOOL_CALL), au format exact :
+
+"""
+    + ACTION_START
+    + "\n<objet JSON>\n"
+    + ACTION_END
+    + """
+
+1. Filtrer le tableau affiché, quand l'utilisateur veut voir un sous-ensemble de sections :
+{"type": "filter", "control": "books|service|manager|financing", "status": "KO|PENDING|OK", \
+"ko_rules": ["<identifiant de règle>"], "search": "<texte>"}
+Seul "type" est obligatoire. Identifiants de règle : service, unit_mgr, section_mgr, \
+mgr_hierarchy, unit_mgr_authorized, financing, books_coherency.
+
+2. Modifier le paramétrage, quand l'utilisateur demande d'ajouter, modifier, désactiver ou \
+réactiver une règle de paramétrage :
+{"type": "settings", "operations": [{"op": "add|update|deactivate|activate", "sheet": "<feuille>", \
+"match": {"<colonne>": "<valeur>"}, "row": {"<colonne>": "<valeur>"}}]}
+- "match" désigne UNE ligne existante (update, deactivate, activate) ; "row" porte les valeurs \
+à poser (add, update).
+- Feuilles et colonnes autorisées :
+"""
+    + "\n".join(f"  - {sheet} : {', '.join(spec.columns)}" for sheet, spec in REFERENCE_SHEETS.items())
+    + """
+- Ne vise que des lignes présentes dans le paramétrage fourni dans le contexte. S'il n'y \
+figure pas, dis-le au lieu de proposer.
+- Explique en une ou deux phrases ce que la proposition change. N'écris jamais que le \
+changement est fait : il ne l'est qu'après confirmation par l'utilisateur.
+=== FIN PROPOSITIONS ===
+"""
+)
 # ---------------------------------------------------------------------------
 # Service
 # ---------------------------------------------------------------------------
@@ -284,7 +329,7 @@ class ChatService:
         Envoie la question au LLM, parse d'éventuels ``<<<TOOL_CALL>>>`` blocs,
         exécute les outils, injecte les résultats et rappelle le LLM.
         """
-        system_prompt = _SYSTEM_PROMPT_TEMPLATE.format(context=req.context) + _TOOL_PROMPT_EXTENSION
+        system_prompt = _SYSTEM_PROMPT_TEMPLATE.format(context=req.context) + _TOOL_PROMPT_EXTENSION + _ACTION_PROMPT_EXTENSION
         messages = self._build_messages(req)
         for iteration in range(_MAX_TOOL_LOOPS):
             llm_response = self._raw_llm_call(messages, system_prompt, token, model_id)
