@@ -208,7 +208,16 @@
         "SECTION": "Le statut de la section applique la même priorité (KO, puis En attente, puis OK) à l’ensemble des règles des quatre contrôles.",
         "NOT_APPLICABLE": "Une règle qui ne s’applique pas à la section (par exemple la liste autorisée pour une section hors FDI) compte aujourd’hui comme OK.",
         "DEFAULT_RULE": "Le service attendu vient de la première règle du paramétrage qui correspond, dans cet ordre : section, libellé de section, Business unit 5, Business unit 3, Business unit 2, puis entité. Toute règle plus large qu’une règle posée sur la section est signalée comme règle par défaut, avec son niveau."
-      }
+      },
+      "STATUS_FILTER": "Filtrer par résultat",
+      "FAILING_RULE": "Règle en échec",
+      "SELECTED": "{{n}} section(s) sélectionnée(s)",
+      "SELECT_ALL_FILTERED": "Sélectionner les {{n}} sections filtrées",
+      "SELECT_PAGE": "Sélectionner les lignes de la page",
+      "SELECT_ROW": "Sélectionner la section {{code}}",
+      "CLEAR_SELECTION": "Effacer la sélection",
+      "EXPORT_SELECTION": "Exporter la sélection",
+      "EXPORT_ERROR": "L’export a échoué."
     }
   }
 }

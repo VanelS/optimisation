@@ -107,7 +107,47 @@
   opacity: 0.55;
 }
 .table {
+  // Width of the first frozen column: the chevron, plus the checkbox on selectable views.
+  --exp-w: 36px;
   font-size: var(--text-xs);
+}
+.table.selectable {
+  --exp-w: 62px;
+}
+.table .exp input {
+  margin: 0 4px;
+  vertical-align: middle;
+}
+.rule-filter,
+.selection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-3);
+  flex-wrap: wrap;
+}
+// Toggles, not navigation: an outline shows they can be pressed even when inactive.
+.rule-filter .pill {
+  height: 28px;
+  border-color: var(--border);
+  font-size: var(--text-xs);
+}
+.rule-filter .pill.active {
+  border-color: var(--violet-600);
+}
+.rule-filter .pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rule-filter .count {
+  font-size: 11px;
+  color: var(--muted);
+}
+.selection {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  background: var(--violet-50);
+  border-top: 1px solid var(--border);
 }
 .table thead th {
   position: sticky;
@@ -126,7 +166,7 @@
 }
 .table .pinned {
   position: sticky;
-  left: 36px;
+  left: var(--exp-w);
   z-index: 1;
   background: #fbf9fe;
 }
@@ -137,9 +177,10 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  width: 36px;
-  min-width: 36px;
+  width: var(--exp-w);
+  min-width: var(--exp-w);
   padding: 2px 4px;
+  white-space: nowrap;
   background: #fbf9fe;
 }
 .filter-row .input {
@@ -375,7 +416,7 @@ tr.open td {
 // Frozen result column, then the pinned identifier; calculated values are tinted.
 .table [data-kind='result'] {
   position: sticky;
-  left: 36px;
+  left: var(--exp-w);
   z-index: 1;
   width: 110px;
   min-width: 110px;
@@ -385,7 +426,7 @@ tr.open td {
   z-index: 2;
 }
 .table [data-kind='result'] + .pinned {
-  left: 146px;
+  left: calc(var(--exp-w) + 110px);
 }
 .table [data-kind='computed'] {
   background: var(--violet-50);

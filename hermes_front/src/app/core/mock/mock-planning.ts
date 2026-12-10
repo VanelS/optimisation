@@ -628,6 +628,10 @@ function ssData(runId: string, viewKey: string, q: { get(name: string): string |
       rows = rows.filter((r) => String(r[col]).toLowerCase().includes(needle));
     }
   }
+  const koRules = (q.get('ko_rules') ?? '').split(',').map((id) => RULE_EN[id]).filter((col) => cols.includes(col));
+  if (koRules.length) rows = rows.filter((r) => koRules.some((col) => r[col] === 'KO'));
+  const keys = q.get('keys')?.split(',').filter(Boolean);
+  if (keys && v.pinned) rows = rows.filter((r) => keys.includes(String(r[v.pinned!])));
   const search = q.get('search')?.trim().toLowerCase();
   if (search) rows = rows.filter((r) => cols.some((c) => String(r[c]).toLowerCase().includes(search)));
 
@@ -661,6 +665,20 @@ function ssData(runId: string, viewKey: string, q: { get(name: string): string |
   return { view_key: v.key, columns: cols, pinned_column: v.pinned, total: rows.length, limit, offset, rows: page, diagnostics };
 }
 
+/** Same rows as the page, unpaginated, as the back end's semicolon CSV. */
+function ssExport(runId: string, viewKey: string, q: { get(name: string): string | null }): Blob | MockReply {
+  const all = { get: (name: string) => (name === 'limit' ? '200' : name === 'offset' ? '0' : q.get(name)) };
+  const first = ssData(runId, viewKey, all);
+  if (first instanceof MockReply) return first;
+  const rows = [...first.rows];
+  for (let offset = 200; offset < first.total; offset += 200) {
+    const next = ssData(runId, viewKey, { get: (name) => (name === 'offset' ? String(offset) : all.get(name)) });
+    if (!(next instanceof MockReply)) rows.push(...next.rows);
+  }
+  const lines = [first.columns, ...rows.map((r) => first.columns.map((c) => String(r[c] ?? '')))];
+  return new Blob(['\uFEFF' + lines.map((l) => l.join(';')).join('\n')], { type: 'text/csv' });
+}
+
 function ssReporting(runId: string) {
   const ds = runDataset(runId);
   if (ds instanceof MockReply) return ds;
@@ -689,6 +707,11 @@ export const planningMocks: MockRoute[] = [
     method: 'GET',
     path: /^\/executions\/([^/]+)\/section-setting-results\/([^/]+)$/,
     handle: ({ params: [runId, viewKey], query }) => ssData(runId, viewKey, query),
+  },
+  {
+    method: 'GET',
+    path: /^\/executions\/([^/]+)\/section-setting-results\/([^/]+)\/export$/,
+    handle: ({ params: [runId, viewKey], query }) => ssExport(runId, viewKey, query),
   },
   {
     method: 'GET',

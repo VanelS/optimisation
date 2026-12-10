@@ -136,6 +136,13 @@
       <div class="toolbar">
         @if (family(); as f) {
           <h3 class="view-title">{{ f.label }}</h3>
+          <div class="segmented" role="group" [attr.aria-label]="'PLANNING.SS.STATUS_FILTER' | translate">
+            @for (s of statuses; track s) {
+              <button type="button" [class.active]="status() === s" [attr.aria-pressed]="status() === s" (click)="setStatus(s)">
+                {{ s ? ('STATUS.' + s | translate) : ('COMMON.ALL' | translate) }}
+              </button>
+            }
+          </div>
         }
         <label class="search">
           <hermes-icon name="search" [size]="14" />
@@ -165,6 +172,46 @@
         }
       </div>
 
+      @if (family(); as f) {
+        @if ((f.rule_counts?.length ?? 0) > 1) {
+          <div class="rule-filter" role="group" [attr.aria-label]="'PLANNING.SS.FAILING_RULE' | translate">
+            <span class="muted small">{{ 'PLANNING.SS.FAILING_RULE' | translate }}</span>
+            <div class="pill-group">
+              @for (r of f.rule_counts; track r.rule_id) {
+                <button
+                  type="button"
+                  class="pill"
+                  [class.active]="koRules().includes(r.rule_id)"
+                  [attr.aria-pressed]="koRules().includes(r.rule_id)"
+                  [disabled]="!r.n_ko"
+                  (click)="toggleRule(r.rule_id)"
+                >
+                  {{ label('RULE', r.rule_id, r.label) }}
+                  <span class="count mono">{{ r.n_ko | hNumber }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+      }
+      @if (selectable() && selectedCount()) {
+        <div class="selection" role="status">
+          <strong>{{ 'PLANNING.SS.SELECTED' | translate: { n: selectedCount() | hNumber } }}</strong>
+          @if (pageSelected() && !allFiltered() && (page()?.total ?? 0) > selected().size) {
+            <button type="button" class="link-btn" (click)="allFiltered.set(true)">
+              {{ 'PLANNING.SS.SELECT_ALL_FILTERED' | translate: { n: page()?.total | hNumber } }}
+            </button>
+          }
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm btn-ghost" (click)="clearSelection()">
+            {{ 'PLANNING.SS.CLEAR_SELECTION' | translate }}
+          </button>
+          <button type="button" class="btn btn-sm" [disabled]="exporting()" (click)="exportSelection()">
+            <hermes-icon name="download" [size]="13" />{{ 'PLANNING.SS.EXPORT_SELECTION' | translate }}
+          </button>
+        </div>
+      }
+
       @if (dataError()) {
         <div class="state">
           <p class="panel-error" role="alert">
@@ -180,10 +227,20 @@
       } @else {
         @let p = page()!;
         <div class="table-wrap" [class.busy]="dataLoading()" [attr.aria-busy]="dataLoading()">
-          <table class="table">
+          <table class="table" [class.selectable]="selectable()">
             <thead>
               <tr>
-                <th class="exp" scope="col"><span class="sr-only">{{ 'PLANNING.SS.DIAGNOSTIC' | translate }}</span></th>
+                <th class="exp" scope="col">
+                  @if (selectable()) {
+                    <input
+                      type="checkbox"
+                      [checked]="pageSelected()"
+                      [attr.aria-label]="'PLANNING.SS.SELECT_PAGE' | translate"
+                      (change)="togglePage()"
+                    />
+                  }
+                  <span class="sr-only">{{ 'PLANNING.SS.DIAGNOSTIC' | translate }}</span>
+                </th>
                 @for (c of columns(); track c.name) {
                   <th scope="col" [class.pinned]="c.name === p.pinned_column" [attr.data-kind]="c.kind" [attr.aria-sort]="c.sortable ? ariaSort(c.name) : null">
                     @if (c.sortable) {
@@ -223,6 +280,14 @@
                 @let d = diagnostic(row);
                 <tr [class.open]="expanded().has(i)">
                   <td class="exp">
+                    @if (selectable()) {
+                      <input
+                        type="checkbox"
+                        [checked]="isSelected(row)"
+                        [attr.aria-label]="'PLANNING.SS.SELECT_ROW' | translate: { code: row[p.pinned_column ?? ''] }"
+                        (change)="toggleRow(row)"
+                      />
+                    }
                     @if (d) {
                       <button
                         type="button"

@@ -296,10 +296,29 @@ export class Api {
   getSectionSettingData<T = Json>(
     runId: string,
     viewKey: string,
-    params: { limit?: number; offset?: number; search?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: string } = {},
+    params: {
+      limit?: number;
+      offset?: number;
+      search?: string;
+      sort?: string;
+      direction?: 'asc' | 'desc';
+      filters?: string;
+      ko_rules?: string;
+    } = {},
   ): Observable<T> {
     return this.http.get<T>(`${this.base}/executions/${enc(runId)}/section-setting-results/${enc(viewKey)}`, {
       params: toParams(params),
+    });
+  }
+  /** CSV of a view's rows: the page's filters without pagination, or the sections listed in `keys`. */
+  exportSectionSettingRows(
+    runId: string,
+    viewKey: string,
+    params: { search?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: string; ko_rules?: string; keys?: string } = {},
+  ): Observable<Blob> {
+    return this.http.get(`${this.base}/executions/${enc(runId)}/section-setting-results/${enc(viewKey)}/export`, {
+      params: toParams(params),
+      responseType: 'blob',
     });
   }
   getSectionSettingReporting<T = Json>(runId: string): Observable<T> {

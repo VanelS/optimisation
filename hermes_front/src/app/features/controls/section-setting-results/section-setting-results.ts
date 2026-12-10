@@ -1,10 +1,23 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, ParamMap } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { catchError, filter, map, of, switchMap, tap } from 'rxjs';
-import { Api } from '../../../core/api';
+import { Api, saveBlob } from '../../../core/api';
+import { ToastService } from '../../../core/toast.service';
+import { UrlStateService } from '../../../services/url-state.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
@@ -22,6 +35,7 @@ import {
 
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
+const STATUSES = ['', 'KO', 'PENDING', 'OK'] as const;
 
 type Sort = { col: string; dir: 'asc' | 'desc' };
 
@@ -38,7 +52,13 @@ export class SectionSettingResults {
 
   private readonly api = inject(Api);
   private readonly translate = inject(TranslateService);
+  private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly urlState = inject(UrlStateService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly urlParams = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   protected readonly pageSize = PAGE_SIZE;
+  protected readonly statuses = STATUSES;
 
   protected readonly meta = signal<SSResultsMeta | null>(null);
   protected readonly metaLoading = signal(true);
@@ -60,6 +80,12 @@ export class SectionSettingResults {
   protected readonly dataError = signal(false);
   protected readonly dataDetail = signal<string | null>(null);
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
+  /** Rule ids: keep the sections where at least one of them is KO. */
+  protected readonly koRules = signal<readonly string[]>([]);
+  /** Selected section codes; `allFiltered` selects every row matching the filters, across pages. */
+  protected readonly selected = signal<ReadonlySet<string>>(new Set());
+  protected readonly allFiltered = signal(false);
+  protected readonly exporting = signal(false);
 
   protected readonly group = computed(() => this.meta()?.groups.find((g) => g.key === this.groupKey()) ?? null);
   protected readonly view = computed(
@@ -82,8 +108,21 @@ export class SectionSettingResults {
   });
   protected readonly hasComputed = computed(() => this.columns().some((c) => c.kind === 'computed'));
   protected readonly hasFilters = computed(
-    () => !!this.search() || Object.keys(this.filters()).length > 0,
+    () => !!this.search() || Object.keys(this.filters()).length > 0 || this.koRules().length > 0,
   );
+  private readonly resultCol = computed(() => this.view()?.columns.find((c) => c.kind === 'result')?.name ?? null);
+  /** The result filter of a family view ('' = all). */
+  protected readonly status = computed(() => {
+    const col = this.resultCol();
+    const value = col ? (this.filters()[col] ?? '') : '';
+    return (STATUSES as readonly string[]).includes(value) ? value : '';
+  });
+  protected readonly selectable = computed(() => !!this.family() && !!this.page()?.pinned_column);
+  protected readonly pageSelected = computed(() => {
+    const rows = this.page()?.rows ?? [];
+    return rows.length > 0 && rows.every((r) => this.isSelected(r));
+  });
+  protected readonly selectedCount = computed(() => (this.allFiltered() ? (this.page()?.total ?? 0) : this.selected().size));
   protected readonly pager = computed(() => {
     const p = this.page();
     if (!p) return null;
@@ -101,6 +140,7 @@ export class SectionSettingResults {
     view: this.viewKey(),
     search: this.search(),
     filters: this.filters(),
+    koRules: this.koRules().join(','),
     sort: this.sortOverride(),
     offset: this.offset(),
     tick: this.reloadTick(),
@@ -132,12 +172,29 @@ export class SectionSettingResults {
           this.metaDetail.set(detailOf(err));
           return;
         }
-        const first = meta.groups.find((g) => g.views.some((v) => v.key === meta.default_view)) ?? meta.groups[0];
-        if (first) {
-          this.groupKey.set(first.key);
-          this.selectView(first.views.some((v) => v.key === meta.default_view) ? meta.default_view : first.views[0].key);
-        }
+        this.applyUrl(this.urlParams(), meta);
       });
+
+    // The view and its filters live in the URL: a link reopens the same rows, and another
+    // component (the assistant) can set them by navigating.
+    effect(() => {
+      const params = this.urlParams();
+      const meta = this.meta();
+      if (meta) untracked(() => this.applyUrl(params, meta));
+    });
+    effect(() => {
+      const meta = this.meta();
+      const view = this.viewKey();
+      if (!meta || !view) return;
+      const next = {
+        ssView: view === meta.default_view ? null : view,
+        ssStatus: this.status() || null,
+        ssRules: this.koRules().join(',') || null,
+        ssQ: this.search() || null,
+      };
+      const current = untracked(this.urlParams);
+      if (Object.entries(next).some(([k, v]) => current.get(k) !== v)) this.urlState.setParams(this.route, next);
+    });
 
     toObservable(this.query)
       .pipe(
@@ -155,6 +212,7 @@ export class SectionSettingResults {
               sort: q.sort?.col,
               direction: q.sort?.dir,
               filters: Object.keys(q.filters).length ? JSON.stringify(q.filters) : undefined,
+              ko_rules: q.koRules || undefined,
             })
             .pipe(
               map((page) => ({ page, err: null })),
@@ -173,7 +231,29 @@ export class SectionSettingResults {
         }
       });
 
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    this.destroyRef.onDestroy(() => clearTimeout(this.timer));
+  }
+
+  private applyUrl(params: ParamMap, meta: SSResultsMeta): void {
+    const views = meta.groups.flatMap((g) => g.views);
+    const target =
+      views.find((v) => v.key === params.get('ssView')) ?? views.find((v) => v.key === meta.default_view) ?? views[0];
+    if (!target) return;
+    if (target.key !== this.viewKey()) {
+      this.groupKey.set(target.group);
+      this.selectView(target.key);
+    }
+    const status = params.get('ssStatus') ?? '';
+    if (status !== this.status() && (STATUSES as readonly string[]).includes(status)) this.setStatus(status);
+    const rules = (params.get('ssRules') ?? '').split(',').filter(Boolean);
+    if (rules.join(',') !== this.koRules().join(',')) this.setKoRules(rules);
+    const q = params.get('ssQ') ?? '';
+    if (q !== this.search()) {
+      clearTimeout(this.timer);
+      this.searchText.set(q);
+      this.search.set(q);
+      this.resetPaging();
+    }
   }
 
   protected selectGroup(key: string): void {
@@ -187,18 +267,40 @@ export class SectionSettingResults {
   protected openFamily(f: SSFamilyMeta, status?: string): void {
     this.groupKey.set('families');
     this.selectView(f.view_key);
-    const col = this.view()?.columns.find((c) => c.kind === 'result')?.name;
-    if (!status || !col) return;
-    this.filterText.set({ [col]: status });
-    this.filters.set({ [col]: status });
+    if (status) this.setStatus(status);
+  }
+
+  protected setStatus(status: string): void {
+    const col = this.resultCol();
+    if (!col) return;
+    const next = { ...this.filterText() };
+    if (status) next[col] = status;
+    else delete next[col];
+    this.filterText.set(next);
+    this.applyFilters();
+  }
+
+  protected toggleRule(id: string): void {
+    const rules = this.koRules();
+    this.setKoRules(rules.includes(id) ? rules.filter((r) => r !== id) : [...rules, id]);
+  }
+  private setKoRules(rules: readonly string[]): void {
+    this.koRules.set(rules);
+    this.resetPaging();
+  }
+  /** A new set of rows: back to the first page, and the selection no longer describes what is shown. */
+  private resetPaging(): void {
+    this.offset.set(0);
+    this.clearSelection();
   }
 
   protected selectView(key: string): void {
     this.viewKey.set(key);
     this.filterText.set({});
     this.filters.set({});
+    this.koRules.set([]);
     this.sortOverride.set(null);
-    this.offset.set(0);
+    this.resetPaging();
     this.page.set(null);
   }
 
@@ -217,21 +319,78 @@ export class SectionSettingResults {
     this.filterText.set({});
     this.search.set('');
     this.filters.set({});
-    this.offset.set(0);
+    this.koRules.set([]);
+    this.resetPaging();
   }
   private debounce(): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.search.set(this.searchText().trim());
-      this.filters.set(
-        Object.fromEntries(
-          Object.entries(this.filterText())
-            .map(([k, v]) => [k, (v ?? '').trim()])
-            .filter(([, v]) => v !== ''),
-        ),
-      );
-      this.offset.set(0);
-    }, DEBOUNCE_MS);
+    this.timer = setTimeout(() => this.applyFilters(), DEBOUNCE_MS);
+  }
+  private applyFilters(): void {
+    clearTimeout(this.timer);
+    this.search.set(this.searchText().trim());
+    this.filters.set(
+      Object.fromEntries(
+        Object.entries(this.filterText())
+          .map(([k, v]) => [k, (v ?? '').trim()])
+          .filter(([, v]) => v !== ''),
+      ),
+    );
+    this.resetPaging();
+  }
+
+  private keyOf(row: SSRow): string {
+    const pinned = this.page()?.pinned_column;
+    return pinned ? String(row[pinned] ?? '') : '';
+  }
+  protected isSelected(row: SSRow): boolean {
+    return this.allFiltered() || this.selected().has(this.keyOf(row));
+  }
+  protected toggleRow(row: SSRow): void {
+    // Unticking one row of "all filtered" falls back to the rows of this page.
+    const base = this.allFiltered() ? (this.page()?.rows ?? []).map((r) => this.keyOf(r)) : this.selected();
+    const next = new Set(base);
+    const key = this.keyOf(row);
+    if (!next.delete(key)) next.add(key);
+    this.allFiltered.set(false);
+    this.selected.set(next);
+  }
+  protected togglePage(): void {
+    const keys = (this.page()?.rows ?? []).map((r) => this.keyOf(r));
+    const next = new Set(this.allFiltered() ? [] : this.selected());
+    if (this.pageSelected()) keys.forEach((k) => next.delete(k));
+    else keys.forEach((k) => next.add(k));
+    this.allFiltered.set(false);
+    this.selected.set(next);
+  }
+  protected clearSelection(): void {
+    this.allFiltered.set(false);
+    this.selected.set(new Set());
+  }
+
+  protected exportSelection(): void {
+    const q = this.query();
+    this.exporting.set(true);
+    this.api
+      .exportSectionSettingRows(q.runId, q.view, {
+        search: q.search || undefined,
+        sort: q.sort?.col,
+        direction: q.sort?.dir,
+        filters: Object.keys(q.filters).length ? JSON.stringify(q.filters) : undefined,
+        ko_rules: q.koRules || undefined,
+        keys: this.allFiltered() ? undefined : [...this.selected()].join(','),
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (blob) => {
+          this.exporting.set(false);
+          saveBlob(blob, `${q.view}_${q.runId}.csv`);
+        },
+        error: () => {
+          this.exporting.set(false);
+          this.toast.error('PLANNING.SS.EXPORT_ERROR');
+        },
+      });
   }
 
   protected toggleSort(col: string): void {

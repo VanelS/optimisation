@@ -208,7 +208,16 @@
         "SECTION": "The section status applies the same priority (KO, then Pending, then OK) to all the rules of the four controls.",
         "NOT_APPLICABLE": "A rule that does not apply to the section (for example the authorised list for a section outside FDI) currently counts as OK.",
         "DEFAULT_RULE": "The expected service comes from the first settings rule that matches, in this order: section, section label, Business unit 5, Business unit 3, Business unit 2, then entity. Any rule broader than a rule set on the section is flagged as a default rule, with its level."
-      }
+      },
+      "STATUS_FILTER": "Filter by result",
+      "FAILING_RULE": "Failing rule",
+      "SELECTED": "{{n}} section(s) selected",
+      "SELECT_ALL_FILTERED": "Select the {{n}} filtered sections",
+      "SELECT_PAGE": "Select the rows of this page",
+      "SELECT_ROW": "Select section {{code}}",
+      "CLEAR_SELECTION": "Clear selection",
+      "EXPORT_SELECTION": "Export selection",
+      "EXPORT_ERROR": "The export failed."
     }
   }
 }
