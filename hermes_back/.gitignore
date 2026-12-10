@@ -44,4 +44,5 @@ data/templates/
 # Local additions (kept from previous file)
 _a_supprimer/
 .env.*
+!.env.example
 .DS_Store
