@@ -1,7 +1,10 @@
+import json
 import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
+
 from app.config import settings
 from app.core.database import SessionLocal
 from app.models.encrypted_draft import EncryptedDraft
@@ -11,15 +14,22 @@ from app.services.auth.owner_identity import extract_owner_id
 from app.services.auth.security import get_current_user
 from app.services.auth.session_service import SessionService
 from app.services.draft_crypto_service import decrypt, encrypt, envelope_size
+
 router = APIRouter(prefix="/session", tags=["session"])
+
+
 def _no_store(response: JSONResponse) -> JSONResponse:
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
 def _csrf(request: Request) -> None:
     supplied = request.headers.get("X-CSRF-Token")
     cookie = request.cookies.get(settings.csrf_cookie_name)
     if not supplied or not cookie or not secrets.compare_digest(supplied, cookie):
         raise HTTPException(403, "CSRF validation failed")
+
+
 @router.get("")
 def session_status(request: Request):
     raw = request.cookies.get(settings.session_cookie_name)
@@ -46,6 +56,8 @@ def session_status(request: Request):
             }
         )
     )
+
+
 @router.post("/refresh")
 async def refresh(request: Request, user: dict = Depends(get_current_user)):
     _csrf(request)
@@ -57,6 +69,8 @@ async def refresh(request: Request, user: dict = Depends(get_current_user)):
         row = service.get_active(db, raw)
         if row is None:
             raise session_error("SESSION_EXPIRED", "Session expired")
+        # Same user shape as GET /session; the injected CurrentUser is not JSON serializable.
+        session_user = json.loads(row.user_json)
         try:
             token_set = service.token_set(row)
         except Exception as exc:
@@ -65,8 +79,9 @@ async def refresh(request: Request, user: dict = Depends(get_current_user)):
         refresh_token = token_set.get("refresh_token")
         if not refresh_token:
             service.touch(db, row)
-            return _no_store(JSONResponse({"status": "active", "user": user}))
+            return _no_store(JSONResponse({"status": "active", "user": session_user}))
         from app.services.auth.oauth_client import oauth
+
         try:
             rotated = await oauth.MyCompany.fetch_token(
                 grant_type="refresh_token",
@@ -81,7 +96,9 @@ async def refresh(request: Request, user: dict = Depends(get_current_user)):
             service.revoke(db, raw, "refresh_invalid")
             raise HTTPException(401, "Session refresh failed")
         service.refresh_token_set(db, raw, rotated)
-    return _no_store(JSONResponse({"status": "active", "user": user}))
+    return _no_store(JSONResponse({"status": "active", "user": session_user}))
+
+
 @router.post("/lock")
 def lock(request: Request):
     _csrf(request)
@@ -99,6 +116,8 @@ def lock(request: Request):
         samesite="lax" if settings.is_dev_mode else "none",
     )
     return _no_store(response)
+
+
 @router.post("/drafts/encrypt")
 def encrypt_draft(payload: DraftEncryptRequest, request: Request, user: dict = Depends(get_current_user)):
     _csrf(request)
@@ -109,7 +128,9 @@ def encrypt_draft(payload: DraftEncryptRequest, request: Request, user: dict = D
         raise HTTPException(413, "Draft too large")
     import base64
     from datetime import datetime
+
     from app.models.encrypted_draft import EncryptedDraft
+
     owner = extract_owner_id(user)
     with SessionLocal() as db:
         # Delete existing drafts of this type for the user to keep exactly one draft per (owner_sub, draft_type)
@@ -133,6 +154,8 @@ def encrypt_draft(payload: DraftEncryptRequest, request: Request, user: dict = D
     if payload.label is not None:
         envelope["label"] = payload.label
     return _no_store(JSONResponse(envelope))
+
+
 @router.post("/drafts/decrypt")
 def decrypt_draft(payload: DraftDecryptRequest, request: Request, user: dict = Depends(get_current_user)):
     _csrf(request)
@@ -143,6 +166,8 @@ def decrypt_draft(payload: DraftDecryptRequest, request: Request, user: dict = D
     except Exception as exc:
         raise HTTPException(400, "Draft unavailable") from exc
     return _no_store(JSONResponse({"payload": decrypted}))
+
+
 @router.get("/drafts")
 def list_drafts(user: dict = Depends(get_current_user)):
     owner = extract_owner_id(user)
@@ -173,9 +198,12 @@ def list_drafts(user: dict = Depends(get_current_user)):
             }
         )
     )
+
+
 @router.get("/drafts/{draft_id}")
 def get_draft(draft_id: str, user: dict = Depends(get_current_user)):
     import base64
+
     owner = extract_owner_id(user)
     with SessionLocal() as db:
         row = db.scalar(select(EncryptedDraft).where(EncryptedDraft.id == draft_id, EncryptedDraft.owner_sub == owner))
@@ -195,6 +223,8 @@ def get_draft(draft_id: str, user: dict = Depends(get_current_user)):
         "aad": base64.b64encode(f"{row.id}:{owner}:{row.draft_type}:{row.schema_version}".encode()).decode(),
     }
     return _no_store(JSONResponse(envelope))
+
+
 @router.delete("/drafts/by-type/{draft_type}")
 def delete_draft_by_type(draft_type: str, request: Request, user: dict = Depends(get_current_user)):
     _csrf(request)
@@ -204,6 +234,8 @@ def delete_draft_by_type(draft_type: str, request: Request, user: dict = Depends
         )
         db.commit()
     return _no_store(JSONResponse({"status": "deleted"}))
+
+
 @router.delete("/drafts/{draft_id}")
 def delete_draft(draft_id: str, request: Request, user: dict = Depends(get_current_user)):
     _csrf(request)
