@@ -16,6 +16,8 @@ sous forme structurée pour que l'API puisse servir exactement les mêmes vues q
 le classeur Excel, sans duplication de logique.
 """
 from __future__ import annotations
+import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -1011,7 +1013,7 @@ def build_section_diagnostics(processed: pd.DataFrame) -> dict[str, SectionDiagn
 # Constructeur public des vues métier (consommé par l'API ET par l'Excel)
 # ═══════════════════════════════════════════════════════════════════════════
 # Groupes de navigation (premier niveau d'onglets dans l'UI).
-ViewGroup = Literal["overview", "anomalies", "controls", "reporting"]
+ViewGroup = Literal["families", "overview", "anomalies", "controls", "reporting"]
 @dataclass(frozen=True)
 class SectionSettingView:
     """Une vue métier du contrôle section_setting.
@@ -1041,6 +1043,10 @@ class SectionSettingView:
     """Le DataFrame des données."""
     row_count: int = 0
     """Nombre total de lignes (pré-calculé pour éviter len(df) redondant)."""
+    column_kinds: dict[str, str] = field(default_factory=dict)
+    """Nature de chaque colonne : ``result``, ``id``, ``check``, ``source`` ou ``computed``."""
+    summary: dict | None = None
+    """Vues famille : compteurs OK/KO/PENDING et motifs de KO, agrégés depuis ``df``."""
 def _view_columns(df: pd.DataFrame) -> list[str]:
     """Retourne la liste des colonnes du DataFrame sous forme de strings."""
     return [str(c) for c in df.columns]
@@ -1060,13 +1066,140 @@ def load_books_detail(run_dir: Path, run_timestamp: str) -> pd.DataFrame | None:
 def run_timestamp_of(processed_parquet: Path) -> str:
     """Horodatage ``%Y%m%d_%H%M%S`` extrait du nom ``<id>_processed_<ts>.parquet``."""
     return processed_parquet.stem.rsplit("_processed_", 1)[-1]
+# ═══════════════════════════════════════════════════════════════════════════
+# Familles de contrôle : synthèse et détail par famille
+# ═══════════════════════════════════════════════════════════════════════════
+RESULT_COLUMN = "Global result"
+REASON_COLUMN = "KO reason"
+_FAMILY_ID_COLUMNS = (
+    ("Section", "section_code"),
+    ("Section label", "section_label"),
+    ("Accounting entity", "accounting_entity"),
+)
+# Coupe la partie variable d'un message (valeurs, noms) pour regrouper les motifs de KO.
+_REASON_CUT = re.compile(r":| \(| for |, got ")
+_REASON_SPLIT = re.compile(r"; | \| ")
+@dataclass(frozen=True)
+class ControlFamily:
+    """Une famille de contrôle : ses règles et les valeurs qui expliquent leur résultat."""
+    key: str
+    label: str
+    rule_ids: tuple[str, ...]
+    source: tuple[tuple[str, str], ...] = ()
+    """(libellé, colonne du parquet) des données source lues par les règles."""
+    computed: tuple[tuple[str, str], ...] = ()
+    """(libellé, colonne du parquet) des valeurs calculées (attendus)."""
+# Libellés provisoires : les noms métier des 4 familles restent à confirmer (question Q1).
+CONTROL_FAMILIES = (
+    ControlFamily("books", "Book Control", ("books_coherency",)),
+    ControlFamily(
+        "service",
+        "Service Control",
+        ("service",),
+        source=(("Service", "service_actual"), ("Comment", "comment_actual")),
+        computed=(("Expected service", "service_expected"), ("Applied rule", "service_expected_comment")),
+    ),
+    ControlFamily(
+        "manager",
+        "Manager Control",
+        ("unit_mgr", "section_mgr", "mgr_hierarchy", "unit_mgr_authorized"),
+        source=(
+            ("Service", "service_actual"),
+            ("Unit manager", "unit_mgr_actual"),
+            ("Section manager", "section_mgr_actual"),
+            ("Operationnal responsibility", "operational_responsibility"),
+        ),
+        computed=(("Expected unit manager", "unit_mgr_expected"), ("Expected section manager", "section_mgr_expected")),
+    ),
+    ControlFamily(
+        "financing",
+        "Financing Control",
+        ("financing",),
+        source=(
+            ("Service", "service_actual"),
+            ("Financing", "financing"),
+            ("Financing business", "financing_business"),
+            ("Business unit 3", "bu3"),
+        ),
+        computed=(("Expected financing tick", "financing_tick_expected"),),
+    ),
+)
+def _build_family_view(processed: pd.DataFrame, family: ControlFamily) -> SectionSettingView:
+    """Une ligne par section : résultat de la famille, contrôles unitaires, motif, valeurs.
+
+    Le résultat de la famille est calculé à partir des contrôles unitaires sans les
+    modifier, et la synthèse est comptée sur ces mêmes lignes.
+    """
+    from app.main_pipeline_control.step2_data_transformation.transform.section_setting import (
+        RULE_CATALOG,
+        RULE_COLUMNS,
+        STATUS_KO,
+        STATUS_OK,
+        STATUS_PENDING,
+        compute_section_status,
+    )
+    rules = [(RULE_CATALOG[rule_id]["label_en"], s, d, ok) for s, d, ok, rule_id in RULE_COLUMNS if rule_id in family.rule_ids]
+    statuses = pd.DataFrame(
+        {label: _status_col_or_fallback(processed, s, ok).astype(str) for label, s, _, ok in rules}, index=processed.index
+    )
+    details = pd.DataFrame({label: _safe_col(processed, d).fillna("").astype(str) for label, _, d, _ in rules}, index=processed.index)
+    result = [compute_section_status(list(row)) for row in statuses.itertuples(index=False)]
+    # Motif affiché : le détail de chaque contrôle non OK, préfixé par sa règle s'il y en a plusieurs.
+    shown = details.where(statuses != STATUS_OK, "")
+    if len(rules) > 1:
+        shown = shown.apply(lambda col: (f"{col.name}: " + col).where(col != "", ""))
+    reasons: Counter[str] = Counter()
+    for row_status, row_detail in zip(statuses.itertuples(index=False), details.itertuples(index=False), strict=True):
+        reasons.update(
+            {
+                _REASON_CUT.split(part, maxsplit=1)[0].strip()
+                for (label, _, _, _), status, detail in zip(rules, row_status, row_detail, strict=True)
+                if status == STATUS_KO
+                for part in _REASON_SPLIT.split(detail or label)
+                if part.strip()
+            }
+        )
+    out = pd.DataFrame({RESULT_COLUMN: result}, index=processed.index)
+    for name, column in _FAMILY_ID_COLUMNS:
+        out[name] = _safe_col(processed, column)
+    out = pd.concat([out, statuses], axis=1)
+    out[REASON_COLUMN] = ["; ".join(part for part in row if part) for row in shown.itertuples(index=False)]
+    for name, column in (*family.source, *family.computed):
+        out[name] = _safe_col(processed, column)
+    out = out.reset_index(drop=True)
+    kinds = {RESULT_COLUMN: "result", REASON_COLUMN: "computed"}
+    kinds.update({name: "id" for name, _ in _FAMILY_ID_COLUMNS})
+    kinds.update({label: "check" for label, _, _, _ in rules})
+    kinds.update({name: "source" for name, _ in family.source})
+    kinds.update({name: "computed" for name, _ in family.computed})
+    counts = Counter(result)
+    return SectionSettingView(
+        key=f"family_{family.key}",
+        label=family.label,
+        group="families",
+        group_label="Familles de contrôle",
+        pinned_column="Section",
+        sortable_columns=_view_columns(out),
+        filterable_columns=_view_columns(out),
+        default_sort_column=RESULT_COLUMN,
+        default_sort_direction="asc",
+        df=out,
+        row_count=len(out),
+        column_kinds=kinds,
+        summary={
+            "n_ok": counts[STATUS_OK],
+            "n_ko": counts[STATUS_KO],
+            "n_pending": counts[STATUS_PENDING],
+            "reasons": sorted(reasons.items(), key=lambda item: (-item[1], item[0]))[:5],
+        },
+    )
 def build_section_setting_views(
     processed: pd.DataFrame,
     *,
     run_timestamp: str = "",
     books_detail: pd.DataFrame | None = None,
 ) -> list[SectionSettingView]:
-    """Construit les onze vues métier dans leur ordre canonique.
+    """Construit les quatre vues famille puis les onze vues métier, dans leur ordre canonique.
 
     Ce constructeur est le SEUL point de construction : ``write_section_setting_excel``
     et les routes API le consomment tous les deux.
@@ -1080,7 +1213,7 @@ def build_section_setting_views(
                       la vue ``control_books`` retombe sur l'agrégat par section.
 
     Returns:
-        Liste ordonnée des onze vues.
+        Liste ordonnée des quinze vues (les quatre familles en tête).
     """
     run_date = run_timestamp[:10] if run_timestamp else "Current"
     analysis_base_df = _build_analysis_base(processed)
@@ -1097,6 +1230,7 @@ def build_section_setting_views(
     def _all_cols(df: pd.DataFrame) -> list[str]:
         return _view_columns(df)
     return [
+        *(_build_family_view(processed, family) for family in CONTROL_FAMILIES),
         SectionSettingView(
             key="analysis_base",
             label="Analysis Base",
@@ -1265,7 +1399,8 @@ def write_section_setting_excel(
     path.parent.mkdir(parents=True, exist_ok=True)
     # Construire les vues via le constructeur commun
     views = build_section_setting_views(processed, run_timestamp=run_timestamp, books_detail=books_detail)
-    sheets = [(v.label, v.df) for v in views]
+    # Le classeur garde son format métier : les vues famille restent propres à l'écran (export T7.1 à cadrer).
+    sheets = [(v.label, v.df) for v in views if v.group != "families"]
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         for sheet_name, df in sheets:
             # Nom d'onglet limité à 31 caractères (contrainte Excel)

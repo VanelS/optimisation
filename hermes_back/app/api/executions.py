@@ -40,8 +40,10 @@ from app.api.schemas import (
     SourceAuditDetail,
     SSColumnMeta,
     SSDataPage,
+    SSFamilyMeta,
     SSGroupMeta,
     SSKpi,
+    SSReasonCount,
     SSResultsMeta,
     SSRowDiagnostic,
     SSRuleDiag,
@@ -935,6 +937,20 @@ def _ss_compute_view_kpi(v: Any, global_kpi: SSKpi | None = None) -> SSKpi:
     sec_col = "Section" if "Section" in df.columns else ("section_code" if "section_code" in df.columns else None)
     total_sec = int(df[sec_col].dropna().nunique()) if sec_col else v.row_count
 
+    if v.summary is not None:
+        # Vue famille : compteurs déjà agrégés depuis ses propres lignes.
+        n_ok = v.summary["n_ok"]
+        return SSKpi(
+            total_sections=v.row_count,
+            total_anomalies_service=global_kpi.total_anomalies_service if global_kpi else 0,
+            total_anomalies_unit_mgr=global_kpi.total_anomalies_unit_mgr if global_kpi else 0,
+            total_anomalies_sec_mgr=global_kpi.total_anomalies_sec_mgr if global_kpi else 0,
+            conformity_pct=round((n_ok / v.row_count) * 100, 1) if v.row_count > 0 else 100.0,
+            n_ok=n_ok,
+            n_ko=v.summary["n_ko"],
+            n_pending=v.summary["n_pending"],
+        )
+
     if v.group == "overview":
         if "Statut" in df.columns:
             statut_counts = df["Statut"].value_counts()
@@ -1059,7 +1075,7 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
     # Construire les groupes
     groups_map: dict[str, SSGroupMeta] = {}
     groups_sections: dict[str, set[str]] = {}
-    group_order = ["overview", "anomalies", "controls", "reporting"]
+    group_order = ["families", "overview", "anomalies", "controls", "reporting"]
 
     for v in views:
         cols = [
@@ -1067,6 +1083,7 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
                 name=c,
                 sortable=c in v.sortable_columns,
                 filterable=c in v.filterable_columns,
+                kind=v.column_kinds.get(c),
             )
             for c in (str(col) for col in v.df.columns)
         ]
@@ -1127,6 +1144,8 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
         n_ok = int(statut_counts.get("OK", 0))
         n_ko = int(statut_counts.get("KO", 0))
         n_pending = int(statut_counts.get("PENDING", 0))
+        # Le taux suit le statut global : il se recoupe avec les lignes OK du détail.
+        conformity_pct = round(n_ok / total_sections * 100, 1) if total_sections > 0 else 100.0
     elif ab:
         # Old run: no Statut column, derive from anomaly counts
         n_ko = total_anom_svc
@@ -1180,10 +1199,26 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
                 n_pending=0,
             )
 
+    families = [
+        SSFamilyMeta(
+            key=v.key.removeprefix("family_"),
+            label=v.label,
+            view_key=v.key,
+            total=v.row_count,
+            n_ok=v.summary["n_ok"],
+            n_ko=v.summary["n_ko"],
+            n_pending=v.summary["n_pending"],
+            reasons=[SSReasonCount(label=label, count=count) for label, count in v.summary["reasons"]],
+        )
+        for v in views
+        if v.summary is not None
+    ]
+
     return SSResultsMeta(
         groups=groups,
         kpi=kpi,
-        default_view="anomalies_service",
+        default_view=families[0].view_key if families else "anomalies_service",
+        families=families,
     )
 
 

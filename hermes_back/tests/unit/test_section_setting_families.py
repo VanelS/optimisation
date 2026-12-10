@@ -1,0 +1,171 @@
+"""Section setting: the 4 control families (summary, detail rows, KO reasons) and the overall row status."""
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from openpyxl import load_workbook
+
+from app.api import executions
+from app.main_pipeline_control.step2_data_transformation.transform.section_setting import (
+    RULE_COLUMNS,
+    STATUS_KO,
+    STATUS_OK,
+    STATUS_PENDING,
+    compute_section_status,
+)
+from app.main_pipeline_control.step4_action.postprocess.section_setting_excel import (
+    REASON_COLUMN,
+    RESULT_COLUMN,
+    build_section_setting_views,
+    write_section_setting_excel,
+)
+
+SERVICE_KO = "Inconsistency on service: actual=CMF, expected=HP (HP - Section desactivated)"
+FINANCING_KO = "Tick not coherent according the service assigned; Tick financing not coherent with financing synthesis (business empty)"
+
+
+def _processed() -> pd.DataFrame:
+    """Three sections: S1 all OK, S2 service KO + unit manager pending, S3 manager and financing KO."""
+    rows = []
+    for code in ("S1", "S2", "S3"):
+        row = {
+            "section_code": code,
+            "section_label": f"Label {code}",
+            "accounting_entity": "NX001",
+            "area": "FR",
+            "service_actual": "CMF",
+            "service_expected": "CMF",
+            "service_expected_comment": "Entity default: CMF",
+            "comment_actual": "",
+            "unit_mgr_actual": "DOE, John",
+            "unit_mgr_expected": "(FDI Paris list)",
+            "section_mgr_actual": "ROE, Jane",
+            "section_mgr_expected": "(membre FDI listing)",
+            "operational_responsibility": "Paris",
+            "financing": False,
+            "financing_business": "",
+            "bu3": "Global Markets",
+            "financing_tick_expected": pd.NA,
+            "section_status": STATUS_OK,
+        }
+        for status_col, detail_col, ok_col, _ in RULE_COLUMNS:
+            row[status_col], row[detail_col], row[ok_col] = STATUS_OK, "", True
+        rows.append(row)
+    df = pd.DataFrame(rows)
+
+    def fail(code: str, rule: str, status: str, detail: str) -> None:
+        mask = df["section_code"] == code
+        df.loc[mask, f"ctrl_{rule}_status"] = status
+        df.loc[mask, f"ctrl_{rule}_detail"] = detail
+        df.loc[mask, f"ctrl_{rule}_ok"] = False
+
+    fail("S2", "service", STATUS_KO, SERVICE_KO)
+    df.loc[df["section_code"] == "S2", "service_expected"] = "HP"
+    fail("S2", "unit_mgr", STATUS_PENDING, "Unit Manager not found in RPG FDI listing")
+    fail("S3", "unit_mgr", STATUS_KO, "Unit Manager is out and must be replaced (statut=0)")
+    fail("S3", "unit_mgr_authorized", STATUS_KO, "Unit Manager Paris not in authorized list: DOE, John")
+    fail("S3", "financing", STATUS_KO, FINANCING_KO)
+    df.loc[df["section_code"].isin(["S2", "S3"]), "section_status"] = STATUS_KO
+    return df
+
+
+@pytest.fixture
+def families():
+    views = build_section_setting_views(_processed())
+    return {v.key: v for v in views if v.group == "families"}
+
+
+def test_overall_status_priority_is_ko_then_pending_then_ok():
+    assert compute_section_status([STATUS_OK, STATUS_PENDING, STATUS_KO]) == STATUS_KO
+    assert compute_section_status([STATUS_OK, STATUS_PENDING]) == STATUS_PENDING
+    assert compute_section_status([STATUS_OK, STATUS_OK]) == STATUS_OK
+
+
+def test_four_families_come_first_with_one_row_per_section(families):
+    views = build_section_setting_views(_processed())
+    assert [v.key for v in views[:4]] == ["family_books", "family_service", "family_manager", "family_financing"]
+    for view in families.values():
+        assert list(view.df.columns[:2]) == [RESULT_COLUMN, "Section"]
+        assert view.pinned_column == "Section"
+        assert len(view.df) == 3
+
+
+def test_a_failed_check_makes_the_family_ko_without_overwriting_the_other_checks(families):
+    manager = families["family_manager"].df.set_index("Section")
+    assert manager.loc["S1", RESULT_COLUMN] == STATUS_OK
+    assert manager.loc["S2", RESULT_COLUMN] == STATUS_PENDING
+    assert manager.loc["S3", RESULT_COLUMN] == STATUS_KO
+    assert manager.loc["S3", "Unit Manager FDI"] == STATUS_KO
+    assert manager.loc["S3", "Section Manager FDI"] == STATUS_OK
+    assert manager.loc["S3", "Manager hierarchy coherency"] == STATUS_OK
+    # The service failure of S2 stays in the service family.
+    assert families["family_service"].df.set_index("Section").loc["S3", RESULT_COLUMN] == STATUS_OK
+
+
+def test_ko_reason_names_the_actual_and_expected_values(families):
+    service = families["family_service"].df.set_index("Section")
+    assert service.loc["S2", REASON_COLUMN] == SERVICE_KO
+    assert service.loc["S2", "Expected service"] == "HP"
+    assert service.loc["S1", REASON_COLUMN] == ""
+    manager = families["family_manager"].df.set_index("Section")
+    assert manager.loc["S3", REASON_COLUMN] == (
+        "Unit Manager FDI: Unit Manager is out and must be replaced (statut=0); "
+        "Unit Manager authorized list: Unit Manager Paris not in authorized list: DOE, John"
+    )
+
+
+def test_summary_is_the_aggregation_of_the_detail_rows(families):
+    for view in families.values():
+        counts = view.df[RESULT_COLUMN].value_counts()
+        assert view.summary["n_ok"] == counts.get(STATUS_OK, 0)
+        assert view.summary["n_ko"] == counts.get(STATUS_KO, 0)
+        assert view.summary["n_pending"] == counts.get(STATUS_PENDING, 0)
+    assert families["family_manager"].summary == {
+        "n_ok": 1,
+        "n_ko": 1,
+        "n_pending": 1,
+        "reasons": [("Unit Manager Paris not in authorized list", 1), ("Unit Manager is out and must be replaced", 1)],
+    }
+    assert families["family_financing"].summary["reasons"] == [
+        ("Tick financing not coherent with financing synthesis", 1),
+        ("Tick not coherent according the service assigned", 1),
+    ]
+
+
+def test_columns_are_typed_for_the_ui(families):
+    kinds = families["family_service"].column_kinds
+    assert kinds[RESULT_COLUMN] == "result"
+    assert kinds["Section"] == "id"
+    assert kinds["Service coherency"] == "check"
+    assert kinds["Service"] == "source"
+    assert kinds["Expected service"] == "computed"
+    assert kinds[REASON_COLUMN] == "computed"
+
+
+def test_excel_deliverable_keeps_its_sheets(tmp_path: Path):
+    path = write_section_setting_excel(_processed(), tmp_path / "out.xlsx")
+    assert load_workbook(path).sheetnames[0] == "Analysis Base"
+    assert "Service Control" not in load_workbook(path).sheetnames
+
+
+def test_meta_exposes_families_and_a_conformity_that_reconciles(monkeypatch):
+    views = build_section_setting_views(_processed())
+    monkeypatch.setattr(executions, "_ss_validate_run", lambda ctx, run_id, scope=None: ({}, Path(".")))
+    monkeypatch.setattr(executions, "_ss_build_views", lambda directory, found: views)
+
+    meta = executions.section_setting_results_meta("run-1", ctx=None, scope=None)
+
+    assert meta.default_view == "family_books"
+    assert meta.groups[0].key == "families"
+    assert [(f.key, f.view_key, f.total, f.n_ok, f.n_ko, f.n_pending) for f in meta.families] == [
+        ("books", "family_books", 3, 3, 0, 0),
+        ("service", "family_service", 3, 2, 1, 0),
+        ("manager", "family_manager", 3, 1, 1, 1),
+        ("financing", "family_financing", 3, 2, 1, 0),
+    ]
+    assert meta.families[1].reasons[0].label == "Inconsistency on service"
+    # 1 section OK out of 3: the rate follows the overall status, not the service anomalies alone.
+    assert (meta.kpi.n_ok, meta.kpi.n_ko, meta.kpi.conformity_pct) == (1, 2, 33.3)
+    result_column = meta.groups[0].views[0].columns[0]
+    assert (result_column.name, result_column.kind) == (RESULT_COLUMN, "result")

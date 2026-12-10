@@ -1323,7 +1323,8 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
       - setting_entity  : (virtuel) Setting - Default_EntityService
       - setting_type    : (virtuel) Setting - Section_Type_NotEligible
       - setting_porto   : (virtuel) Setting - Manager_List_PortoSide
-      - book_manager    : BookManager — BM_Sections_Courantes (optionnel, enrichissement)
+      - book_manager    : BookManager — retiré du contrôle (contenu repris dans List_of_perimeters) ;
+                          encore lu s'il est fourni par une ancienne définition
     """
     def _source_filename(df: pd.DataFrame, source_key: str) -> str:
         """Retourne le nom de fichier d'une source depuis la colonne _source_file, ou la clé."""

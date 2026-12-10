@@ -978,6 +978,8 @@ class SSColumnMeta(Body):
     name: str
     sortable: bool = True
     filterable: bool = True
+    kind: str | None = None
+    """``result``, ``id``, ``check``, ``source`` ou ``computed`` ; absent pour les vues historiques."""
 class SSViewMeta(Body):
     """Métadonnée d'une vue métier (sans les lignes)."""
     key: str
@@ -1027,13 +1029,27 @@ class SSKpi(Body):
     total_anomalies_unit_mgr: int
     total_anomalies_sec_mgr: int
     conformity_pct: float
-    """Pourcentage de sections sans anomalie de service."""
+    """Pourcentage de sections au statut global OK (anciens runs : sans anomalie de service)."""
     n_ok: int = 0
     """Nombre de sections au statut OK."""
     n_ko: int = 0
     """Nombre de sections au statut KO."""
     n_pending: int = 0
     """Nombre de sections au statut PENDING."""
+class SSReasonCount(Body):
+    """Un motif de KO et le nombre de sections concernées."""
+    label: str
+    count: int
+class SSFamilyMeta(Body):
+    """Synthèse d'une famille de contrôle : mêmes lignes que sa vue de détail."""
+    key: str
+    label: str
+    view_key: str
+    total: int
+    n_ok: int
+    n_ko: int
+    n_pending: int
+    reasons: list[SSReasonCount] = Field(default_factory=list)
 class SSResultsMeta(Body):
     """Réponse de ``GET /api/executions/{run_id}/section-setting-results``.
     Navigation, compteurs et KPI légers — jamais les lignes de données.
@@ -1041,7 +1057,9 @@ class SSResultsMeta(Body):
     groups: list[SSGroupMeta]
     kpi: SSKpi
     default_view: str
-    """Clé de la vue affichée par défaut (``anomalies_service``)."""
+    """Clé de la vue affichée par défaut (la première famille de contrôle)."""
+    families: list[SSFamilyMeta] = Field(default_factory=list)
+    """Les familles de contrôle, chacune agrégée depuis les lignes de sa vue ``view_key``."""
 SSViewMeta.model_rebuild()
 SSGroupMeta.model_rebuild()
 class SSDataPage(Body):
