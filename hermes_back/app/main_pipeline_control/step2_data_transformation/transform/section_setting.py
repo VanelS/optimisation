@@ -35,6 +35,10 @@ _COL_FINANCING = "Financing"
 _COL_FINANCING_BIZ = "Financing business"
 _COL_BU3 = "Business unit 3"
 _COL_BU4 = "Business unit 4"
+# Libellés complets fournis par le nouveau List_of_perimeters (Ticket-2893)
+_COL_BU2_NAME = "Business unit 2 name"
+_COL_BU3_NAME = "Business unit 3 name"
+_COL_BU4_NAME = "Business unit 4 name"
 _COL_BU5 = "Bu 5 - domain"
 _COL_BU6 = "Bu 6 - perimeter"
 _COL_BU7 = "Bu 7 - sub-perimeter"
@@ -61,6 +65,7 @@ _RPG_CODEPAYS2 = "codepays2"
 _RPG_HIER_NOM = "hierarchiquenom"
 _RPG_HIER_PRENOM = "hierarchiqueprenom"
 # Colonnes Setting - DefaultService_BU_Section
+_SET_BU2 = "eMatch - Business unit 2 - Full name"
 _SET_BU3 = "eMatch - Business unit 3 - Full name"
 _SET_BU5 = "eMatch - Business unit 5 - Domain name"
 _SET_SECTION = "Section"
@@ -82,11 +87,6 @@ _STYPE_ELIGIBLE = "Eligible"
 # Colonnes Setting - Manager_List_PortoSide
 _PORTO_MANAGER = "Manager"
 _PORTO_CODE_UO = "Code_UO"
-# Colonnes BookManager
-_BM_SECTION_CODE = "Section Code"
-_BM_SECTION_TYPE = "Section Type"
-_BM_LEGAL_ENTITY = "Legal entity"
-_BM_PRODUCTS_TRADED = "Products Traded"
 # Liste nominative des Unit Managers autorisés — placeholders, initialisés
 # après la définition de _name_key (plus bas dans le fichier).
 _AUTHORIZED_UNIT_MANAGERS_PARIS: set[str] = set()
@@ -129,9 +129,6 @@ OUT_COMMENT = "comment_actual"
 OUT_OP_RESP = "operational_responsibility"
 OUT_UNIT_MGR_EXPECTED = "unit_mgr_expected"
 OUT_SEC_MGR_EXPECTED = "section_mgr_expected"
-OUT_BM_SECTION_TYPE = "bm_section_type"
-OUT_BM_LEGAL_ENTITY = "bm_legal_entity"
-OUT_BM_PRODUCTS_TRADED = "bm_products_traded"
 # Colonnes techniques Manager / RPG (alignées avec Control_Manager)
 OUT_UNIT_MGR_LOWER = "unit_mgr_lower"
 OUT_SEC_MGR_LOWER = "sec_mgr_lower"
@@ -418,18 +415,23 @@ def _lookup_entity_service(entity_code: str, exact_map: dict, prefix_map: dict) 
     if prefix in prefix_map:
         return prefix_map[prefix]
     return None
-def _build_bu_lookup(setting_bu: pd.DataFrame) -> tuple[dict[str, dict], list[tuple[str, dict]], dict[str, dict], dict[str, dict]]:
-    """Construit les 4 lookups depuis DèfaultService_BU_Section :
+def _build_bu_lookup(
+    setting_bu: pd.DataFrame,
+) -> tuple[dict[str, dict], list[tuple[str, dict]], dict[str, dict], dict[str, dict], dict[str, dict]]:
+    """Construit les 5 lookups depuis DèfaultService_BU_Section :
     1. section_exact : Section code → {service, comment, financing_tick, mode}
     2. label_contains : [(pattern, {service, ...}), ...]  (Section label non vide)
     3. bu5_map : BU5 (Domain name) → {service, ...}
     4. bu3_map : BU3 → {service, ...}
+    5. bu2_map : BU2 → {service, ...}
     """
     section_exact: dict[str, dict] = {}
     label_contains: list[tuple[str, dict]] = []
     bu5_map: dict[str, dict] = {}
     bu3_map: dict[str, dict] = {}
+    bu2_map: dict[str, dict] = {}
     for _, row in setting_bu.iterrows():
+        bu2 = _str(row.get(_SET_BU2))
         bu3 = _str(row.get(_SET_BU3))
         bu5 = _str(row.get(_SET_BU5))
         section = _str(row.get(_SET_SECTION))
@@ -440,7 +442,7 @@ def _build_bu_lookup(setting_bu: pd.DataFrame) -> tuple[dict[str, dict], list[tu
             "financing_tick": _str(row.get(_SET_FINANCING_TICK)),
             "mode": _str(row.get(_SET_MODE)),
         }
-        # Priority order : section exact, section label, BU5, BU3
+        # Priority order : section exact, section label, BU5, BU3, BU2
         if section:
             section_exact[section.upper()] = entry
         elif label:
@@ -449,11 +451,33 @@ def _build_bu_lookup(setting_bu: pd.DataFrame) -> tuple[dict[str, dict], list[tu
             bu5_map[bu5.upper()] = entry
         elif bu3:
             bu3_map[bu3.upper()] = entry
-    return section_exact, label_contains, bu5_map, bu3_map
+        elif bu2:
+            bu2_map[bu2.upper()] = entry
+    return section_exact, label_contains, bu5_map, bu3_map, bu2_map
+def _first_match(values: tuple[str, ...], mapping: dict[str, dict]) -> dict | None:
+    """Première valeur (code, puis libellé complet) présente dans le mapping."""
+    for value in values:
+        key = _str(value).upper()
+        if key and key in mapping:
+            return mapping[key]
+    return None
 def _lookup_bu_service(
-    section_code: str, section_label: str, bu5: str, bu3: str, section_exact: dict, label_contains: list, bu5_map: dict, bu3_map: dict
+    section_code: str,
+    section_label: str,
+    bu5: tuple[str, ...],
+    bu3: tuple[str, ...],
+    bu2: str,
+    section_exact: dict,
+    label_contains: list,
+    bu5_map: dict,
+    bu3_map: dict,
+    bu2_map: dict,
 ) -> dict | None:
-    """Cherche le service par les 4 niveaux BU (première correspondance)."""
+    """Cherche le service par les 5 niveaux BU (première correspondance).
+
+    ``bu5`` et ``bu3`` portent le code puis le libellé complet : l'export tronque
+    « Business unit 3 » à 20 caractères alors que le Setting porte le libellé complet.
+    """
     # 1. Section exact
     code = _str(section_code).upper()
     if code and code in section_exact:
@@ -464,15 +488,8 @@ def _lookup_bu_service(
         for pattern, entry in label_contains:
             if pattern in lbl:
                 return entry
-    # 3. BU5 / Domain name
-    d = _str(bu5).upper()
-    if d and d in bu5_map:
-        return bu5_map[d]
-    # 4. BU3
-    b = _str(bu3).upper()
-    if b and b in bu3_map:
-        return bu3_map[b]
-    return None
+    # 3. BU5 / Domain name, 4. BU3, 5. BU2
+    return _first_match(bu5, bu5_map) or _first_match(bu3, bu3_map) or _first_match((bu2,), bu2_map)
 def _combine_service_rules(entity_rule: dict | None, bu_rule: dict | None, entity_prefix: str, followed_madonne: bool) -> tuple[str, str]:
     """Combine les règles entité et BU pour dériver le service final.
 
@@ -1007,6 +1024,7 @@ def _derive_service_for_row(
     label_contains: list,
     bu5_map: dict,
     bu3_map: dict,
+    bu2_map: dict,
 ) -> tuple[str, str]:
     """Dérive le service attendu pour une section (ligne de l'Analysis Base).
 
@@ -1035,12 +1053,14 @@ def _derive_service_for_row(
     bu_rule = _lookup_bu_service(
         _str(row.get(OUT_SECTION)),
         _str(row.get(OUT_LABEL)),
-        _str(row.get(OUT_BU5)),
-        _str(row.get(OUT_BU3)),
+        (_str(row.get(OUT_BU5)), _str(row.get(OUT_BU5_NAME))),
+        (_str(row.get(OUT_BU3)), _str(row.get(OUT_BU3_NAME))),
+        _str(row.get(OUT_BU2_NAME)),
         section_exact,
         label_contains,
         bu5_map,
         bu3_map,
+        bu2_map,
     )
     # Mode Force dans l'entité → entité l'emporte
     if entity_rule and entity_rule["mode"].upper() == "FORCE":
@@ -1162,7 +1182,7 @@ _BOOKS_ATTRIBUTES: list[tuple[str, str | None]] = [
     ("Book localization", _COL_BOOK_LOCALIZATION),
     ("Accounting closing", _COL_ACCOUNTING_CLOSING),
     ("Published madonne", _COL_PUBLISHED_MADONNE),
-    ("Business unit 2 name", None),  # absent de List_of_perimeters
+    ("Business unit 2 name", _COL_BU2_NAME),  # présent seulement dans le nouveau List_of_perimeters
     ("Business unit 3 name", _COL_BU3),
     ("Business unit 4 name", _COL_BU4),
     ("Bu5 - domain name", _COL_DOMAIN_NAME),
@@ -1244,7 +1264,7 @@ def build_books_coherency_detail(perimeters: pd.DataFrame) -> pd.DataFrame:
     retenue quand ``Check_Global`` est faux : section mère introuvable, ou au
     moins un champ de ``_BOOKS_PARENT_FIELDS`` qui diffère.
 
-    ``Business unit 2 name`` n'existe pas dans List_of_perimeters : colonne vide.
+    ``Business unit 2 name`` n'existe que dans le nouveau List_of_perimeters : vide sinon.
     """
     is_section = perimeters[_COL_SECTION] == perimeters[_COL_SUBSECTION]
     books = perimeters[~is_section].copy()
@@ -1323,8 +1343,6 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
       - setting_entity  : (virtuel) Setting - Default_EntityService
       - setting_type    : (virtuel) Setting - Section_Type_NotEligible
       - setting_porto   : (virtuel) Setting - Manager_List_PortoSide
-      - book_manager    : BookManager — retiré du contrôle (contenu repris dans List_of_perimeters) ;
-                          encore lu s'il est fourni par une ancienne définition
     """
     def _source_filename(df: pd.DataFrame, source_key: str) -> str:
         """Retourne le nom de fichier d'une source depuis la colonne _source_file, ou la clé."""
@@ -1340,7 +1358,6 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
     setting_type = sources["setting_type"].copy()
     setting_porto = sources["setting_porto"].copy()
     accounting_entities = sources.get("accounting_entities")
-    book_manager = sources.get("book_manager")
     # Vérification préventive des colonnes critiques : lever une erreur explicite
     # avec le nom du fichier concerné plutôt qu'un KeyError brut.
     _REQUIRED_COLUMNS: dict[str, list[str]] = {
@@ -1479,6 +1496,10 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
     result[OUT_BU2_NAME] = bu2_names
     result[OUT_BU3_NAME] = bu3_names
     result[OUT_BU4_NAME] = bu4_names
+    # Le nouveau List_of_perimeters fournit ces libellés : ils priment sur la dérivation ci-dessus.
+    for out_col, name_col in ((OUT_BU2_NAME, _COL_BU2_NAME), (OUT_BU3_NAME, _COL_BU3_NAME), (OUT_BU4_NAME, _COL_BU4_NAME)):
+        if name_col in sections.columns:
+            result[out_col] = sections[name_col].apply(_str).values
     result[OUT_DESACTIVATED] = sections[_COL_DESACTIVATED].apply(_bool).values
     result[OUT_FINANCING] = sections[_COL_FINANCING].apply(_bool).values
     result[OUT_FINANCING_BIZ] = sections[_COL_FINANCING_BIZ].apply(_str).values
@@ -1488,25 +1509,6 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
     )
     result[OUT_COMMENT] = sections[_COL_COMMENT].apply(_str).values
     result[OUT_OP_RESP] = sections[_COL_OP_RESP].apply(_str).values if _COL_OP_RESP in sections.columns else ""
-    # ── 2b. Enrichissement BookManager (Ticket 1 & 2) ──
-    if book_manager is not None:
-        bm = book_manager.copy()
-        # Dédupliquer par Section Code
-        bm = bm.drop_duplicates(subset=[_BM_SECTION_CODE], keep="first")
-        bm_lookup = bm.set_index(_BM_SECTION_CODE)
-        result[OUT_BM_SECTION_TYPE] = (
-            result[OUT_SECTION].map(bm_lookup[_BM_SECTION_TYPE] if _BM_SECTION_TYPE in bm_lookup.columns else {}).fillna("")
-        )
-        result[OUT_BM_LEGAL_ENTITY] = (
-            result[OUT_SECTION].map(bm_lookup[_BM_LEGAL_ENTITY] if _BM_LEGAL_ENTITY in bm_lookup.columns else {}).fillna("")
-        )
-        result[OUT_BM_PRODUCTS_TRADED] = (
-            result[OUT_SECTION].map(bm_lookup[_BM_PRODUCTS_TRADED] if _BM_PRODUCTS_TRADED in bm_lookup.columns else {}).fillna("")
-        )
-    else:
-        result[OUT_BM_SECTION_TYPE] = ""
-        result[OUT_BM_LEGAL_ENTITY] = ""
-        result[OUT_BM_PRODUCTS_TRADED] = ""
     # ── 3. Dérivation du service attendu ──
     # Construire les lookups
     entity_exact, entity_prefix = _build_entity_lookup(setting_entity)
@@ -1521,7 +1523,7 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
                 not_eligible_types.add(st)
             if rs:
                 not_eligible_sources.add(rs)
-    section_exact, label_contains, bu5_map, bu3_map = _build_bu_lookup(setting_bu)
+    section_exact, label_contains, bu5_map, bu3_map, bu2_map = _build_bu_lookup(setting_bu)
     # Appliquer la dérivation
     service_expected = []
     service_comments = []
@@ -1536,6 +1538,7 @@ def build_analysis(sources: dict[str, pd.DataFrame]) -> pd.DataFrame:
             label_contains,
             bu5_map,
             bu3_map,
+            bu2_map,
         )
         service_expected.append(svc)
         service_comments.append(cmt)

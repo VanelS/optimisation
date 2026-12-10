@@ -2,7 +2,8 @@
 
 One section per rule path (section rule, label rule, BU5, BU3, BU2, entity only, no rule,
 deactivated, non-eligible type, managers, financing, books), so a change in the transform
-shows up as a changed status here.
+shows up as a changed status here. U21 was KO before Ticket-2893: the BU2 rows of the
+settings sheet were not read.
 """
 
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from app.main_pipeline_control.step1_data_ingestion.column_aliases import normalize_columns
 from app.main_pipeline_control.step2_data_transformation.transform.section_setting import (
     RULE_COLUMNS,
     SECTION_STATUS,
@@ -138,7 +140,7 @@ EXPECTED = {
     "L01": (_all_ok(), OK, "HP"),  # section label rule
     "B51": (_all_ok(service=KO), KO, "HP"),  # BU5 rule says HP, the section is CMF
     "B31": (_all_ok(), OK, "CMFR"),  # BU3 rule
-    "U21": (_all_ok(service=KO, financing=PENDING), KO, "CMF"),  # BU2 rule not read: entity default wins
+    "U21": (_all_ok(financing=PENDING), PENDING, "CMFR"),  # BU2 rule: no BU5 or BU3 rule matches
     "E01": (_all_ok(books_coherency=KO), KO, "CMF"),  # entity default; one sub-section differs
     "N01": (_all_ok(service=PENDING), PENDING, ""),  # no rule matched
     "D01": (_all_ok(service=KO), KO, "HP"),  # deactivated
@@ -158,6 +160,41 @@ def test_rule_statuses_per_section(result, code):
 
 def test_one_row_per_section(result):
     assert sorted(result.index) == sorted(EXPECTED)
+
+
+def test_business_unit_names_from_the_file_win_over_the_derived_ones():
+    sources = _sources()
+    perimeters = sources["perimeters"]
+    perimeters["Business unit 2 name"] = ""
+    perimeters["Business unit 3 name"] = ""
+    # E01 has no BU3: the BU2 read from the file must decide. U21 loses its derived BU2.
+    perimeters.loc[perimeters["Section"] == "E01", "Business unit 2 name"] = "Pole BGC"
+    frame, _ = build_analysis(sources)
+    frame = frame.set_index("section_code")
+    assert frame.loc["E01", "business_unit_2_name"] == "Pole BGC"
+    assert frame.loc["E01", "service_expected"] == "CMFR"
+    assert frame.loc["U21", "service_expected"] == "CMF"
+
+
+def test_truncated_business_unit_3_falls_back_to_its_full_name():
+    sources = _sources()
+    perimeters = sources["perimeters"]
+    # The export cuts "Business unit 3" at 20 characters; the settings hold the full label.
+    perimeters.loc[perimeters["Section"] == "B31", "Business unit 3"] = "Credit Portfolio & R"
+    sources["setting_bu"].loc[1, "eMatch - Business unit 3 - Full name"] = "Credit Portfolio & Resource Management"
+    frame, _ = build_analysis(sources)
+    assert frame.set_index("section_code").loc["B31", "service_expected"] == "CMFR"
+
+
+def test_new_perimeter_headers_are_renamed_to_the_columns_the_transform_reads():
+    df = pd.DataFrame(columns=["Section", "Bu5 - domain name", "Bu6 - perimeter name", "Bu7 - sub-perimeter name"])
+    assert list(normalize_columns(df).columns) == ["Section", "Domain name", "Perimeter name", "Sub-perimeter name"]
+
+
+def test_book_manager_source_is_ignored():
+    sources = _sources() | {"book_manager": pd.DataFrame([{"Section Code": "2F1", "Section Type": "X"}])}
+    frame, _ = build_analysis(sources)
+    assert not [c for c in frame.columns if c.startswith("bm_")]
 
 
 REAL_FILES = Path(__file__).resolve().parents[3] / "tets_data"

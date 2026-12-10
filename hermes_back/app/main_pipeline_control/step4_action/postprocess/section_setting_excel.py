@@ -196,9 +196,6 @@ def _build_analysis_base(processed: pd.DataFrame) -> pd.DataFrame:
         "financing_business",
         "desactivated",
         "followed_madonne",
-        "bm_section_type",
-        "bm_legal_entity",
-        "bm_products_traded",
         "comment_actual",
     ]
     available = [c for c in cols if c in processed.columns]
@@ -224,9 +221,6 @@ def _build_analysis_base(processed: pd.DataFrame) -> pd.DataFrame:
         "financing_business": "Financing business",
         "desactivated": "Desactivated",
         "followed_madonne": "Followed madonne",
-        "bm_section_type": "BM Section type",
-        "bm_legal_entity": "BM Legal entity",
-        "bm_products_traded": "BM Products traded",
         "comment_actual": "Comment",
     }
     df = df.rename(columns=rename_map)

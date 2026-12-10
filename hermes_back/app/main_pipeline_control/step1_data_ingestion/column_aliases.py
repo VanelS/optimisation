@@ -131,6 +131,10 @@ COLUMN_ALIASES_FR_TO_EN: dict[str, str] = {
     "Libelle section": "Section label",
     "Responsable pole": "Unit manager",
     "Resp. operationnelle": "Operationnal responsibility",
+    # Nouveau List_of_perimeters (Ticket-2893) : les libellés BU5 à BU7 portent le suffixe « name »
+    "Bu5 - domain name": "Domain name",
+    "Bu6 - perimeter name": "Perimeter name",
+    "Bu7 - sub-perimeter name": "Sub-perimeter name",
     # ── BM_Sections_Courantes ───────────────────────────────────────────────
     # Les colonnes EN du BM sont déjà en anglais — mais on garde les variantes FR
     # au cas où un export francisé arriverait.
