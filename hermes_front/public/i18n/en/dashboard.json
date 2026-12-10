@@ -1,12 +1,12 @@
 {
   "LOGIN": {
-    "ORG": "NATIXIS",
+    "ORG": "MySecondCompany",
     "PLATFORM": "Controls platform · LOD 1.2",
     "CONNECT": "Connect with SSO",
     "CONNECTING": "Connecting…",
-    "HELPER": "Single sign-on — access with your Natixis account.",
+    "HELPER": "Single sign-on — access with your MySecondCompany account.",
     "HELP": "Need help?",
-    "HELP_TEXT": "Sign-in uses your Natixis network account; no separate password is needed. If access is refused, ask your manager to request the Hermes profile for you, or contact the Fin'sAIght team.",
+    "HELP_TEXT": "Sign-in uses your MySecondCompany network account; no separate password is needed. If access is refused, ask your manager to request the Hermes profile for you, or contact the Fin'sAIght team.",
     "UNAUTHORIZED": "Your account does not have access to Hermes. Ask your manager to request the Hermes profile for you.",
     "COPYRIGHT": "© 2026 · Fin'sAIght",
     "LOD": "Line of Defense 1.2"
