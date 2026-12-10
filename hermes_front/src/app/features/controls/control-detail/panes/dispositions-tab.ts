@@ -43,7 +43,7 @@ const JUDGMENT: Record<string, { key: string; cls: string }> = {
       } @else if (store.dispositions() === null) {
         <app-spinner [overlay]="true" />
       } @else if (active().length === 0) {
-        <hermes-empty-state icon="check-circle" title="CONTROLS.DISPOSITIONS.EMPTY_TITLE" message="CONTROLS.DISPOSITIONS.EMPTY_MESSAGE" />
+        <hermes-empty-state icon="flag" title="CONTROLS.DISPOSITIONS.EMPTY_TITLE" message="CONTROLS.DISPOSITIONS.EMPTY_MESSAGE" />
       } @else {
         <div class="table-wrap">
           <table class="table">

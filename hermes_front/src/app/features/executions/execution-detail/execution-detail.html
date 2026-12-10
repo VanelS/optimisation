@@ -55,6 +55,29 @@
       </div>
     </header>
 
+    <!-- The way out comes before the facts: it is what a failed run's reader needs first. -->
+    @if (e.status === 'failed') {
+      <section class="card failure" role="alert">
+        <div class="row">
+          <hermes-icon name="x-circle" [size]="20" class="text-ko" />
+          <h2>{{ 'EXECUTIONS.DETAIL.FAILED_TITLE' | translate }}</h2>
+        </div>
+        <p>{{ 'EXECUTIONS.DETAIL.FAILED_HINT' | translate }}</p>
+        <details [open]="mappingError()">
+          <summary>{{ 'EXECUTIONS.DETAIL.FAILED_TECHNICAL' | translate }}</summary>
+          <pre class="error mono">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</pre>
+        </details>
+        @if (mappingError()) {
+          <p class="small">
+            {{ 'EXECUTIONS.DETAIL.MAPPING_HINT' | translate }}
+            <a [routerLink]="['/controls', e.control_id, 'synthese']" [queryParams]="{ launch: 1 }">
+              {{ 'EXECUTIONS.DETAIL.MAPPING_LINK' | translate }} →
+            </a>
+          </p>
+        }
+      </section>
+    }
+
     <div class="card facts">
       <dl class="facts-grid">
         <div><dt>{{ 'EXECUTIONS.DETAIL.STARTED' | translate }}</dt><dd>{{ e.started_at | hDateTime }}</dd></div>
@@ -110,7 +133,8 @@
                   <span [style.width.%]="s.pct"></span>
                 </div>
               }
-              @if (s.message) {
+              <!-- A failed step's raw error lives in the failure card's technical detail. -->
+              @if (s.message && (s.status !== 'failed' || !e.error)) {
                 <p class="small muted">{{ s.message }}</p>
               }
             </li>
@@ -118,28 +142,6 @@
         </ol>
       }
     </section>
-
-    @if (e.status === 'failed') {
-      <section class="card failure" role="alert">
-        <div class="row">
-          <hermes-icon name="x-circle" [size]="20" class="text-ko" />
-          <h2>{{ 'EXECUTIONS.DETAIL.FAILED_TITLE' | translate }}</h2>
-        </div>
-        <p>{{ 'EXECUTIONS.DETAIL.FAILED_HINT' | translate }}</p>
-        <details [open]="mappingError()">
-          <summary>{{ 'EXECUTIONS.DETAIL.FAILED_TECHNICAL' | translate }}</summary>
-          <pre class="error mono">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</pre>
-        </details>
-        @if (mappingError()) {
-          <p class="small">
-            {{ 'EXECUTIONS.DETAIL.MAPPING_HINT' | translate }}
-            <a [routerLink]="['/controls', e.control_id, 'synthese']" [queryParams]="{ launch: 1 }">
-              {{ 'EXECUTIONS.DETAIL.MAPPING_LINK' | translate }} →
-            </a>
-          </p>
-        }
-      </section>
-    }
 
     @if (succeeded()) {
       <nav class="pill-group jump" [attr.aria-label]="'EXECUTIONS.DETAIL.JUMP' | translate">
@@ -398,7 +400,7 @@
       </section>
     }
 
-    <hermes-execution-chat [runId]="e.run_id" [controlId]="e.control_id" [docked]="true" />
+    <hermes-execution-chat [runId]="e.run_id" [controlId]="e.control_id" [docked]="true" dockSide="right" />
 
     @if (panelRows(); as rows) {
       <hermes-disposition-panel

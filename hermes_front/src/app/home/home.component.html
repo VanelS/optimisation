@@ -30,7 +30,7 @@
                 [fragment]="item.fragment"
                 routerLinkActive="active"
                 [routerLinkActiveOptions]="item.fragment ? { paths: 'exact', queryParams: 'ignored', fragment: 'exact', matrixParams: 'ignored' } : { exact: !!item.exact }"
-                [attr.title]="isCollapsed() ? (item.label | translate) : null"
+                [attr.title]="item.label | translate"
               >
                 <hermes-icon [name]="item.icon" [size]="16" />
                 <span class="label">{{ item.label | translate }}</span>
@@ -42,7 +42,7 @@
       @if (auth.hasRole(['manager', 'admin'])) {
         <div class="group">
           <p class="group-title">{{ 'NAV.GROUP_TEAM' | translate }}</p>
-          <button type="button" class="nav-item" (click)="openTeam()" [attr.title]="isCollapsed() ? ('NAV.TEAM' | translate) : null">
+          <button type="button" class="nav-item" (click)="openTeam()" [attr.title]="'NAV.TEAM' | translate">
             <hermes-icon name="users" [size]="16" />
             <span class="label">{{ 'NAV.TEAM' | translate }}</span>
           </button>
@@ -78,8 +78,11 @@
             />
           </label>
         }
-        <app-role-switch />
-        <app-period-selector />
+        @if (isDashboard()) {
+          <!-- Only the dashboard reads the view mode and the closing period. -->
+          <app-role-switch />
+          <app-period-selector />
+        }
         <app-language-switcher />
         <app-assistant-panel />
       </div>

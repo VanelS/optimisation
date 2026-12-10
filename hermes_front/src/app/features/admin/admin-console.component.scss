@@ -31,9 +31,11 @@
   text-align: right;
   white-space: nowrap;
 }
-// A disabled row stays readable: only its name is toned down, the status chip carries the state.
-tr.off td:first-child {
-  opacity: 0.65;
+// A disabled row stays readable (AA contrast): the status chip carries the state, the name
+// only drops to the muted ink instead of fading with opacity.
+tr.off td:first-child,
+tr.off td:first-child .link-btn {
+  color: var(--muted);
 }
 .foot {
   margin: 0;

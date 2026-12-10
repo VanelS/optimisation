@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { RuleSummary } from '../../../../core/models';
 import { ExecutionChat } from '../../../../shared/execution-chat/execution-chat';
@@ -23,7 +24,7 @@ const BADGE: Record<Outcome, string> = { failed: 'ko', warning: 'pending', passe
 
 @Component({
   selector: 'hermes-control-results-tab',
-  imports: [TranslatePipe, StatusBadgeComponent, SpinnerComponent, ExecutionChat, SectionSettingResults, ...FORMAT_PIPES],
+  imports: [RouterLink, TranslatePipe, StatusBadgeComponent, SpinnerComponent, ExecutionChat, SectionSettingResults, ...FORMAT_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './results-tab.html',
   styleUrl: './panes.scss',

@@ -207,7 +207,8 @@
         "HISTORICAL_VERSION_UNAVAILABLE": "La version du contrôle utilisée par cette exécution est absente ou invalide : relance impossible.",
         "EXECUTION_CAPTURE_UNAVAILABLE": "Les entrées archivées de cette exécution sont indisponibles : elle ne peut pas être rejouée."
       }
-    }
+    },
+    "RERUN_LABEL": "Relancer l’exécution {{id}}"
   },
   "DISPOSITION": {
     "EYEBROW": "Jugement",

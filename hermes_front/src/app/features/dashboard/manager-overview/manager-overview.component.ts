@@ -89,6 +89,18 @@ export class ManagerOverviewComponent {
 
   protected readonly savingId = signal<number | null>(null);
 
+  private readonly rowsByOwner = computed(
+    () => new Map((this.data()?.rows ?? []).map((r) => [`${r.control_id}|${r.owner.name}`, r])),
+  );
+  /** The occurrence an alert is about: its control's name and KO count. */
+  protected alertRow(a: ManagerAlert) {
+    return (
+      this.rowsByOwner().get(`${a.control_id}|${a.owner.name}`) ??
+      this.data()?.rows.find((r) => r.control_id === a.control_id) ??
+      null
+    );
+  }
+
   pct(part: number, total: number): number {
     return total ? Math.round((part / total) * 100) : 0;
   }

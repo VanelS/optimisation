@@ -130,7 +130,7 @@
                   <td class="due" [class.overdue]="isOverdue(row)">
                     {{ row.due_at | hDate }}
                     @if (isOverdue(row)) {
-                      <span class="sr-only">{{ 'DASHBOARD.OVERDUE' | translate }}</span>
+                      <span class="small">{{ 'DASHBOARD.OVERDUE' | translate }}</span>
                     }
                   </td>
                   <td class="action-col">

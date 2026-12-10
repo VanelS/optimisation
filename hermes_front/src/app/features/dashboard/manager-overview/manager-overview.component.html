@@ -92,8 +92,10 @@
                     {{ m.due_date | hDate }}
                   </div>
                 </div>
-                <span class="chip" [class.chip-ok]="m.status === 'done'">
-                  {{ (m.status === 'done' ? 'DASHBOARD.MILESTONE.DONE' : 'DASHBOARD.MILESTONE.PENDING') | translate }}
+                @let overdue = m.status !== 'done' && m.due_date < today;
+                <!-- Late is said in words, not only by the red date. -->
+                <span class="chip" [class.chip-ok]="m.status === 'done'" [class.chip-ko]="overdue">
+                  {{ (m.status === 'done' ? 'DASHBOARD.MILESTONE.DONE' : overdue ? 'DASHBOARD.MILESTONE.OVERDUE' : 'DASHBOARD.MILESTONE.PENDING') | translate }}
                 </span>
                 <button
                   *hasRole="['manager', 'admin']"
@@ -128,7 +130,14 @@
                   {{ 'DASHBOARD.ALERTS.' + a.kind.toUpperCase() | translate }}
                 </span>
                 <div class="grow">
-                  <div class="item-title">{{ a.message }}</div>
+                  <!-- The server's `message` is French only: the UI language builds the line from kind + row. -->
+                  @let row = alertRow(a);
+                  <div class="item-title">
+                    {{ row?.name ?? a.control_id }}
+                    @if (a.kind === 'ko_unjudged' && row?.ko_unjudged) {
+                      <span class="muted"> · {{ 'DASHBOARD.ALERTS.KO_COUNT' | translate: { count: (row!.ko_unjudged | hNumber) } }}</span>
+                    }
+                  </div>
                   <div class="muted small">{{ a.owner.name }} · <span class="mono">{{ a.control_id }}</span></div>
                 </div>
                 <button

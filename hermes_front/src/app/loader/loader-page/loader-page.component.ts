@@ -101,7 +101,11 @@ export class LoaderPageComponent {
 
   protected insertIntoSql(editor: HTMLTextAreaElement, text: string): void {
     editor.focus();
-    editor.setRangeText(text, editor.selectionStart, editor.selectionEnd, 'end');
+    const { selectionStart: start, selectionEnd: end, value } = editor;
+    // Keep the name from gluing onto its neighbours ("FROM ecritures", "e.compte" stay valid).
+    const before = start > 0 && !/[\s(,.]/.test(value[start - 1]) ? ' ' : '';
+    const after = end < value.length && !/[\s),.;]/.test(value[end]) ? ' ' : '';
+    editor.setRangeText(before + text + after, start, end, 'end');
     this.store.sql.set(editor.value);
   }
 

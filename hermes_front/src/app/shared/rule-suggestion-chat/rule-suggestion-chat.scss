@@ -8,6 +8,10 @@
 .fab hermes-icon {
   margin-right: 2px;
 }
+// Beside the docked assistant (400px), not over its message box.
+:host-context(.assistant-docked-right) .fab {
+  right: 428px;
+}
 
 .drawer.rules-ai {
   width: min(640px, 100vw);

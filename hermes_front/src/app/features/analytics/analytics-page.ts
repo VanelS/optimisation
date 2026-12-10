@@ -327,7 +327,8 @@ export class AnalyticsPage {
   }
   protected runLabel(id: string | null): string {
     const r = this.ssRuns().find((x) => x.run_id === id);
-    return r ? `${(r.started_at ?? '').slice(0, 10)} — ${r.run_id.slice(0, 8)}…` : '';
+    // Run IDs share their leading (time) characters: the tail is what tells two runs apart.
+    return r ? `${(r.started_at ?? '').slice(0, 16).replace('T', ' ')} — …${r.run_id.slice(-6)}` : '';
   }
 
   private locale(): string {

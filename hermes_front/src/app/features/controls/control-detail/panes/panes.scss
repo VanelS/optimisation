@@ -33,6 +33,9 @@
   text-align: center;
   color: var(--ink);
 }
+.center-msg p {
+  margin: 0 0 var(--space-3);
+}
 .table td.mono,
 .table .rule {
   font-family: var(--font-mono);

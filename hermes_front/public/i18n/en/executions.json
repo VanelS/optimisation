@@ -207,7 +207,8 @@
         "HISTORICAL_VERSION_UNAVAILABLE": "The control version used by this run is missing or invalid: it cannot be rerun.",
         "EXECUTION_CAPTURE_UNAVAILABLE": "The archived inputs of this run are unavailable: it cannot be replayed."
       }
-    }
+    },
+    "RERUN_LABEL": "Rerun execution {{id}}"
   },
   "DISPOSITION": {
     "EYEBROW": "Judgement",

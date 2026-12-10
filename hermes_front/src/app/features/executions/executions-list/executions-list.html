@@ -112,11 +112,11 @@
                 <td><hermes-status-badge [status]="e.status" /></td>
                 <td class="results">
                   @if (e.status === 'failed') {
-                    <span class="error-text" [title]="e.error ?? ''">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</span>
+                    <a class="error-text" [routerLink]="['/executions', e.run_id]" [title]="e.error ?? ''">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</a>
                   } @else if (e.status === 'succeeded') {
                     <span class="chips">
                       <span class="chip chip-ok"><hermes-icon name="check-circle" [size]="12" />{{ 'STATUS.OK' | translate }}<span class="sep"></span>{{ e.n_ok | hNumber }}</span>
-                      <span class="chip chip-ko"><hermes-icon name="x" [size]="12" />{{ 'STATUS.KO' | translate }}<span class="sep"></span>{{ e.n_ko | hNumber }}</span>
+                      <span class="chip" [class.chip-ko]="e.n_ko"><hermes-icon name="x" [size]="12" />{{ 'STATUS.KO' | translate }}<span class="sep"></span>{{ e.n_ko | hNumber }}</span>
                       @if (e.n_pending) {
                         <span class="chip chip-warn"><hermes-icon name="clock" [size]="12" />{{ 'STATUS.PENDING' | translate }}<span class="sep"></span>{{ e.n_pending | hNumber }}</span>
                       }
@@ -137,7 +137,7 @@
                     type="button"
                     class="btn btn-sm btn-ghost btn-icon"
                     [disabled]="!isTerminal(e.status)"
-                    [attr.aria-label]="'EXECUTIONS.RERUN' | translate"
+                    [attr.aria-label]="'EXECUTIONS.RERUN_LABEL' | translate: { id: e.run_id }"
                     [title]="(isTerminal(e.status) ? 'EXECUTIONS.RERUN' : 'EXECUTIONS.RERUN_RUNNING') | translate"
                     (click)="rerunId.set(e.run_id)"
                   >

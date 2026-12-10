@@ -186,7 +186,7 @@
   color: var(--ko);
 }
 
-.collapsed {
+@mixin rail {
   .brand-text,
   .group-title,
   .label,
@@ -207,6 +207,20 @@
   .user {
     flex-direction: column;
     padding: 8px 4px;
+  }
+}
+.collapsed {
+  @include rail;
+}
+// A docked assistant takes 400px: on a laptop the menu folds to its rail so the page keeps its width.
+@include c.below(1600px) {
+  :host-context(.assistant-docked-right) .shell {
+    --sidebar-w: 72px;
+    @include rail;
+    // The fold follows the assistant here, so the manual toggle would do nothing.
+    .collapse-btn {
+      display: none;
+    }
   }
 }
 

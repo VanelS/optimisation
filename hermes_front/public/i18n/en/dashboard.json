@@ -112,14 +112,16 @@
       "PENDING": "Pending",
       "MARK_DONE": "Mark done",
       "REOPEN": "Reopen",
-      "EMPTY": "No milestone defined for this closing."
+      "EMPTY": "No milestone defined for this closing.",
+      "OVERDUE": "Overdue"
     },
     "ALERTS": {
       "TITLE": "Alerts",
       "EMPTY": "No alert: every control is on track.",
       "KO_UNJUDGED": "KO to judge",
       "LATE": "Late",
-      "BLOCKED": "Blocked"
+      "BLOCKED": "Blocked",
+      "KO_COUNT": "{{count}} KO"
     },
     "TEAM": {
       "TITLE": "Team load",

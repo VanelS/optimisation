@@ -68,6 +68,7 @@ export class HomeComponent {
     { initialValue: this.router.url },
   );
   protected readonly isControlsRoute = computed(() => /^\/controls(\?|$)/.test(this.url()));
+  protected readonly isDashboard = computed(() => /^\/?([?#]|$)/.test(this.url()));
   protected readonly user = this.authenticate.currentUser;
   protected readonly fullname = this.authenticate.fullname;
   protected readonly initials = computed(() => initials(this.fullname()));

@@ -82,7 +82,11 @@
       "KO_EXPECTED": "KO attendu",
       "UNDER_OBSERVATION": "En observation",
       "NO_MATCH": "Aucune règle ne correspond à ce filtre.",
-      "ASSISTANT": "Assistant d’exécution"
+      "ASSISTANT": "Assistant d’exécution",
+      "NO_RUN_HINT": "Ce contrôle n’a jamais été exécuté : lancez-le pour voir ses résultats.",
+      "IN_PROGRESS": "Une exécution est en cours : ses résultats s’afficheront ici à la fin.",
+      "OPEN_RUN": "Ouvrir l’exécution",
+      "KURE_HINT": "Statut du cas de suivi KURE associé"
     },
     "DISPOSITIONS": {
       "TITLE": "Analyses actives",

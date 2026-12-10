@@ -93,6 +93,11 @@
   min-width: 140px;
   color: var(--muted);
   font-size: var(--text-xs);
+  text-decoration: none;
+}
+a.error-text:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 .table td.actions {
   text-align: right;

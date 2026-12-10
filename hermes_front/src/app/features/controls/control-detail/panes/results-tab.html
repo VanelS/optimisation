@@ -15,7 +15,17 @@
   </div>
 
   @if (!store.lastRunSucceeded()) {
-    <p class="center-msg">{{ 'CONTROLS.RESULTS.NO_SUCCEEDED' | translate }}</p>
+    <div class="center-msg">
+      <p>
+        {{
+          (!last ? 'CONTROLS.RESULTS.NO_RUN_HINT' : last.status === 'running' || last.status === 'queued' ? 'CONTROLS.RESULTS.IN_PROGRESS' : 'CONTROLS.RESULTS.NO_SUCCEEDED')
+            | translate
+        }}
+      </p>
+      @if (last?.run_id) {
+        <a class="btn btn-sm" [routerLink]="['/executions', last!.run_id]">{{ 'CONTROLS.RESULTS.OPEN_RUN' | translate }} →</a>
+      }
+    </div>
   } @else if (store.rulesSummaryState() === 'unavailable') {
     <div class="panel-warn" role="status">{{ 'CONTROLS.RESULTS.SUMMARY_UNAVAILABLE' | translate }}</div>
   }
@@ -56,7 +66,7 @@
             <th scope="col">{{ 'CONTROLS.RESULTS.EXPECTED' | translate }}</th>
             <th scope="col" class="num">{{ 'CONTROLS.RESULTS.KO_LINES' | translate }}</th>
             <th scope="col" class="num">{{ 'CONTROLS.RESULTS.PCT_KO' | translate }}</th>
-            <th scope="col">{{ 'CONTROLS.RESULTS.KURE' | translate }}</th>
+            <th scope="col" [title]="'CONTROLS.RESULTS.KURE_HINT' | translate">{{ 'CONTROLS.RESULTS.KURE' | translate }}</th>
           </tr>
         </thead>
         <tbody>

@@ -4,7 +4,7 @@
       <a class="back-link" [routerLink]="backLink()">
         <hermes-icon name="arrow-left" [size]="12" />{{ 'CONTROLS.DETAIL.BACK' | translate }}
       </a>
-      <h1>{{ store.control()?.label ?? controlId() }}</h1>
+      <h1 [attr.title]="store.control()?.label ?? controlId()">{{ store.control()?.label ?? controlId() }}</h1>
       <span class="mono id">{{ controlId() }}</span>
     </div>
     <div class="head-side">

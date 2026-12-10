@@ -1,12 +1,13 @@
+// One title row on a laptop: the tabs and their content start as high as possible.
 .head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
-  flex-wrap: wrap;
 }
 .head-main {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
@@ -15,12 +16,16 @@
   font-size: 24px;
   font-weight: 600;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .id {
   font-size: var(--text-xs);
   color: var(--muted);
 }
 .head-side {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-3);

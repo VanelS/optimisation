@@ -112,14 +112,16 @@
       "PENDING": "À venir",
       "MARK_DONE": "Marquer atteint",
       "REOPEN": "Rouvrir",
-      "EMPTY": "Aucun jalon défini pour cet arrêté."
+      "EMPTY": "Aucun jalon défini pour cet arrêté.",
+      "OVERDUE": "En retard"
     },
     "ALERTS": {
       "TITLE": "Alertes",
       "EMPTY": "Aucune alerte : tous les contrôles sont dans les temps.",
       "KO_UNJUDGED": "KO à juger",
       "LATE": "En retard",
-      "BLOCKED": "Bloqué"
+      "BLOCKED": "Bloqué",
+      "KO_COUNT": "{{count}} KO"
     },
     "TEAM": {
       "TITLE": "Charge de l'équipe",
