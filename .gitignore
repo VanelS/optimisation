@@ -21,3 +21,5 @@
 
 # Playwright MCP logs
 .playwright-mcp/
+
+venv/
