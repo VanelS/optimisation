@@ -1046,6 +1046,11 @@ class SSReasonCount(Body):
     """Un motif de KO et le nombre de sections concernées."""
     label: str
     count: int
+class SSRuleCount(Body):
+    """Une règle d'une famille et le nombre de sections où elle est KO."""
+    rule_id: str
+    label: str
+    n_ko: int
 class SSFamilyMeta(Body):
     """Synthèse d'une famille de contrôle : mêmes lignes que sa vue de détail."""
     key: str
@@ -1056,6 +1061,8 @@ class SSFamilyMeta(Body):
     n_ko: int
     n_pending: int
     reasons: list[SSReasonCount] = Field(default_factory=list)
+    rule_counts: list[SSRuleCount] = Field(default_factory=list)
+    """Les règles de la famille avec leur nombre de KO (filtre « règle en échec »)."""
 class SSResultsMeta(Body):
     """Réponse de ``GET /api/executions/{run_id}/section-setting-results``.
     Navigation, compteurs et KPI légers — jamais les lignes de données.

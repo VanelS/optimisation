@@ -46,6 +46,7 @@ from app.api.schemas import (
     SSReasonCount,
     SSResultsMeta,
     SSRowDiagnostic,
+    SSRuleCount,
     SSRuleDiag,
     SSViewMeta,
     StepProgress,
@@ -1209,6 +1210,7 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
             n_ko=v.summary["n_ko"],
             n_pending=v.summary["n_pending"],
             reasons=[SSReasonCount(label=label, count=count) for label, count in v.summary["reasons"]],
+            rule_counts=[SSRuleCount(rule_id=rule_id, label=label, n_ko=n_ko) for rule_id, label, n_ko in v.summary.get("rules", [])],
         )
         for v in views
         if v.summary is not None
@@ -1222,38 +1224,18 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
     )
 
 
-@router.get(
-    "/{run_id}/section-setting-results/{view_key}",
-    response_model=SSDataPage,
-    status_code=status.HTTP_200_OK,
-    responses={
-        404: {"description": "Run, parquet ou vue introuvable"},
-        409: {"description": "Run non exploitable"},
-        422: {"description": "Contrôle non section_setting ou paramètre invalide"},
-    },
-)
-def section_setting_results_data(
-    run_id: str,
+def _ss_filtered_view(
+    views: "list",
     view_key: str,
-    ctx: Context,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    search: Annotated[str | None, Query(max_length=200)] = None,
-    sort: str | None = None,
-    direction: Annotated[str | None, Query(pattern="^(asc|desc)$")] = None,
-    filters: Annotated[str | None, Query(max_length=2000)] = None,
-    scope: Scope = Depends(get_scope),
-) -> SSDataPage:
-    """Page de données pour une vue section_setting.
-
-    Applique filtres par colonne, recherche globale, tri et pagination.
-    Les filtres par colonne sont passés via le paramètre ``filters`` sous
-    forme de chaîne JSON : ``{"Section":"SEC","Service":"CMF"}``.
-    Chaque filtre effectue un *contains* insensible à la casse.
-    """
-    found, directory = _ss_validate_run(ctx, run_id, scope)
-    views = _ss_build_views(directory, found)
-
+    *,
+    search: str | None,
+    sort: str | None,
+    direction: str | None,
+    filters: str | None,
+    ko_rules: str | None = None,
+    keys: str | None = None,
+) -> "tuple[Any, pd.DataFrame]":
+    """La vue demandée et ses lignes filtrées et triées : même résultat pour la page et l'export."""
     # Trouver la vue demandée
     view = None
     for v in views:
@@ -1294,6 +1276,17 @@ def section_setting_results_data(
             needle = col_value.strip().lower()
             df = df[df[col_name].astype(str).str.lower().str.contains(needle, na=False, regex=False)]
 
+    # ── Règles en échec : au moins une des règles demandées est KO ──────
+    if ko_rules and view.summary is not None:
+        wanted = {r.strip() for r in ko_rules.split(",")}
+        rule_cols = [label for rule_id, label, _ in view.summary.get("rules", []) if rule_id in wanted and label in df.columns]
+        if rule_cols:
+            df = df[(df[rule_cols] == "KO").any(axis=1)]
+
+    # ── Sélection explicite (clés de la colonne épinglée) ────────────────
+    if keys and view.pinned_column in df.columns:
+        df = df[df[view.pinned_column].astype(str).isin({k for k in keys.split(",") if k})]
+
     # ── Recherche globale (insensible à la casse) ───────────────────────
     if search and search.strip():
         needle = search.strip().lower()
@@ -1316,7 +1309,46 @@ def section_setting_results_data(
 
     # ── Départage stable (index original) ───────────────────────────────
     # Assure un ordre déterministe même si la colonne de tri a des doublons.
-    df = df.reset_index(drop=True)
+    return view, df.reset_index(drop=True)
+
+
+@router.get(
+    "/{run_id}/section-setting-results/{view_key}",
+    response_model=SSDataPage,
+    status_code=status.HTTP_200_OK,
+    responses={
+        404: {"description": "Run, parquet ou vue introuvable"},
+        409: {"description": "Run non exploitable"},
+        422: {"description": "Contrôle non section_setting ou paramètre invalide"},
+    },
+)
+def section_setting_results_data(
+    run_id: str,
+    view_key: str,
+    ctx: Context,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    sort: str | None = None,
+    direction: Annotated[str | None, Query(pattern="^(asc|desc)$")] = None,
+    filters: Annotated[str | None, Query(max_length=2000)] = None,
+    ko_rules: Annotated[str | None, Query(max_length=300)] = None,
+    scope: Scope = Depends(get_scope),
+) -> SSDataPage:
+    """Page de données pour une vue section_setting.
+
+    Applique filtres par colonne, recherche globale, tri et pagination.
+    Les filtres par colonne sont passés via le paramètre ``filters`` sous
+    forme de chaîne JSON : ``{"Section":"SEC","Service":"CMF"}``.
+    Chaque filtre effectue un *contains* insensible à la casse.
+    ``ko_rules`` (identifiants de règle séparés par des virgules, vues famille)
+    ne garde que les sections où au moins une de ces règles est KO.
+    """
+    found, directory = _ss_validate_run(ctx, run_id, scope)
+    views = _ss_build_views(directory, found)
+    view, df = _ss_filtered_view(
+        views, view_key, search=search, sort=sort, direction=direction, filters=filters, ko_rules=ko_rules
+    )
 
     # ── Pagination ──────────────────────────────────────────────────────
     total = len(df)
@@ -1374,6 +1406,50 @@ def section_setting_results_data(
         offset=offset,
         rows=rows,
         diagnostics=diagnostics,
+    )
+
+
+@router.get(
+    "/{run_id}/section-setting-results/{view_key}/export",
+    responses={
+        404: {"description": "Run, parquet ou vue introuvable"},
+        409: {"description": "Run non exploitable"},
+        422: {"description": "Contrôle non section_setting ou paramètre invalide"},
+    },
+)
+def section_setting_results_export(
+    run_id: str,
+    view_key: str,
+    ctx: Context,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    sort: str | None = None,
+    direction: Annotated[str | None, Query(pattern="^(asc|desc)$")] = None,
+    filters: Annotated[str | None, Query(max_length=2000)] = None,
+    ko_rules: Annotated[str | None, Query(max_length=300)] = None,
+    keys: Annotated[str | None, Query(max_length=6000)] = None,
+    scope: Scope = Depends(get_scope),
+) -> StreamingResponse:
+    """Export CSV des lignes d'une vue : mêmes filtres que la page, sans pagination.
+
+    ``keys`` (codes section séparés par des virgules) restreint l'export à une sélection.
+    """
+    found, directory = _ss_validate_run(ctx, run_id, scope)
+    _, df = _ss_filtered_view(
+        _ss_build_views(directory, found),
+        view_key,
+        search=search,
+        sort=sort,
+        direction=direction,
+        filters=filters,
+        ko_rules=ko_rules,
+        keys=keys,
+    )
+    # Séparateur « ; » et BOM : le fichier s'ouvre tel quel dans Excel en locale française.
+    content = df.to_csv(index=False, sep=";").encode("utf-8-sig")
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{view_key}_{run_id}.csv"'},
     )
 
 

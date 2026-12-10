@@ -126,6 +126,12 @@ def test_summary_is_the_aggregation_of_the_detail_rows(families):
         "n_ko": 1,
         "n_pending": 1,
         "reasons": [("Unit Manager Paris not in authorized list", 1), ("Unit Manager is out and must be replaced", 1)],
+        "rules": [
+            ("unit_mgr", "Unit Manager FDI", 1),
+            ("section_mgr", "Section Manager FDI", 0),
+            ("mgr_hierarchy", "Manager hierarchy coherency", 0),
+            ("unit_mgr_authorized", "Unit Manager authorized list", 1),
+        ],
     }
     assert families["family_financing"].summary["reasons"] == [
         ("Tick financing not coherent with financing synthesis", 1),
@@ -169,3 +175,58 @@ def test_meta_exposes_families_and_a_conformity_that_reconciles(monkeypatch):
     assert (meta.kpi.n_ok, meta.kpi.n_ko, meta.kpi.conformity_pct) == (1, 2, 33.3)
     result_column = meta.groups[0].views[0].columns[0]
     assert (result_column.name, result_column.kind) == (RESULT_COLUMN, "result")
+
+
+@pytest.fixture
+def api(monkeypatch):
+    views = build_section_setting_views(_processed())
+    monkeypatch.setattr(executions, "_ss_validate_run", lambda ctx, run_id, scope=None: ({}, Path(".")))
+    monkeypatch.setattr(executions, "_ss_build_views", lambda directory, found: views)
+    monkeypatch.setattr(executions, "_ss_build_diagnostics", lambda directory: {})
+    return executions
+
+
+def _page(api, view: str, **params):
+    defaults = {"limit": 50, "offset": 0, "search": None, "sort": None, "direction": None, "filters": None, "ko_rules": None}
+    return api.section_setting_results_data("run-1", view, ctx=None, scope=None, **(defaults | params))
+
+
+def test_meta_counts_the_ko_of_each_rule(api):
+    manager = api.section_setting_results_meta("run-1", ctx=None, scope=None).families[2]
+    assert [(r.rule_id, r.n_ko) for r in manager.rule_counts] == [
+        ("unit_mgr", 1),
+        ("section_mgr", 0),
+        ("mgr_hierarchy", 0),
+        ("unit_mgr_authorized", 1),
+    ]
+
+
+def test_failing_rule_filter_keeps_the_sections_where_one_of_the_rules_is_ko(api):
+    assert [r["Section"] for r in _page(api, "family_manager", ko_rules="unit_mgr,mgr_hierarchy").rows] == ["S3"]
+    # S2 is pending on that rule, not KO.
+    assert _page(api, "family_manager", ko_rules="section_mgr").rows == []
+    # An unknown rule is ignored, like an unknown filter column.
+    assert _page(api, "family_manager", ko_rules="nope").total == 3
+
+
+def test_failing_rule_filter_combines_with_the_other_filters(api):
+    page = _page(api, "family_manager", ko_rules="unit_mgr", filters='{"Section": "S2"}')
+    assert page.total == 0
+    page = _page(api, "family_manager", ko_rules="unit_mgr", search="doe")
+    assert [r["Section"] for r in page.rows] == ["S3"]
+
+
+def test_export_returns_the_filtered_rows_as_csv(api):
+    import asyncio
+
+    async def read(response) -> str:
+        return b"".join([chunk async for chunk in response.body_iterator]).decode("utf-8-sig")
+
+    params = {"search": None, "sort": None, "direction": None, "filters": None, "ko_rules": None, "keys": None}
+    export = api.section_setting_results_export("run-1", "family_manager", ctx=None, scope=None, **(params | {"ko_rules": "unit_mgr"}))
+    lines = asyncio.run(read(export)).strip().splitlines()
+    assert lines[0].startswith("Global result;Section;")
+    assert [line.split(";")[1] for line in lines[1:]] == ["S3"]
+
+    picked = api.section_setting_results_export("run-1", "family_manager", ctx=None, scope=None, **(params | {"keys": "S1,S2"}))
+    assert sorted(line.split(";")[1] for line in asyncio.run(read(picked)).strip().splitlines()[1:]) == ["S1", "S2"]

@@ -1152,6 +1152,7 @@ def _build_family_view(processed: pd.DataFrame, family: ControlFamily) -> Sectio
         compute_section_status,
     )
     rules = [(RULE_CATALOG[rule_id]["label_en"], s, d, ok) for s, d, ok, rule_id in RULE_COLUMNS if rule_id in family.rule_ids]
+    rule_ids = [rule_id for _, _, _, rule_id in RULE_COLUMNS if rule_id in family.rule_ids]
     statuses = pd.DataFrame(
         {label: _status_col_or_fallback(processed, s, ok).astype(str) for label, s, _, ok in rules}, index=processed.index
     )
@@ -1204,6 +1205,11 @@ def _build_family_view(processed: pd.DataFrame, family: ControlFamily) -> Sectio
             "n_ko": counts[STATUS_KO],
             "n_pending": counts[STATUS_PENDING],
             "reasons": sorted(reasons.items(), key=lambda item: (-item[1], item[0]))[:5],
+            # (identifiant de règle, colonne de la vue, nombre de sections KO) : filtre « règle en échec ».
+            "rules": [
+                (rule_id, label, int((statuses[label] == STATUS_KO).sum()))
+                for rule_id, (label, _, _, _) in zip(rule_ids, rules, strict=True)
+            ],
         },
     )
 def build_section_setting_views(
