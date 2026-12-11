@@ -468,9 +468,6 @@ const RULES: Record<string, AuditRule[]> = {
       all_of: [{ column: 'sub_section', op: 'starts_with', value: 'PnL-BS-' }],
     },
   ],
-  section_parameterization: [
-    { name: 'missing_matisse_section', status: 'ko', all_of: [{ column: 'matisse_section', op: 'is_null' }] },
-  ],
   od_data_generation: [
     { name: 'account_not_mapped', status: 'ko', all_of: [{ column: 'Account_Typology', op: 'is_null' }] },
     {
