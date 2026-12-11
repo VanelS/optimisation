@@ -46,17 +46,6 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     category: 'SEC-C02',
   },
   {
-    control_id: 'section_parameterization',
-    label: 'Paramétrage de Sections (Contrôle 012)',
-    champion: 'v001',
-    versions: ['v001'],
-    source_names: ['bm', 'matisse'],
-    last_execution: null,
-    periodicity: 'monthly',
-    owner: 'fdi-datr@hermes.local',
-    created_at: '2026-06-02T09:00:00',
-  },
-  {
     control_id: 'manual_entries_categorization',
     label: 'Manual Entries Categorization — Synthèse PNL & CRS (ME-001)',
     champion: 'v004',

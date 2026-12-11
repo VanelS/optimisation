@@ -317,7 +317,7 @@ interface AOperation {
   statusPolls: number;
 }
 
-const AUDITED = new Set(['manual_entries_categorization', 'section_parameterization']);
+const AUDITED = new Set(['manual_entries_categorization']);
 
 const inputs = [
   ['synthese_od_2026-11.xlsx', 18_442_311, 2 * HOUR],

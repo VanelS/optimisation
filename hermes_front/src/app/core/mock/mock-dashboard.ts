@@ -40,21 +40,19 @@ interface Seed {
 const nthRun = (controlId: string, i: number) =>
   MOCK_EXECUTIONS.filter((e) => e.control_id === controlId)[i]?.run_id ?? null;
 
-// Current closing, as on the reference screen: 4 late + 1 in progress today, 6 assigned.
+// Current closing, as on the reference screen: 4 late + 1 in progress today, 5 assigned.
 const MINE: Seed[] = [
   { control_id: 'section_setting', day: 4, status: 'late', owner: ME, run: '01M91320GJDR7Q' },
   { control_id: 'manual_entries_categorization', day: 6, status: 'late', owner: ME, run: nthRun('manual_entries_categorization', 2) },
   { control_id: 'od_data_generation', day: 7, status: 'late', owner: ME, run: '01M97XTCGK64' },
   { control_id: 'manual_entries_categorization', day: 7, status: 'late', owner: ME, run: nthRun('manual_entries_categorization', 3) },
   { control_id: 'manual_entries_categorization', day: 9, status: 'in_progress', owner: ME, run: '01M9EXCAT001' },
-  { control_id: 'section_parameterization', day: 18, status: 'planned', owner: ME, run: null },
 ];
 const TEAM: Seed[] = [
   { control_id: 'section_setting', day: 5, status: 'to_judge', owner: MARC, ko: 235, run: '01M7PZE8RK2A' },
   { control_id: 'manual_entries_categorization', day: 3, status: 'blocked', owner: MARC, run: nthRun('manual_entries_categorization', 6) },
   { control_id: 'od_data_generation', day: 4, status: 'validated', owner: LEA, run: nthRun('od_data_generation', 1) },
   { control_id: 'manual_entries_categorization', day: 8, status: 'done', owner: LEA, run: nthRun('manual_entries_categorization', 5) },
-  { control_id: 'section_parameterization', day: 10, status: 'open', owner: NADIA, run: null },
   { control_id: 'section_setting', day: 15, status: 'planned', owner: NADIA, run: null },
 ];
 

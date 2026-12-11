@@ -3,9 +3,9 @@ import { controllerDashboard, managerDashboard } from '../../core/mock/mock-dash
 describe('dashboard mock data', () => {
   it('reproduces the reference controller board for the current closing', () => {
     const d = controllerDashboard('2026-11');
-    expect(d.kpis).toEqual({ assigned: 6, ko_to_judge: 0, due_48h: 5, runs_30d: 36 });
+    expect(d.kpis).toEqual({ assigned: 5, ko_to_judge: 0, due_48h: 5, runs_30d: 36 });
     expect(d.today.map((r) => r.status)).toEqual(['late', 'late', 'late', 'late', 'in_progress']);
-    expect(d.all.length).toBe(6);
+    expect(d.all.length).toBe(5);
     expect(d.anomalies).toBeNull();
     expect(d.today[0].last_run?.run_id).toBe('01M91320GJDR7Q');
   });

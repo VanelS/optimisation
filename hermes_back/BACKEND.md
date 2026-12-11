@@ -38,13 +38,12 @@ Hermes Back is the Python API of **HERMES** ("Contrôle de données financières
 
 Users launch executions, review anomalies row by row, record *dispositions* (accepted / rejected / to_follow), follow a calendar of control *occurrences*, and can query the results through an LLM chatbot. A dedicated CC&C / DATR review workflow exists for the control `manual_entries_categorization`.
 
-Four controls ship in `data/controls/` (read from the JSON files):
+Three controls ship in `data/controls/` (read from the JSON files):
 
 | control_id | Champion | Engine / transform reference |
 |---|---|---|
 | `manual_entries_categorization` | v004 | python `manual_entries_categorization.apply_rules@v1` |
 | `od_data_generation` | v002 | python `od_data_generation.build@v1` |
-| `section_parameterization` | v001 | sql `sections.reconcile@v001` |
 | `section_setting` | v013 | python `section_setting.build_analysis@v1` |
 
 > The root `README.md` still describes an older "UC-012" hexagonal architecture (`/api/ctrl012/...`, `app/application/`, `app/routers/`). Those folders and routes do **not** exist in the current code (see [section 15](#15-known-limitations-and-technical-debt)). This document follows the code.
