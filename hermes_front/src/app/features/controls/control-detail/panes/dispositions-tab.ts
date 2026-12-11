@@ -67,7 +67,12 @@ const JUDGMENT: Record<string, { key: string; cls: string }> = {
                   <td>
                     <span [class]="'chip ' + j.cls">{{ j.key | translate }}</span>
                   </td>
-                  <td>{{ d.reason }}</td>
+                  <td>
+                    @if (d.reason_category) {
+                      <span class="chip">{{ 'DISPOSITION.CAT.' + d.reason_category | translate }}</span>
+                    }
+                    {{ d.reason }}
+                  </td>
                   <td>{{ d.author }}</td>
                   <td class="nowrap dim">{{ d.created_at | hDateTime }}</td>
                   <td class="actions">

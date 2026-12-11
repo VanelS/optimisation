@@ -338,6 +338,36 @@
           <ng-container *ngTemplateOutlet="proposal; context: { $implicit: 'attachment', state: at }" />
         </div>
       }
+      @if (evidenceFiles().length && mode() !== 'audit') {
+        <details class="docs">
+          <summary>
+            <hermes-icon name="file" [size]="13" />
+            {{ (documents().length ? 'CHAT.DOCS.IN_USE' : 'CHAT.DOCS.NONE') | translate: { n: documents().length } }}
+          </summary>
+          <p class="hint">{{ 'CHAT.DOCS.HINT' | translate: { max: maxDocuments } }}</p>
+          <ul>
+            @for (f of evidenceFiles(); track f.name) {
+              @let chosen = isChosen(f.name);
+              <li>
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="chosen"
+                    [disabled]="documentLoading() !== null || (!chosen && documents().length >= maxDocuments)"
+                    (change)="toggleDocument(f.name)"
+                  />
+                  {{ f.name }}
+                </label>
+                @for (d of documents(); track d.name) {
+                  @if (d.name === f.name && d.truncated) {
+                    <span class="chip chip-warn">{{ 'CHAT.DOCS.TRUNCATED' | translate }}</span>
+                  }
+                }
+              </li>
+            }
+          </ul>
+        </details>
+      }
       <div class="composer">
         @if (canProposeSettings()) {
           <label class="btn btn-ghost btn-icon attach" [attr.title]="'CHAT.ACTION.ATTACH' | translate">

@@ -1,4 +1,4 @@
-import { ReferenceChange, changeSides, describeRow } from './reference-tables.models';
+import { ReferenceChange, changeSides, describeRow, rowOperation } from './reference-tables.models';
 
 describe('reference tables diff text', () => {
   it('describes a row without its blank cells or the Active flag', () => {
@@ -24,5 +24,29 @@ describe('reference tables diff text', () => {
       before: '',
       after: 'Entity: NX · Default Service: CMF',
     });
+  });
+});
+
+describe('rowOperation', () => {
+  const columns = ['Section', 'Service', 'Mode'];
+  const original = { Section: '2F1', Service: 'CMF', Mode: '', Active: 'True' };
+
+  it('adds a row when there is no original, and nothing when the form is empty', () => {
+    expect(rowOperation('S', columns, null, { Section: ' 2F2 ', Service: 'HP' })).toEqual({
+      sheet: 'S',
+      op: 'add',
+      row: { Section: '2F2', Service: 'HP', Mode: '' },
+    });
+    expect(rowOperation('S', columns, null, { Section: ' ' })).toBeNull();
+  });
+
+  it('updates only the changed cells of the one row designated by all its columns', () => {
+    expect(rowOperation('S', columns, original, { ...original, Service: 'CMFR' })).toEqual({
+      sheet: 'S',
+      op: 'update',
+      match: { Section: '2F1', Service: 'CMF', Mode: '' },
+      row: { Service: 'CMFR' },
+    });
+    expect(rowOperation('S', columns, original, { ...original })).toBeNull();
   });
 });

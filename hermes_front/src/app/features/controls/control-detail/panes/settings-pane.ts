@@ -8,13 +8,37 @@ import { ToastService } from '../../../../core/toast.service';
 import { FORMAT_PIPES } from '../../../../shared/format.pipes';
 import { IconComponent } from '../../../../shared/icon.component';
 import { ReferenceTablesChange } from '../../../../shared/reference-tables/reference-tables-change';
-import { ACTIVE_COLUMN, ReferenceTables, ReferenceTablesPreview } from '../../../../shared/reference-tables/reference-tables.models';
+import {
+  ACTIVE_COLUMN,
+  ReferenceOperation,
+  ReferenceRow,
+  ReferenceTables,
+  ReferenceTablesPreview,
+  matchOf,
+  rowOperation,
+} from '../../../../shared/reference-tables/reference-tables.models';
 import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { AuthService } from '../../../../services/auth.service';
 import { ControlDetailStore } from '../control-detail.store';
 import { errorDetail } from './pane-utils';
 
-/** The settings tables the control reads (stored with its champion version), and their import. */
+/** Columns with a closed list of values; any other column is free text. */
+const CHOICES: Record<string, string[]> = {
+  Mode: ['', 'Force', 'CMF/CMFR', 'NR/R'],
+  Followed: ['', 'True', 'False'],
+  Eligible: ['', 'True', 'False'],
+  'Financing Tick': ['', 'True', 'False'],
+};
+
+interface RowEdit {
+  sheet: string;
+  columns: string[];
+  /** Null for a new row. */
+  original: ReferenceRow | null;
+  values: ReferenceRow;
+}
+
+/** The settings tables the control reads (stored with its champion version), their import and their row editor. */
 @Component({
   selector: 'hermes-control-settings-pane',
   imports: [TranslatePipe, SpinnerComponent, IconComponent, ReferenceTablesChange, ...FORMAT_PIPES],
@@ -34,6 +58,10 @@ export class SettingsPane {
   protected readonly state = signal<'loading' | 'error' | 'ready'>('loading');
   protected readonly preview = signal<ReferenceTablesPreview | null>(null);
   protected readonly importing = signal(false);
+  /** The row being added or edited; nothing is saved before the preview is confirmed. */
+  protected readonly editing = signal<RowEdit | null>(null);
+  /** Rows can be edited once the tables are stored: before that, an edit would start from empty tables. */
+  protected readonly canEdit = computed(() => this.isAdmin() && !!this.data()?.stored);
 
   protected readonly sheets = computed(() => {
     const d = this.data();
@@ -74,6 +102,46 @@ export class SettingsPane {
     this.api.previewReferenceTables<ReferenceTablesPreview>(this.store.controlId(), { file }).subscribe({
       next: (p) => {
         this.importing.set(false);
+        this.preview.set(p);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.importing.set(false);
+        this.toast.error(errorDetail(e) ?? 'CONTROLS.SETTINGS.IMPORT_ERROR');
+      },
+    });
+  }
+
+  protected startEdit(sheet: string, columns: string[], row: ReferenceRow | null): void {
+    this.preview.set(null);
+    this.editing.set({ sheet, columns, original: row, values: Object.fromEntries(columns.map((c) => [c, row?.[c] ?? ''])) });
+  }
+  protected setCell(column: string, event: Event): void {
+    const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
+    this.editing.update((e) => (e ? { ...e, values: { ...e.values, [column]: value } } : e));
+  }
+  /** The closed list of a column, plus the current value when the workbook used another spelling. */
+  protected choices(column: string, current: string): string[] | null {
+    const list = CHOICES[column];
+    return list ? (list.includes(current) ? list : [...list, current]) : null;
+  }
+  protected submitEdit(): void {
+    const e = this.editing();
+    if (!e) return;
+    const operation = rowOperation(e.sheet, e.columns, e.original, e.values);
+    if (operation) this.propose(operation);
+    else this.toast.error('CONTROLS.SETTINGS.NO_CHANGE');
+  }
+  protected toggleActive(sheet: string, columns: string[], row: ReferenceRow): void {
+    const op = row[ACTIVE_COLUMN] === 'False' ? 'activate' : 'deactivate';
+    this.propose({ sheet, op, match: matchOf(columns, row) });
+  }
+  /** Same preview and confirmation as a workbook import. */
+  private propose(operation: ReferenceOperation): void {
+    this.importing.set(true);
+    this.api.previewReferenceTables<ReferenceTablesPreview>(this.store.controlId(), { operations: [operation] }).subscribe({
+      next: (p) => {
+        this.importing.set(false);
+        this.editing.set(null);
         this.preview.set(p);
       },
       error: (e: HttpErrorResponse) => {

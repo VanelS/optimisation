@@ -62,6 +62,18 @@ const SHOWN = 30;
         <p class="muted small">{{ 'CONTROLS.SETTINGS.MORE' | translate: { n: p.diff.length - rows().length } }}</p>
       }
     }
+    @if (canSave()) {
+      <label class="field">
+        <span>{{ 'CONTROLS.SETTINGS.REASON' | translate }}</span>
+        <input
+          class="input"
+          maxlength="500"
+          [value]="reason()"
+          [placeholder]="'CONTROLS.SETTINGS.REASON_HINT' | translate"
+          (input)="reason.set($any($event.target).value)"
+        />
+      </label>
+    }
     @if (error(); as e) {
       <p class="field-error" role="alert">{{ e | translate }}</p>
     }
@@ -134,6 +146,8 @@ export class ReferenceTablesChange {
   private readonly api = inject(Api);
   protected readonly isAdmin = inject(AuthService).isSuperUser;
   protected readonly makeChampion = signal(true);
+  /** Why the change is made, or who asked for it: kept in the journal with the before/after rows. */
+  protected readonly reason = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -149,7 +163,12 @@ export class ReferenceTablesChange {
     this.busy.set(true);
     this.error.set(null);
     this.api
-      .saveReferenceTables(this.controlId(), { tables: p.tables, base_version: p.base_version, make_champion: this.makeChampion() })
+      .saveReferenceTables(this.controlId(), {
+        tables: p.tables,
+        base_version: p.base_version,
+        make_champion: this.makeChampion(),
+        reason: this.reason().trim() || undefined,
+      })
       .subscribe({
         next: (res) => {
           this.busy.set(false);

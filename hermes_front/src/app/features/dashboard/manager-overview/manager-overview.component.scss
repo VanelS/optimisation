@@ -41,6 +41,15 @@
   gap: var(--space-5);
   align-items: start;
 }
+.grid[hidden] {
+  display: none;
+}
+.overview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
 
 /* ---------- Progress ---------- */
 .pct {

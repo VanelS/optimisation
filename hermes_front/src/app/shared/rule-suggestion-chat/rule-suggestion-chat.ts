@@ -72,6 +72,8 @@ export class RuleSuggestionChat {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
   protected readonly open = signal(false);
+  /** The accepted rules apply to the next runs only once their version is the champion. */
+  protected readonly makeChampion = signal(true);
   protected readonly file = signal<File | null>(null);
   protected readonly dataFiles = signal<File[]>([]);
   protected readonly dragOver = signal(false);
@@ -225,7 +227,7 @@ export class RuleSuggestionChat {
     base$
       .pipe(
         switchMap((base) => this.api.getVersion(id, base)),
-        switchMap((definition) => this.api.createVersion(id, mergeRules(definition, rules), false)),
+        switchMap((definition) => this.api.createVersion(id, mergeRules(definition, rules), this.makeChampion())),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({

@@ -300,11 +300,16 @@ export interface RowsPage {
 // ---------- Dispositions ----------
 export type Judgment = 'accepted' | 'rejected' | 'to_follow';
 
+/** Why a decision was taken: wrong data in the source, a rule that is out of date, or an exception the business allows. */
+export type ReasonCategory = 'incorrect_data' | 'obsolete_rule' | 'authorised_exception';
+export const REASON_CATEGORIES: readonly ReasonCategory[] = ['incorrect_data', 'obsolete_rule', 'authorised_exception'];
+
 export interface DispositionRequest {
   rule_name: string;
   judgment: Judgment;
   reason: string;
   author: string;
+  reason_category?: ReasonCategory | null;
 }
 
 export interface Disposition {
@@ -321,6 +326,8 @@ export interface Disposition {
   run_id_at_disposition: string;
   valid_from_period?: string | null;
   valid_until_period?: string | null;
+  /** Null on decisions taken before the category existed. */
+  reason_category?: ReasonCategory | string | null;
 }
 
 // ---------- Rerun ----------

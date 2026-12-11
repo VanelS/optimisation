@@ -278,6 +278,22 @@
 .settings-preview h3 {
   margin: 0 0 var(--space-3);
 }
+.settings-edit-foot {
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.settings-order {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+.settings-order summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.settings-order p {
+  margin: var(--space-2) 0 0;
+  max-width: 100ch;
+}
 .settings-sheet {
   margin-top: var(--space-4);
 }

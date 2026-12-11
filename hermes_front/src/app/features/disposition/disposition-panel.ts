@@ -19,7 +19,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription, catchError, forkJoin, map, of } from 'rxjs';
 import { Api } from '../../core/api';
 import { Identity } from '../../core/identity';
-import { Disposition, JudgedRow, Judgment } from '../../core/models';
+import { Disposition, JudgedRow, Judgment, REASON_CATEGORIES, ReasonCategory } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { DraftRegistry } from '../../services/draft-registry';
 import { SessionCoordinator } from '../../services/session-coordinator';
@@ -37,6 +37,8 @@ interface DispositionDraft {
   judgment: Judgment | null;
   reason: string;
   author: string;
+  /** Absent from a draft saved before the reason type existed. */
+  reason_category?: ReasonCategory | null;
 }
 
 type Outcome = { ok: number; conflicts: number; failed: number };
@@ -94,6 +96,7 @@ export class DispositionPanel implements OnInit {
   readonly closed = output<void>();
 
   protected readonly judgments = JUDGMENTS;
+  protected readonly categories = REASON_CATEGORIES;
   protected readonly maxListed = MAX_LISTED;
   protected readonly single = computed(() => (this.rows().length === 1 ? this.rows()[0] : null));
   /** Rows recorded (or found already judged) during this panel's life: never re-sent. */
@@ -107,7 +110,7 @@ export class DispositionPanel implements OnInit {
   protected readonly outcome = signal<Outcome | null>(null);
   protected readonly discarding = signal(false);
   /** Last judgement recorded in this browser session: offered, never applied silently. */
-  private static last: { judgment: Judgment; reason: string } | null = null;
+  private static last: { judgment: Judgment; reason: string; reason_category: ReasonCategory | null } | null = null;
   protected readonly previous = signal(DispositionPanel.last);
 
   protected readonly dossier = signal<RowAuditDetail | null>(null);
@@ -118,6 +121,8 @@ export class DispositionPanel implements OnInit {
 
   protected readonly form = new FormGroup({
     judgment: new FormControl<Judgment | null>(null, Validators.required),
+    /** Optional: a decision still under analysis may not have one yet. */
+    reason_category: new FormControl<ReasonCategory | null>(null),
     reason: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(2000), Validators.pattern(/\S/)],
@@ -147,7 +152,7 @@ export class DispositionPanel implements OnInit {
       restore: (d) => {
         const keys = this.rows().map(rowKey);
         if (d.runId !== this.runId() || d.keys.join('\n') !== keys.join('\n')) return;
-        this.form.patchValue({ judgment: d.judgment, reason: d.reason, author: d.author });
+        this.form.patchValue({ judgment: d.judgment, reason: d.reason, author: d.author, reason_category: d.reason_category ?? null });
         this.form.markAsDirty();
       },
       clear: () => this.resetForm(),
@@ -201,7 +206,7 @@ export class DispositionPanel implements OnInit {
     }
     const targets = this.eligible();
     if (!targets.length) return;
-    const { judgment, reason, author } = this.form.getRawValue();
+    const { judgment, reason, author, reason_category } = this.form.getRawValue();
     this.submitting.set(true);
     this.outcome.set(null);
     forkJoin(
@@ -212,6 +217,7 @@ export class DispositionPanel implements OnInit {
             judgment: judgment!,
             reason: reason.trim(),
             author: author.trim(),
+            reason_category,
           })
           .pipe(
             map((disposition): JudgeResult => ({ key: rowKey(row), disposition })),
@@ -229,7 +235,7 @@ export class DispositionPanel implements OnInit {
         this.done.update((s) => new Set([...s, ...ok.map((r) => r.key), ...conflicts.map((r) => r.key)]));
         if (ok.length) this.judged.emit(ok.map((r) => r.disposition!));
         if (!failed && !conflicts.length) {
-          if (judgment) DispositionPanel.last = { judgment, reason: reason.trim() };
+          if (judgment) DispositionPanel.last = { judgment, reason: reason.trim(), reason_category };
           this.toast.success('DISPOSITION.SAVED', { count: ok.length });
           this.session.clearDraft('disposition');
           this.form.markAsPristine();
@@ -257,6 +263,6 @@ export class DispositionPanel implements OnInit {
   }
 
   private resetForm(): void {
-    this.form.reset({ judgment: null, reason: '', author: this.identity.author() });
+    this.form.reset({ judgment: null, reason_category: null, reason: '', author: this.identity.author() });
   }
 }

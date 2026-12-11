@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from dataclasses import field as dc_field
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, NoReturn
 
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -205,8 +205,14 @@ def get_history(
     ctx: Context,
     limit: int = Query(default=50, ge=1, le=50),
     cursor: str | None = Query(default=None, max_length=512),
+    section: str | None = Query(default=None, max_length=100),
+    actions: str | None = Query(default=None, max_length=500),
 ) -> HistoryResponse:
-    """Return the durable business history for one control."""
+    """Return the durable business history for one control.
+
+    ``section`` keeps the changes and decisions that concern that section code; ``actions``
+    (comma-separated action types) keeps those kinds of event.
+    """
     try:
         described = control_store.describe(ctx.controls_root, control_id)
     except (InvalidIdentifierError, PathOutsideScopeError) as error:
@@ -214,7 +220,14 @@ def get_history(
     if not described["versions"]:
         raise _not_found(KeyError(f"contrôle inconnu : {control_id!r}"))
     try:
-        rows, next_cursor = list_events(get_connection(ctx.db_path), control_id, limit=limit, cursor=cursor)
+        rows, next_cursor = list_events(
+            get_connection(ctx.db_path),
+            control_id,
+            limit=limit,
+            cursor=cursor,
+            mentions=(section or "").strip() or None,
+            actions=tuple(a.strip() for a in (actions or "").split(",") if a.strip()),
+        )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     events = []
@@ -285,6 +298,7 @@ def create_version(
     `v002` pouvait être réécrit après coup, ce numéro ne désignerait plus rien de
     stable.
     """
+    _settings_admin_only(ctx, control_id, user, payload.definition.get("reference_tables"))
     return _save(ctx, control_id, payload.definition, make_champion=payload.make_champion, action="version_created", user=user)
 
 
@@ -324,6 +338,12 @@ def set_champion(
     control_id: str, payload: SetChampionRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]
 ) -> ControlVersionResponse:
     """Promeut une version existante en champion."""
+    try:
+        target = control_store.read_raw(ctx.controls_root, f"{control_id}@{payload.version}")
+    except (control_store.ControlNotFoundError, *CLIENT_ERRORS):
+        target = None  # la promotion ci-dessous répond 404 ou 422
+    if target is not None:
+        _settings_admin_only(ctx, control_id, user, target.get("reference_tables"))
     try:
         version = control_store.promote(ctx.controls_root, control_id, payload.version)
     except control_store.ControlNotFoundError as error:
@@ -440,6 +460,34 @@ def toggle_rules(
     )
 
 
+def _deny_settings_change(ctx: AppContext, control_id: str, user: Any) -> NoReturn:
+    """403, et le refus reste dans le journal : les droits refusés sont vérifiables (NXHMD75-3141)."""
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=control_id,
+        action_type="reference_tables_denied",
+        description="Modification du paramétrage refusée : droits insuffisants",
+        result="failed",
+        user=user,
+    )
+    conn.commit()
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Seuls les administrateurs peuvent modifier le paramétrage.")
+
+
+def _settings_admin_only(ctx: AppContext, control_id: str, user: Any, tables: Any) -> None:
+    """Les tables de paramétrage ne changent que par un administrateur, quelle que soit la route.
+
+    Une nouvelle version ou un changement de champion qui garde les tables du champion reste ouvert.
+    """
+    if getattr(user, "role", None) == Role.admin or not control_store.list_versions(ctx.controls_root, control_id):
+        return
+    _, champion = _champion_document(ctx, control_id)
+    proposed = tables if isinstance(tables, dict) else {}
+    if reference_tables.normalize(proposed) != reference_tables.normalize(champion.get("reference_tables") or {}):
+        _deny_settings_change(ctx, control_id, user)
+
+
 def _champion_document(ctx: AppContext, control_id: str) -> tuple[str | None, dict[str, Any]]:
     """La version champion (à défaut la dernière) et son JSON brut."""
     versions = control_store.list_versions(ctx.controls_root, control_id)
@@ -486,6 +534,13 @@ def preview_reference_tables(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="operations : JSON invalide") from error
         if not isinstance(parsed, list):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="operations : liste attendue")
+        if not document.get("reference_tables"):
+            # Sans tables enregistrées, une opération partirait de tables vides : le run suivant
+            # lirait un paramétrage réduit à cette seule ligne.
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Aucun paramétrage n'est enregistré : importer d'abord un classeur Setting.",
+            )
         proposed, errors = reference_tables.apply_operations(current, parsed)
     else:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="fournir un classeur (file) ou des opérations")
@@ -503,7 +558,7 @@ def save_reference_tables(
     si les tables ne passent pas la validation (422) : rien n'est écrit dans ces cas.
     """
     if getattr(user, "role", None) != Role.admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Seuls les administrateurs peuvent modifier le paramétrage.")
+        _deny_settings_change(ctx, control_id, user)
     version, document = _champion_document(ctx, control_id)
     if payload.base_version != version:
         raise HTTPException(
@@ -535,7 +590,12 @@ def save_reference_tables(
         operation_id=f"{control_id}:{created.version}:reference_tables",
         control_version=created.version,
         # Avant / après de chaque ligne : la trace de qui a changé quelle règle (plafonné pour la base).
-        metadata={"base_version": version, "n_changes": len(changes), "changes": changes[:200]},
+        metadata={
+            "base_version": version,
+            "n_changes": len(changes),
+            "changes": changes[:200],
+            "reason": (payload.reason or "").strip(),
+        },
     )
     conn.commit()
     return ControlVersionResponse(control_id=created.control_id, version=created.version, is_champion=created.is_champion)

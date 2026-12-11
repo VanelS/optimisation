@@ -46,7 +46,8 @@
   } @else if (page() && !rows().length) {
     <hermes-empty-state icon="check-circle" title="EXECUTIONS.GRID.EMPTY_TITLE" message="EXECUTIONS.GRID.EMPTY" />
   } @else if (page()) {
-    <div class="table-wrap" [class.busy]="loading()">
+    <ng-container *ngTemplateOutlet="pagerTpl" />
+    <div class="table-wrap" hermesTopScroll [class.busy]="loading()">
       <table class="table">
         <thead>
           <tr>
@@ -197,7 +198,8 @@
   } @else if (evalPage() && !evalRows().length) {
     <hermes-empty-state icon="filter" title="EXECUTIONS.GRID.EVAL_EMPTY_TITLE" message="EXECUTIONS.GRID.EVAL_EMPTY" />
   } @else if (evalPage()) {
-    <div class="table-wrap" [class.busy]="loading()">
+    <ng-container *ngTemplateOutlet="pagerTpl" />
+    <div class="table-wrap" hermesTopScroll [class.busy]="loading()">
       <table class="table">
         <thead>
           <tr>
@@ -233,14 +235,18 @@
   }
 }
 
-@if (total() > pageSize()) {
-  <nav class="pager" [attr.aria-label]="'EXECUTIONS.GRID.PAGINATION' | translate">
-    <button type="button" class="btn btn-sm" [disabled]="pageIndex() === 0 || loading()" (click)="goTo(pageIndex() - 1)">
-      <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
-    </button>
-    <span class="small muted">{{ 'COMMON.PAGE_OF' | translate: { page: pageIndex() + 1, total: pageCount() } }}</span>
-    <button type="button" class="btn btn-sm" [disabled]="pageIndex() >= pageCount() - 1 || loading()" (click)="goTo(pageIndex() + 1)">
-      {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
-    </button>
-  </nav>
-}
+<ng-container *ngTemplateOutlet="pagerTpl" />
+
+<ng-template #pagerTpl>
+  @if (total() > pageSize()) {
+    <nav class="pager" [attr.aria-label]="'EXECUTIONS.GRID.PAGINATION' | translate">
+      <button type="button" class="btn btn-sm" [disabled]="pageIndex() === 0 || loading()" (click)="goTo(pageIndex() - 1)">
+        <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
+      </button>
+      <span class="small muted">{{ 'COMMON.PAGE_OF' | translate: { page: pageIndex() + 1, total: pageCount() } }}</span>
+      <button type="button" class="btn btn-sm" [disabled]="pageIndex() >= pageCount() - 1 || loading()" (click)="goTo(pageIndex() + 1)">
+        {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
+      </button>
+    </nav>
+  }
+</ng-template>

@@ -35,7 +35,12 @@
       }
     </section>
 
-    <div class="grid">
+    <!-- Folding the milestones and summary block leaves the screen to the controls table. -->
+    <button type="button" class="link-btn overview-toggle" [attr.aria-expanded]="overviewOpen()" aria-controls="mgr-overview" (click)="toggleOverview()">
+      <hermes-icon [name]="overviewOpen() ? 'chevron-down' : 'chevron-right'" [size]="14" />
+      {{ (overviewOpen() ? 'DASHBOARD.MANAGER.OVERVIEW_HIDE' : 'DASHBOARD.MANAGER.OVERVIEW_SHOW') | translate }}
+    </button>
+    <div class="grid" id="mgr-overview" [hidden]="!overviewOpen()">
       <section class="card">
         <div class="card-head">
           <div>

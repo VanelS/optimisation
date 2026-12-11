@@ -278,6 +278,13 @@
       "SAVED": "Enregistré dans la version {{version}}",
       "IMPORT_TITLE": "Classeur importé : {{file}}",
       "ATTACH": "Importer un classeur Setting"
+    },
+    "DOCS": {
+      "NONE": "Utiliser des documents déposés comme contexte",
+      "IN_USE": "{{n}} document(s) utilisé(s) comme contexte",
+      "HINT": "Cochez les pièces que l’assistant peut lire ({{max}} au plus). Il lit les 12 000 premiers caractères de chacune, cite un document sous la forme [Document : nom] et le distingue des données du contrôle.",
+      "TRUNCATED": "Lu en partie",
+      "ERROR": "Ce document n’a pas pu être lu."
     }
   }
 }

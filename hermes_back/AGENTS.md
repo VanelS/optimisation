@@ -53,6 +53,7 @@ Garde-fous deterministes, versionnes avec le code (source unique : `scripts/vali
    Validation accordee par l'utilisateur le 2026-12-10 pour `app/api/app.py` : montage du routeur de la console d'administration (`app/api/admin.py`).
    Validation accordee par l'utilisateur le 2026-12-10 pour `app/schemas/ai.py` et `app/config.py` : catalogue des modeles de chat gere depuis la console d'administration.
    Validation accordee par l'utilisateur le 2026-12-10 pour `app/schemas/assistant_api.py` : meme catalogue pour l'assistant.
+   Validation accordee par l'utilisateur le 2026-12-11 pour `app/core/migrations/runner.py` : migration 50, colonne `reason_category` des dispositions (NXHMD75-3137).
 8. Ne pas ajouter de dependance sans demande explicite.
 9. Ne pas toucher aux plans `.kilo/plans/` ni au travail en cours de l'utilisateur sans demande.
 

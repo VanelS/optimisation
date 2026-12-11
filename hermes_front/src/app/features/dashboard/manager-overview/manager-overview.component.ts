@@ -11,6 +11,7 @@ import {
 } from '../../../core/api/dashboard-api.service';
 import { fmtIsoDay } from '../../../core/format';
 import { ToastService } from '../../../core/toast.service';
+import { LocalStorage } from '../../../services/local-storage';
 import { PeriodService } from '../../../services/period.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
@@ -21,6 +22,7 @@ import { DashboardStatusPillComponent } from '../dashboard-status-pill.component
 import { DASHBOARD_STATUSES, alertTarget, fold, toCsv, toDashboardStatus } from '../dashboard-utils';
 
 const SEGMENTS = ['done', 'in_progress', 'blocked', 'todo'] as const;
+const OVERVIEW_KEY = 'manager-overview-open';
 
 @Component({
   selector: 'app-manager-overview',
@@ -44,6 +46,14 @@ export class ManagerOverviewComponent {
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   protected readonly period = inject(PeriodService);
+  private readonly storage = inject(LocalStorage);
+
+  /** Milestones, progress, alerts and team: foldable, and the choice is remembered. */
+  protected readonly overviewOpen = signal(this.storage.get<boolean>(OVERVIEW_KEY) ?? true);
+  protected toggleOverview(): void {
+    this.overviewOpen.update((open) => !open);
+    this.storage.set(OVERVIEW_KEY, this.overviewOpen());
+  }
 
   /** Reloads whenever the topbar period changes. */
   protected readonly res = rxResource({

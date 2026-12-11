@@ -1,5 +1,5 @@
 <section class="page">
-  <a class="back-link" routerLink="/executions"><hermes-icon name="arrow-left" [size]="12" />{{ 'NAV.EXECUTIONS' | translate }}</a>
+  <a class="back-link" [routerLink]="backUrl"><hermes-icon name="arrow-left" [size]="12" />{{ backLabel | translate }}</a>
 
   @if (loadError()) {
     <div class="card">

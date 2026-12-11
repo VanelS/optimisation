@@ -103,6 +103,19 @@
           }
 
           <div class="field">
+            <label for="disposition-category">{{ 'DISPOSITION.CATEGORY' | translate }}</label>
+            <select id="disposition-category" class="input" formControlName="reason_category">
+              <option [ngValue]="null">{{ 'DISPOSITION.CAT.none' | translate }}</option>
+              @for (c of categories; track c) {
+                <option [ngValue]="c">{{ 'DISPOSITION.CAT.' + c | translate }}</option>
+              }
+            </select>
+            @if (form.controls.reason_category.value; as c) {
+              <p class="small muted">{{ 'DISPOSITION.CAT_HINT.' + c | translate }}</p>
+            }
+          </div>
+
+          <div class="field">
             <label for="disposition-reason">{{ 'DISPOSITION.REASON' | translate }}</label>
             <textarea
               id="disposition-reason"

@@ -90,9 +90,23 @@ def list_events(
     *,
     limit: int = 50,
     cursor: str | None = None,
+    mentions: str | None = None,
+    actions: tuple[str, ...] = (),
 ) -> tuple[list[sqlite3.Row], str | None]:
+    """Events of one control, newest first.
+
+    ``mentions`` keeps the events whose metadata carries that exact value (a section code in
+    the before/after rows of a settings change, or the row a decision was taken on).
+    """
     conditions = ["control_id = ?"]
     params: list[Any] = [control_id]
+    if mentions:
+        # Same encoding as append_event, quotes included: "2F" does not match "2F1".
+        conditions.append("instr(upper(metadata_json), upper(?)) > 0")
+        params.append(json.dumps(mentions, ensure_ascii=True))
+    if actions:
+        conditions.append(f"action_type IN ({','.join('?' * len(actions))})")
+        params.extend(actions)
     if cursor:
         occurred_at, event_id = decode_cursor(cursor)
         conditions.append("(occurred_at < ? OR (occurred_at = ? AND event_id < ?))")

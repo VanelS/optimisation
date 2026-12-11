@@ -199,7 +199,7 @@ hermes_back/
 │   │   ├── workbooks.py, databases.py, datasets.py, sources.py, logs.py, user_profiles.py
 │   ├── core/                        # Cross-cutting technical building blocks
 │   │   ├── database.py              # SQLAlchemy engine + raw sqlite3 helpers
-│   │   ├── migrations/runner.py     # 49 numbered migrations
+│   │   ├── migrations/runner.py     # 50 numbered migrations
 │   │   ├── repository.py            # Raw SQL for executions, sends, dispositions, planning
 │   │   ├── control_store.py         # Versioned control JSON + CHAMPION marker
 │   │   ├── langchain_MyCompany.py        # GenAI gateway chat model and embeddings
@@ -796,7 +796,7 @@ Standalone tables: `schema_migrations`, `auth_sessions`, `encrypted_drafts`, `wo
 - A second, ORM-side mechanism, `_migrate_orm_tables` in `database.py`, adds missing columns to ORM tables (`chat_messages.artifacts_json`, `chat_messages.audit_details_json`, five `chat_conversations` columns, `encrypted_drafts.label`) and de-duplicates `encrypted_drafts`.
 - **Alembic**: listed in `requirements.txt` but **Not found in the code** (only a comment in `app/models/__init__.py` mentions it). No `alembic.ini` or revision folder exists.
 
-**Complete ordered list (49 migrations)**:
+**Complete ordered list (50 migrations)**:
 
 | v | Description | Effect |
 |---|---|---|
@@ -826,8 +826,9 @@ Standalone tables: `schema_migrations`, `auth_sessions`, `encrypted_drafts`, `wo
 | 47 | data fix | migrates rejected/accepted evaluation statuses (UPDATE only) |
 | 48 | bulk jobs | `categorization_bulk_jobs` |
 | 49 | export jobs | `categorization_export_jobs` |
+| 50 | decision reason category | `dispositions.reason_category` (incorrect data, obsolete rule, authorised exception; NULL on earlier decisions) |
 
-The inspected `data/db/hermes.db` had versions 1-47 applied; v48 and v49 exist in code and are applied on the next start.
+The inspected `data/db/hermes.db` had versions 1-47 applied; v48 to v50 exist in code and are applied on the next start.
 
 ### 6.7 Non-relational persistence
 

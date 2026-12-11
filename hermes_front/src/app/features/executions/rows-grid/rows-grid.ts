@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -23,6 +24,7 @@ import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
 import { StatusBadgeComponent } from '../../../shared/status-badge.component';
+import { TopScrollDirective } from '../../../shared/top-scroll.directive';
 import { isJudgeable, rowKey } from '../../disposition/judgeable';
 import {
   EVALUATION_ORIGINS,
@@ -79,7 +81,16 @@ export function sortRows(rows: JudgedRow[], sort: SortState | null): JudgedRow[]
 /** Judged rows of a run (paged server-side) or, in evaluation mode, its categorization rows. */
 @Component({
   selector: 'hermes-rows-grid',
-  imports: [TranslatePipe, ...FORMAT_PIPES, IconComponent, SpinnerComponent, StatusBadgeComponent, EmptyStateComponent],
+  imports: [
+    NgTemplateOutlet,
+    TranslatePipe,
+    ...FORMAT_PIPES,
+    IconComponent,
+    SpinnerComponent,
+    StatusBadgeComponent,
+    EmptyStateComponent,
+    TopScrollDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.compact]': 'isManualEntries()' },
   templateUrl: './rows-grid.html',

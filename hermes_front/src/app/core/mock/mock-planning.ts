@@ -89,7 +89,7 @@ function event(
   origin: 'user' | 'system',
   result: string,
   at: Date,
-  opts: { run?: string | null; version?: string | null; author?: string } = {},
+  opts: { run?: string | null; version?: string | null; author?: string; metadata?: HistoryEvent['metadata'] } = {},
 ): HistoryEvent {
   const id = `evt-${hash(`${controlId}:${action}:${at.getTime()}:${n}`).toString(16)}`;
   return {
@@ -105,7 +105,7 @@ function event(
     origin,
     result,
     description,
-    metadata: {},
+    metadata: opts.metadata ?? {},
     provenance: origin === 'system' ? 'scheduler' : 'api',
   };
 }
@@ -133,16 +133,62 @@ function historyOf(controlId: string): HistoryEvent[] {
     const at = new Date(MOCK_TODAY.getTime() - (i + 1) * 31 * 3600_000 - Math.floor(rand() * 3600_000));
     list.push(event(controlId, i, action, description, 'user', rand() < 0.08 ? 'failed' : 'succeeded', at, { version }));
   }
+  if (controlId === 'section_setting') {
+    // Same metadata as the back end: before/after rows of a settings change, and a decision with its reason.
+    const hoursAgo = (h: number) => new Date(MOCK_TODAY.getTime() - h * 3600_000);
+    const before = { Section: '2F1', Service: 'CMF', Comment: 'CMF - 2F1', Mode: 'Force', Active: 'True' };
+    list.push(
+      event(controlId, 1, 'reference_tables_updated', 'Paramétrage modifié : 1 ligne(s)', 'user', 'succeeded', hoursAgo(5), {
+        version,
+        metadata: {
+          base_version: 'v002',
+          n_changes: 1,
+          reason: 'Courriel du métier du 08/12 : la section 2F1 passe en CMFR',
+          changes: [
+            {
+              sheet: 'DefaultService_BU_Section',
+              change: 'changed',
+              key: 'Section = 2F1',
+              before,
+              after: { ...before, Service: 'CMFR', Comment: 'CMFR - 2F1' },
+              columns: ['Service', 'Comment'],
+            },
+          ],
+        },
+      }),
+      event(controlId, 2, 'disposition_created', 'Disposition créée', 'user', 'succeeded', hoursAgo(9), {
+        version,
+        run: '01M7PZE8RK2A',
+        metadata: {
+          identity_key: 'PA10058',
+          rule_name: 'service',
+          judgment: 'accepted',
+          reason_category: 'authorised_exception',
+          reason: 'Exception validée par le responsable : section en cours de transfert',
+        },
+      }),
+    );
+  }
   list.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   HISTORY.set(controlId, list);
   return list;
 }
 
-function historyPage(controlId: string, cursor: string | null): HistoryResponse | MockReply {
+function historyPage(
+  controlId: string,
+  cursor: string | null,
+  section: string | null,
+  actions: string | null,
+): HistoryResponse | MockReply {
   if (!MOCK_CONTROLS.some((c) => c.control_id === controlId)) return fail(404, `contrôle inconnu : '${controlId}'`);
   const offset = cursor ? Number(/^o(\d+)$/.exec(cursor)?.[1] ?? NaN) : 0;
   if (!Number.isInteger(offset)) return fail(422, 'curseur invalide');
-  const all = historyOf(controlId);
+  const needle = section?.trim() ? JSON.stringify(section.trim()).toUpperCase() : null;
+  const kinds = actions?.split(',').filter(Boolean) ?? [];
+  const all = historyOf(controlId).filter(
+    (e) =>
+      (!needle || JSON.stringify(e.metadata).toUpperCase().includes(needle)) && (!kinds.length || kinds.includes(e.action_type)),
+  );
   const end = offset + HISTORY_PAGE;
   return {
     events: all.slice(offset, end),
@@ -354,12 +400,13 @@ const FAMILY_VIEWS: ViewDef[] = FAMILIES.map(([key, label, rules]) => ({
   pinned: 'Section',
   sort: () => 'Global result',
   dir: 'asc',
-  cols: () => ['Global result', 'Section', 'Section label', 'Accounting entity', ...rules.map((id) => RULE_EN[id]), 'KO reason', 'Service', 'Expected service'],
+  cols: () => ['Global result', 'Section', 'Section label', 'Accounting entity', 'Section status', ...rules.map((id) => RULE_EN[id]), 'KO reason', 'Service', 'Expected service'],
   kinds: {
     'Global result': 'result',
     Section: 'id',
     'Section label': 'id',
     'Accounting entity': 'id',
+    'Section status': 'check',
     ...Object.fromEntries(rules.map((id) => [RULE_EN[id], 'check'])),
     'KO reason': 'computed',
     Service: 'source',
@@ -371,6 +418,10 @@ const FAMILY_VIEWS: ViewDef[] = FAMILIES.map(([key, label, rules]) => ({
       s.code,
       s.label,
       s.entity,
+      familyStatus(
+        s,
+        s.rules.map((r) => r.rule_id),
+      ),
       ...rules.map((id) => ruleStatus(s, id)),
       koIn(s, ...rules).map((r) => r.detail).join('; '),
       s.service,
@@ -612,6 +663,11 @@ function ssData(runId: string, viewKey: string, q: { get(name: string): string |
     return fail(422, 'limit/offset invalides');
   const cols = v.cols(ds.date);
   let rows = rowsOf(ds, v);
+  const exact = q.get('exact') === 'true';
+  const matches = (cell: unknown, needle: string) => {
+    const text = String(cell).trim().toLowerCase();
+    return exact ? text === needle : text.includes(needle);
+  };
 
   const rawFilters = q.get('filters');
   if (rawFilters?.trim()) {
@@ -625,7 +681,7 @@ function ssData(runId: string, viewKey: string, q: { get(name: string): string |
     for (const [col, value] of Object.entries(filters)) {
       if (!cols.includes(col) || typeof value !== 'string' || !value.trim()) continue;
       const needle = value.trim().toLowerCase();
-      rows = rows.filter((r) => String(r[col]).toLowerCase().includes(needle));
+      rows = rows.filter((r) => matches(r[col], needle));
     }
   }
   const koRules = (q.get('ko_rules') ?? '').split(',').map((id) => RULE_EN[id]).filter((col) => cols.includes(col));
@@ -633,7 +689,7 @@ function ssData(runId: string, viewKey: string, q: { get(name: string): string |
   const keys = q.get('keys')?.split(',').filter(Boolean);
   if (keys && v.pinned) rows = rows.filter((r) => keys.includes(String(r[v.pinned!])));
   const search = q.get('search')?.trim().toLowerCase();
-  if (search) rows = rows.filter((r) => cols.some((c) => String(r[c]).toLowerCase().includes(search)));
+  if (search) rows = rows.filter((r) => cols.some((c) => matches(r[c], search)));
 
   const sort = q.get('sort') || v.sort(ds.date);
   const desc = (q.get('direction') || v.dir) === 'desc';
@@ -696,7 +752,7 @@ export const planningMocks: MockRoute[] = [
   {
     method: 'GET',
     path: /^\/controls\/([^/]+)\/history$/,
-    handle: ({ params: [id], query }) => historyPage(id, query.get('cursor')),
+    handle: ({ params: [id], query }) => historyPage(id, query.get('cursor'), query.get('section'), query.get('actions')),
   },
   {
     method: 'GET',

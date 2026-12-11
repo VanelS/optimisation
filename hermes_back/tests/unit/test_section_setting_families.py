@@ -17,6 +17,7 @@ from app.main_pipeline_control.step2_data_transformation.transform.section_setti
 from app.main_pipeline_control.step4_action.postprocess.section_setting_excel import (
     REASON_COLUMN,
     RESULT_COLUMN,
+    SECTION_STATUS_COLUMN,
     build_section_setting_views,
     write_section_setting_excel,
 )
@@ -74,6 +75,19 @@ def _processed() -> pd.DataFrame:
 def families():
     views = build_section_setting_views(_processed())
     return {v.key: v for v in views if v.group == "families"}
+
+
+def test_family_rows_also_carry_the_status_of_the_whole_section(families):
+    # S3 passes the service control but fails others: both results are readable on its row (NXHMD75-3136).
+    service = families["family_service"]
+    row = service.df.set_index("Section").loc["S3"]
+    assert (row[RESULT_COLUMN], row[SECTION_STATUS_COLUMN]) == (STATUS_OK, STATUS_KO)
+    assert service.column_kinds[SECTION_STATUS_COLUMN] == "check"
+
+
+def test_family_rows_of_an_old_run_have_no_section_status_column():
+    views = build_section_setting_views(_processed().drop(columns="section_status"))
+    assert all(SECTION_STATUS_COLUMN not in v.df.columns for v in views if v.group == "families")
 
 
 def test_overall_status_priority_is_ko_then_pending_then_ok():
@@ -214,6 +228,19 @@ def test_failing_rule_filter_combines_with_the_other_filters(api):
     assert page.total == 0
     page = _page(api, "family_manager", ko_rules="unit_mgr", search="doe")
     assert [r["Section"] for r in page.rows] == ["S3"]
+
+
+def test_exact_match_keeps_only_the_cells_equal_to_the_term(api):
+    # Contains (default): "S" is in every section code.
+    assert _page(api, "family_manager", filters='{"Section": "S"}').total == 3
+    # Exact: the cell must be the term itself, whatever the case.
+    assert _page(api, "family_manager", filters='{"Section": "S"}', exact=True).total == 0
+    assert [r["Section"] for r in _page(api, "family_manager", filters='{"Section": "s2"}', exact=True).rows] == ["S2"]
+    # Same for the global search: a cell equal to the term, in any column.
+    assert _page(api, "family_manager", search="label s", exact=True).total == 0
+    assert [r["Section"] for r in _page(api, "family_manager", search="label s3", exact=True).rows] == ["S3"]
+    # The result filter of the page is an exact value already: it still works.
+    assert [r["Section"] for r in _page(api, "family_manager", filters='{"Global result": "KO"}', exact=True).rows] == ["S3"]
 
 
 def test_export_returns_the_filtered_rows_as_csv(api):

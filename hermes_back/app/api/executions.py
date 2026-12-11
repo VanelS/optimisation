@@ -1237,8 +1237,15 @@ def _ss_filtered_view(
     filters: str | None,
     ko_rules: str | None = None,
     keys: str | None = None,
+    exact: bool = False,
 ) -> "tuple[Any, pd.DataFrame]":
     """La vue demandée et ses lignes filtrées et triées : même résultat pour la page et l'export."""
+
+    def matches(column: "pd.Series", needle: str) -> "pd.Series":
+        # « CMFR » en mode exact ne doit pas ramener « PnL-BS-PA CMFR » (NXHMD75-2923).
+        cells = column.astype(str).str.strip().str.lower()
+        return cells == needle if exact else cells.str.contains(needle, na=False, regex=False)
+
     # Trouver la vue demandée
     view = None
     for v in views:
@@ -1277,7 +1284,7 @@ def _ss_filtered_view(
             if not isinstance(col_value, str) or not col_value.strip():
                 continue
             needle = col_value.strip().lower()
-            df = df[df[col_name].astype(str).str.lower().str.contains(needle, na=False, regex=False)]
+            df = df[matches(df[col_name], needle)]
 
     # ── Règles en échec : au moins une des règles demandées est KO ──────
     if ko_rules and view.summary is not None:
@@ -1295,7 +1302,7 @@ def _ss_filtered_view(
         needle = search.strip().lower()
         mask = pd.Series(False, index=df.index)
         for col in df.columns:
-            mask = mask | df[col].astype(str).str.lower().str.contains(needle, na=False, regex=False)
+            mask = mask | matches(df[col], needle)
         df = df[mask]
 
     # ── Tri ─────────────────────────────────────────────────────────────
@@ -1336,6 +1343,7 @@ def section_setting_results_data(
     direction: Annotated[str | None, Query(pattern="^(asc|desc)$")] = None,
     filters: Annotated[str | None, Query(max_length=2000)] = None,
     ko_rules: Annotated[str | None, Query(max_length=300)] = None,
+    exact: bool = False,
     scope: Scope = Depends(get_scope),
 ) -> SSDataPage:
     """Page de données pour une vue section_setting.
@@ -1343,14 +1351,15 @@ def section_setting_results_data(
     Applique filtres par colonne, recherche globale, tri et pagination.
     Les filtres par colonne sont passés via le paramètre ``filters`` sous
     forme de chaîne JSON : ``{"Section":"SEC","Service":"CMF"}``.
-    Chaque filtre effectue un *contains* insensible à la casse.
+    Chaque filtre effectue un *contains* insensible à la casse ; avec ``exact``,
+    les filtres et la recherche ne gardent que les cellules égales au terme.
     ``ko_rules`` (identifiants de règle séparés par des virgules, vues famille)
     ne garde que les sections où au moins une de ces règles est KO.
     """
     found, directory = _ss_validate_run(ctx, run_id, scope)
     views = _ss_build_views(directory, found)
     view, df = _ss_filtered_view(
-        views, view_key, search=search, sort=sort, direction=direction, filters=filters, ko_rules=ko_rules
+        views, view_key, search=search, sort=sort, direction=direction, filters=filters, ko_rules=ko_rules, exact=exact
     )
 
     # ── Pagination ──────────────────────────────────────────────────────
@@ -1430,6 +1439,7 @@ def section_setting_results_export(
     filters: Annotated[str | None, Query(max_length=2000)] = None,
     ko_rules: Annotated[str | None, Query(max_length=300)] = None,
     keys: Annotated[str | None, Query(max_length=6000)] = None,
+    exact: bool = False,
     scope: Scope = Depends(get_scope),
 ) -> StreamingResponse:
     """Export CSV des lignes d'une vue : mêmes filtres que la page, sans pagination.
@@ -1446,6 +1456,7 @@ def section_setting_results_export(
         filters=filters,
         ko_rules=ko_rules,
         keys=keys,
+        exact=exact,
     )
     # Séparateur « ; » et BOM : le fichier s'ouvre tel quel dans Excel en locale française.
     content = df.to_csv(index=False, sep=";").encode("utf-8-sig")

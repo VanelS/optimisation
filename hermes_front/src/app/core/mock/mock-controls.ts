@@ -367,6 +367,7 @@ const DISPOSITIONS: Disposition[] = [
     judgment: judgment!,
     reason: reason!,
     author: author!,
+    reason_category: judgment === 'rejected' ? 'incorrect_data' : judgment === 'accepted' ? 'authorised_exception' : null,
     created_at: created_at!,
     revoked_at: null,
     control_version_at_disposition: created_at!.startsWith('2026-10') ? 'v003' : 'v001',
@@ -376,7 +377,7 @@ const DISPOSITIONS: Disposition[] = [
   };
 });
 
-const EVIDENCE_TYPES = new Set(['xlsx', 'xlsm', 'csv', 'pdf']);
+const EVIDENCE_TYPES = new Set(['xlsx', 'xlsm', 'csv', 'pdf', 'eml', 'txt']);
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 interface StoredEvidence extends EvidenceFile {
   blob: Blob;
@@ -947,6 +948,15 @@ export const controlsMocks: MockRoute[] = [
       EVIDENCE.set(c.control_id, [entry, ...evidenceOf(c.control_id).filter((f) => f.name !== file.name)]);
       return reply(201, publicEvidence(entry));
     }),
+  },
+  {
+    method: 'GET',
+    path: /^\/controls\/([^/]+)\/evidence\/([^/]+)\/text$/,
+    handle: withControl((c, { params: [, name] }) =>
+      evidenceOf(c.control_id).some((f) => f.name === name)
+        ? { name, text: `Contenu de ${name} : la section 2F1 est reprise par un nouveau responsable à compter du 01/12.`, truncated: false }
+        : fail(404, `File '${name}' not found`),
+    ),
   },
   {
     method: 'GET',

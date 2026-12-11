@@ -114,7 +114,7 @@
       "ADD": "Ajouter un fichier",
       "UPLOADING": "Envoi en cours…",
       "DROP": "Déposez un fichier ici ou cliquez pour parcourir",
-      "FORMATS": ".xlsx, .xlsm, .csv, .pdf — 25 Mo max",
+      "FORMATS": ".xlsx, .xlsm, .csv, .pdf, .eml, .txt — 25 Mo max",
       "LOAD_ERROR": "Impossible de charger les pièces.",
       "EMPTY": "Aucune pièce jointe à ce contrôle.",
       "NAME": "Fichier",
@@ -124,7 +124,7 @@
       "DELETE": "Supprimer {{name}}",
       "DELETE_TITLE": "Supprimer ce fichier ?",
       "DELETE_MESSAGE": "{{name}} sera définitivement retiré de ce contrôle.",
-      "BAD_TYPE": "Format non pris en charge. Acceptés : .xlsx, .xlsm, .csv, .pdf.",
+      "BAD_TYPE": "Format non pris en charge. Acceptés : .xlsx, .xlsm, .csv, .pdf, .eml, .txt.",
       "TOO_BIG": "Le fichier dépasse 25 Mo.",
       "UPLOADED": "{{name}} ajouté",
       "UPLOAD_ERROR": "Impossible d’envoyer le fichier.",
@@ -354,7 +354,15 @@
       "ADMIN_ONLY": "Seuls les administrateurs peuvent enregistrer un changement de paramétrage.",
       "CONFIRM": "Confirmer et enregistrer",
       "ACTIVE": "Active",
-      "EMPTY_SHEET": "Aucune ligne dans cette feuille."
+      "EMPTY_SHEET": "Aucune ligne dans cette feuille.",
+      "REASON": "Motif ou origine de la demande",
+      "REASON_HINT": "Par exemple : courriel du métier du 10/12, nouveau responsable de section",
+      "EDIT_ROW": "Modifier une règle",
+      "ADD_ROW": "Ajouter une règle",
+      "PREVIEW_CHANGE": "Voir le changement",
+      "ACTIVATE": "Activer",
+      "DEACTIVATE": "Désactiver",
+      "ORDER_TITLE": "Dans quel ordre ces règles s’appliquent-elles ?"
     }
   }
 }

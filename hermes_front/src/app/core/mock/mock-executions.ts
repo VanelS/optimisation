@@ -799,6 +799,7 @@ export const executionsMocks: MockRoute[] = [
         judgment: String(b.judgment),
         reason: b.reason,
         author: b.author,
+        reason_category: b.reason_category ?? null,
         created_at: now,
         revoked_at: null,
         control_version_at_disposition: run.control_version,

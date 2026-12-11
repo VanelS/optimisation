@@ -19,9 +19,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
 from app.api.deps import AppContext, context
-from app.api.schemas import EvidenceFileRead, EvidenceListResponse
+from app.api.schemas import EvidenceFileRead, EvidenceListResponse, EvidenceTextRead
 from app.core.database import get_connection
 from app.core.utils_io import InvalidIdentifierError, PathOutsideScopeError, confine, validate_identifier
+from app.services import evidence_text as evidence_reader
 from app.services.auth.security import get_current_user
 from app.services.history_store import append_event, occurrence_id
 
@@ -35,7 +36,8 @@ router = APIRouter(
 
 Context = Annotated[AppContext, Depends(context)]
 
-EVIDENCE_SUFFIXES = frozenset({".xlsx", ".xlsm", ".csv", ".pdf"})
+# .eml et .txt : un courriel ou une note qui explique un résultat (NXHMD75-3142).
+EVIDENCE_SUFFIXES = frozenset({".xlsx", ".xlsm", ".csv", ".pdf", ".eml", ".txt"})
 MAX_EVIDENCE_MB = 25.0
 
 # Nom de fichier sûr : mêmes règles que inputs.py (whitelist, pas de blacklist)
@@ -46,6 +48,8 @@ _CONTENT_TYPE_MAP: dict[str, str] = {
     ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
     ".csv": "text/csv",
     ".pdf": "application/pdf",
+    ".eml": "message/rfc822",
+    ".txt": "text/plain",
 }
 
 
@@ -235,6 +239,27 @@ async def upload_evidence(
     )
     conn.commit()
     return result
+
+
+@router.get("/{filename}/text", response_model=EvidenceTextRead, status_code=status.HTTP_200_OK)
+def evidence_text(ctx: Context, control_id: str, filename: str) -> dict[str, Any]:
+    """Le texte d'une pièce jointe, pour la donner en contexte à l'assistant.
+
+    Coupé à `MAX_CHARS` caractères (`truncated` le signale). Un document illisible est
+    une erreur, jamais un texte vide : l'utilisateur doit savoir qu'il n'a pas été lu.
+    """
+    path = _resolve_filename(_evidence_dir(ctx, control_id), filename)
+    if not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Fichier introuvable : {filename!r}.")
+    try:
+        text = evidence_reader.extract(path).strip()
+    except Exception as exc:  # noqa: BLE001 — classeur ou PDF corrompu, protégé, etc.
+        logger.warning("Pièce jointe illisible : %s / %s (%s)", control_id, path.name, exc)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Le contenu de {path.name} ne peut pas être lu."
+        ) from exc
+    limit = evidence_reader.MAX_CHARS
+    return {"name": path.name, "text": text[:limit], "truncated": len(text) > limit}
 
 
 @router.get("/{filename}", status_code=status.HTTP_200_OK)
