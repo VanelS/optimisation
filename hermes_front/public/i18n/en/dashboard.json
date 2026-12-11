@@ -90,6 +90,8 @@
         "KO_TO_JUDGE": "KO to judge",
         "TO_VALIDATE": "To validate"
       },
+      "OVERVIEW_HIDE": "Hide milestones and summary",
+      "OVERVIEW_SHOW": "Show milestones and summary",
       "PROGRESS_TITLE": "Progress",
       "PROGRESS_SUB": "{{done}} of {{planned}} occurrences done",
       "PROGRESS": {

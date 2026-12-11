@@ -23,8 +23,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, catchError, forkJoin, of, switchMap, tap } from 'rxjs';
 import { Api } from '../../core/api';
 import { FilterAction, ParsedAssistantMessage, SettingsAction, parseAssistantMessage } from '../../core/assistant-blocks';
-import { ChatContextSummary, serializeChatContext } from '../../core/chat-context';
-import { ControlVersionResponse, ExecutionDetail, RuleSummary } from '../../core/models';
+import { ChatContextSummary, ChatDocument, serializeChatContext } from '../../core/chat-context';
+import { ControlVersionResponse, EvidenceFile, ExecutionDetail, RuleSummary } from '../../core/models';
 import { PageContextService } from '../../core/page-context.service';
 import { ToastService } from '../../core/toast.service';
 import { FORMAT_PIPES } from '../format.pipes';
@@ -73,6 +73,8 @@ interface ResultsOnScreen {
 const DOCK_KEY = 'hermes.assistant.docked';
 const RIGHT_CLASS = 'assistant-docked-right';
 const SETTINGS_CONTROL = 'section_setting';
+/** Each document adds up to 12,000 characters to every question. */
+const MAX_DOCUMENTS = 5;
 
 let nextId = 0;
 
@@ -168,6 +170,14 @@ export class ExecutionChat {
   });
   protected readonly mode = signal<ChatMode>('contextuel');
 
+  // Evidence documents: the user ticks the ones the assistant may read, and sees which ones are in use.
+  protected readonly maxDocuments = MAX_DOCUMENTS;
+  protected readonly evidenceFiles = signal<EvidenceFile[]>([]);
+  protected readonly documents = signal<ChatDocument[]>([]);
+  protected readonly documentLoading = signal<string | null>(null);
+  private readonly evidenceControl = computed(() => this.controlId() ?? this.execution()?.control_id ?? null);
+  private evidenceLoadedFor: string | null = null;
+
   // Conversations
   protected readonly conversations = signal<ChatConversationSummary[]>([]);
   protected readonly historyLoading = signal(false);
@@ -212,6 +222,50 @@ export class ExecutionChat {
         if (run !== this.loadedRun) this.reset(run);
       });
     });
+    effect(() => {
+      const control = this.evidenceControl();
+      // Reopening the panel on the same control keeps the documents already ticked.
+      if (!this.active() || control === this.evidenceLoadedFor) return;
+      this.evidenceLoadedFor = control;
+      untracked(() => {
+        this.documents.set([]);
+        this.evidenceFiles.set([]);
+        if (!control) return;
+        this.api
+          .listEvidence(control)
+          .pipe(
+            catchError(() => of(null)),
+            takeUntilDestroyed(this.destroyRef),
+          )
+          .subscribe((res) => control === this.evidenceControl() && this.evidenceFiles.set(res?.files ?? []));
+      });
+    });
+  }
+
+  // ---------- Evidence documents ----------
+  protected isChosen(name: string): boolean {
+    return this.documents().some((d) => d.name === name);
+  }
+  /** Ticking a document reads its text once; unticking takes it out of the next questions. */
+  protected toggleDocument(name: string): void {
+    const control = this.evidenceControl();
+    if (this.isChosen(name)) return this.documents.update((list) => list.filter((d) => d.name !== name));
+    if (!control || this.documents().length >= MAX_DOCUMENTS) return;
+    this.documentLoading.set(name);
+    this.api
+      .getEvidenceText(control, name)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => {
+          this.documentLoading.set(null);
+          this.documents.update((list) => [...list, doc]);
+        },
+        error: (e: HttpErrorResponse) => {
+          this.documentLoading.set(null);
+          const detail: unknown = e.error?.detail;
+          this.toast.error(typeof detail === 'string' ? detail : 'CHAT.DOCS.ERROR');
+        },
+      });
   }
 
   // ---------- Panel ----------
@@ -481,6 +535,7 @@ export class ExecutionChat {
       rules: this.rules(),
       summary: this.summary(),
       page: this.pageContext.snapshot(),
+      documents: this.documents(),
     });
   }
 

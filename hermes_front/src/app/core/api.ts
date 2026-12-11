@@ -64,9 +64,14 @@ export class Api {
   getControl(id: string): Observable<ControlSummary> {
     return this.http.get<ControlSummary>(`${this.base}/controls/${enc(id)}`);
   }
-  getHistory(id: string, cursor?: string | null): Observable<HistoryResponse> {
+  /** `section`: events that concern that section code; `actions`: comma-separated action types. */
+  getHistory(
+    id: string,
+    cursor?: string | null,
+    filters: { section?: string; actions?: string } = {},
+  ): Observable<HistoryResponse> {
     return this.http.get<HistoryResponse>(`${this.base}/controls/${enc(id)}/history`, {
-      params: toParams({ cursor }),
+      params: toParams({ cursor, ...filters }),
     });
   }
   getVersion(id: string, version: string): Observable<Json> {
@@ -136,7 +141,12 @@ export class Api {
   }
   saveReferenceTables(
     id: string,
-    body: { tables: Record<string, Record<string, string>[]>; base_version: string | null; make_champion: boolean },
+    body: {
+      tables: Record<string, Record<string, string>[]>;
+      base_version: string | null;
+      make_champion: boolean;
+      reason?: string;
+    },
   ): Observable<ControlVersionResponse> {
     return this.http.post<ControlVersionResponse>(`${this.base}/controls/${enc(id)}/reference-tables`, body);
   }
@@ -189,6 +199,12 @@ export class Api {
   }
   listEvidence(id: string): Observable<EvidenceListResponse> {
     return this.http.get<EvidenceListResponse>(`${this.base}/controls/${enc(id)}/evidence`);
+  }
+  /** A document's text (cut to 12,000 characters), to give it to the assistant as context. */
+  getEvidenceText(id: string, filename: string): Observable<{ name: string; text: string; truncated: boolean }> {
+    return this.http.get<{ name: string; text: string; truncated: boolean }>(
+      `${this.base}/controls/${enc(id)}/evidence/${enc(filename)}/text`,
+    );
   }
   uploadEvidence(id: string, file: File): Observable<EvidenceFile> {
     const form = new FormData();
@@ -321,6 +337,7 @@ export class Api {
       direction?: 'asc' | 'desc';
       filters?: string;
       ko_rules?: string;
+      exact?: boolean;
     } = {},
   ): Observable<T> {
     return this.http.get<T>(`${this.base}/executions/${enc(runId)}/section-setting-results/${enc(viewKey)}`, {
@@ -331,7 +348,15 @@ export class Api {
   exportSectionSettingRows(
     runId: string,
     viewKey: string,
-    params: { search?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: string; ko_rules?: string; keys?: string } = {},
+    params: {
+      search?: string;
+      sort?: string;
+      direction?: 'asc' | 'desc';
+      filters?: string;
+      ko_rules?: string;
+      keys?: string;
+      exact?: boolean;
+    } = {},
   ): Observable<Blob> {
     return this.http.get(`${this.base}/executions/${enc(runId)}/section-setting-results/${enc(viewKey)}/export`, {
       params: toParams(params),

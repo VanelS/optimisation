@@ -33,6 +33,32 @@ export interface ReferenceTablesPreview {
 
 export const ACTIVE_COLUMN = 'Active';
 
+/** A row operation, as POST /controls/{id}/reference-tables/preview takes them (`operations`). */
+export interface ReferenceOperation {
+  sheet: string;
+  op: 'add' | 'update' | 'deactivate' | 'activate';
+  /** Column → value designating the ONE row an update or (de)activation applies to. */
+  match?: ReferenceRow;
+  row?: ReferenceRow;
+}
+
+/** Every column of a row: the criteria that designate it, and it alone. */
+export const matchOf = (columns: string[], row: ReferenceRow): ReferenceRow =>
+  Object.fromEntries(columns.map((c) => [c, row[c] ?? '']));
+
+/** The operation that turns `original` into `values`: an addition without an original, null when nothing changed. */
+export function rowOperation(
+  sheet: string,
+  columns: string[],
+  original: ReferenceRow | null,
+  values: ReferenceRow,
+): ReferenceOperation | null {
+  const clean = Object.fromEntries(columns.map((c) => [c, (values[c] ?? '').trim()]));
+  if (!original) return Object.values(clean).some(Boolean) ? { sheet, op: 'add', row: clean } : null;
+  const changed = Object.fromEntries(columns.filter((c) => clean[c] !== (original[c] ?? '')).map((c) => [c, clean[c]]));
+  return Object.keys(changed).length ? { sheet, op: 'update', match: matchOf(columns, original), row: changed } : null;
+}
+
 /** "Service: HP · Mode: Force" for the given columns (or every non-empty one), skipping blanks. */
 export function describeRow(row: ReferenceRow | null, columns?: string[]): string {
   if (!row) return '';

@@ -666,6 +666,7 @@ class NewDisposition:
     run_id: str
     valid_from_period: str | None = None
     valid_until_period: str | None = None
+    reason_category: str | None = None
 def create_disposition(path: Path, disposition: NewDisposition) -> dict[str, Any]:
     """Enregistre un jugement.
     La clé porte `rule_name` : une filiale dont on a accepté l'écart de 12 % en
@@ -678,7 +679,8 @@ def create_disposition(path: Path, disposition: NewDisposition) -> dict[str, Any
             path,
             "INSERT INTO dispositions (disposition_id, control_id, identity_key, rule_name, "
             "judgment, reason, author, created_at, control_version_at_disposition, "
-            "run_id_at_disposition, valid_from_period, valid_until_period) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "run_id_at_disposition, valid_from_period, valid_until_period, reason_category) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 disposition.disposition_id,
                 disposition.control_id,
@@ -692,6 +694,7 @@ def create_disposition(path: Path, disposition: NewDisposition) -> dict[str, Any
                 disposition.run_id,
                 disposition.valid_from_period,
                 disposition.valid_until_period,
+                disposition.reason_category,
             ),
         )
     except sqlite3.IntegrityError as err:

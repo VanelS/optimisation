@@ -301,6 +301,8 @@ class ReferenceTablesSaveRequest(Body):
     tables: dict[str, list[dict[str, str]]]
     base_version: str | None = None
     make_champion: bool = True
+    reason: str | None = Field(default=None, max_length=500)
+    """Motif ou origine de la demande de modification, conservé dans l'historique."""
 class SetChampionRequest(Body):
     """PUT /api/controls/{id}/champion — bascule du champion."""
     version: str
@@ -430,6 +432,8 @@ class DispositionRequest(Body):
     judgment: Literal["accepted", "rejected", "to_follow"]
     reason: str = Field(min_length=1, max_length=2000)
     author: str = Field(min_length=1, max_length=200)
+    reason_category: Literal["incorrect_data", "obsolete_rule", "authorised_exception"] | None = None
+    """Pourquoi : la donnée est fausse, la règle n'est plus à jour, ou l'écart est une exception autorisée."""
 class DispositionResponse(Body):
     """Une disposition active."""
     disposition_id: str
@@ -445,6 +449,7 @@ class DispositionResponse(Body):
     run_id_at_disposition: str
     valid_from_period: str | None = None
     valid_until_period: str | None = None
+    reason_category: str | None = None
 # ---------------------------------------------------------------------------
 # Règles de catégorisation — CRUD + toggle
 # ---------------------------------------------------------------------------
@@ -957,7 +962,12 @@ class EvidenceFileRead(Body):
     name: str
     size: int
     modified_at: str
-    content_type: str  # "xlsx" | "xlsm" | "csv" | "pdf"
+    content_type: str  # "xlsx" | "xlsm" | "csv" | "pdf" | "eml" | "txt"
+class EvidenceTextRead(Body):
+    """Réponse de `GET /api/controls/{id}/evidence/{filename}/text`."""
+    name: str
+    text: str
+    truncated: bool
 class EvidenceListResponse(Body):
     """Réponse de `GET /api/controls/{id}/evidence`."""
     files: list[EvidenceFileRead]

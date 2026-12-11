@@ -13,7 +13,7 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, Subscription, catchError, of } from 'rxjs';
 import { Api } from '../../../core/api';
@@ -24,6 +24,7 @@ import {
   RuleSummary,
   StepProgress,
 } from '../../../core/models';
+import { UrlStateService } from '../../../services/url-state.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { ExecutionChat } from '../../../shared/execution-chat/execution-chat';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
@@ -96,6 +97,9 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
 export class ExecutionDetail {
   protected readonly api = inject(Api);
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
+  /** Back to where the user came from, not always the executions list. */
+  protected readonly backUrl = inject(Router).parseUrl(inject(UrlStateService).executionBackUrl());
+  protected readonly backLabel = this.backUrl.toString().startsWith('/executions') ? 'NAV.EXECUTIONS' : 'COMMON.BACK';
 
   /** Bound from the `:runId` route parameter. */
   readonly runId = input.required<string>();

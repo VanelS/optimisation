@@ -12,7 +12,7 @@ import { ControlDetailStore } from '../control-detail.store';
 import { errorDetail } from './pane-utils';
 
 /** Mirrors hermes_back evidence.py (EVIDENCE_SUFFIXES, MAX_EVIDENCE_MB). */
-export const EVIDENCE_EXTENSIONS = ['.xlsx', '.xlsm', '.csv', '.pdf'];
+export const EVIDENCE_EXTENSIONS = ['.xlsx', '.xlsm', '.csv', '.pdf', '.eml', '.txt'];
 export const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 
 @Component({

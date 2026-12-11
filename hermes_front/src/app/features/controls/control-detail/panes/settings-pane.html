@@ -28,11 +28,54 @@
     </section>
   }
 
+  @if (editing(); as e) {
+    <form class="settings-preview" (submit)="$event.preventDefault(); submitEdit()">
+      <h3 class="eyebrow">
+        {{ (e.original ? 'CONTROLS.SETTINGS.EDIT_ROW' : 'CONTROLS.SETTINGS.ADD_ROW') | translate }} · {{ e.sheet }}
+      </h3>
+      <div class="form-grid">
+        @for (c of e.columns; track c) {
+          @let value = e.values[c];
+          <label class="field">
+            <span>{{ c }}</span>
+            @if (choices(c, value); as list) {
+              <select class="input" (change)="setCell(c, $event)">
+                @for (o of list; track o) {
+                  <option [value]="o" [selected]="o === value">{{ o || '—' }}</option>
+                }
+              </select>
+            } @else {
+              <input class="input" maxlength="300" [value]="value" (input)="setCell(c, $event)" />
+            }
+          </label>
+        }
+      </div>
+      <div class="row settings-edit-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" (click)="editing.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="submit" class="btn btn-sm btn-primary" [disabled]="importing()">
+          {{ 'CONTROLS.SETTINGS.PREVIEW_CHANGE' | translate }}
+        </button>
+      </div>
+    </form>
+  }
+
+  <details class="settings-order">
+    <summary>{{ 'CONTROLS.SETTINGS.ORDER_TITLE' | translate }}</summary>
+    <p class="muted">{{ 'PLANNING.SS.HELP.DEFAULT_RULE' | translate }}</p>
+  </details>
+
   @for (sheet of sheets(); track sheet.name) {
     <section class="settings-sheet">
       <h3>
         {{ sheet.name }}
         <span class="chip mono">{{ sheet.rows.length | hNumber }}</span>
+        @if (canEdit()) {
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" (click)="startEdit(sheet.name, sheet.columns, null)">
+            <hermes-icon name="plus" [size]="13" />{{ 'CONTROLS.SETTINGS.ADD_ROW' | translate }}
+          </button>
+        }
       </h3>
       @if (!sheet.rows.length) {
         <p class="empty">{{ 'CONTROLS.SETTINGS.EMPTY_SHEET' | translate }}</p>
@@ -45,6 +88,9 @@
                   <th scope="col">{{ c }}</th>
                 }
                 <th scope="col">{{ 'CONTROLS.SETTINGS.ACTIVE' | translate }}</th>
+                @if (canEdit()) {
+                  <th scope="col">{{ 'COMMON.ACTIONS' | translate }}</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -54,6 +100,17 @@
                     <td>{{ row[c] }}</td>
                   }
                   <td>{{ (row[active] === 'False' ? 'COMMON.NO' : 'COMMON.YES') | translate }}</td>
+                  @if (canEdit()) {
+                    <td class="nowrap">
+                      <button type="button" class="link-btn" (click)="startEdit(sheet.name, sheet.columns, row)">
+                        {{ 'COMMON.EDIT' | translate }}
+                      </button>
+                      ·
+                      <button type="button" class="link-btn" [disabled]="importing()" (click)="toggleActive(sheet.name, sheet.columns, row)">
+                        {{ (row[active] === 'False' ? 'CONTROLS.SETTINGS.ACTIVATE' : 'CONTROLS.SETTINGS.DEACTIVATE') | translate }}
+                      </button>
+                    </td>
+                  }
                 </tr>
               }
             </tbody>

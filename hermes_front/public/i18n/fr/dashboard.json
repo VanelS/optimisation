@@ -90,6 +90,8 @@
         "KO_TO_JUDGE": "KO à juger",
         "TO_VALIDATE": "À valider"
       },
+      "OVERVIEW_HIDE": "Masquer les jalons et la synthèse",
+      "OVERVIEW_SHOW": "Afficher les jalons et la synthèse",
       "PROGRESS_TITLE": "Avancement",
       "PROGRESS_SUB": "{{done}} occurrences terminées sur {{planned}}",
       "PROGRESS": {

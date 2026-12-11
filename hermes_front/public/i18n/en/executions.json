@@ -277,6 +277,18 @@
     "SAVED": "Judgement recorded for {{count}} row(s)",
     "OUTCOME": "{{ok}} recorded, {{conflicts}} already judged, {{failed}} failed.",
     "OUTCOME_CONFLICT": "Rows already judged by someone else were left untouched.",
-    "DRAFT_LABEL": "Judgement in progress"
+    "DRAFT_LABEL": "Judgement in progress",
+    "CATEGORY": "Type of reason",
+    "CAT": {
+      "none": "Not specified",
+      "incorrect_data": "Incorrect data",
+      "obsolete_rule": "Obsolete rule",
+      "authorised_exception": "Authorised exception"
+    },
+    "CAT_HINT": {
+      "incorrect_data": "The rule is right: the section is set up wrong in the source and has to be corrected there.",
+      "obsolete_rule": "The data is right: the rule no longer reflects the business and has to be updated.",
+      "authorised_exception": "The rule still holds, but the business allows this section to be handled differently."
+    }
   }
 }

@@ -277,6 +277,18 @@
     "SAVED": "Jugement enregistré pour {{count}} ligne(s)",
     "OUTCOME": "{{ok}} enregistrée(s), {{conflicts}} déjà jugée(s), {{failed}} en échec.",
     "OUTCOME_CONFLICT": "Les lignes déjà jugées par quelqu'un d'autre n'ont pas été modifiées.",
-    "DRAFT_LABEL": "Jugement en cours"
+    "DRAFT_LABEL": "Jugement en cours",
+    "CATEGORY": "Type de motif",
+    "CAT": {
+      "none": "Non précisé",
+      "incorrect_data": "Donnée incorrecte",
+      "obsolete_rule": "Règle obsolète",
+      "authorised_exception": "Exception autorisée"
+    },
+    "CAT_HINT": {
+      "incorrect_data": "La règle est juste : la section est mal paramétrée dans la source et doit y être corrigée.",
+      "obsolete_rule": "La donnée est juste : la règle ne reflète plus le métier et doit être mise à jour.",
+      "authorised_exception": "La règle reste valable, mais le métier autorise un traitement différent pour cette section."
+    }
   }
 }

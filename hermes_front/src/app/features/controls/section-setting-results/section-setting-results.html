@@ -156,6 +156,10 @@
             (input)="onSearch($event)"
           />
         </label>
+        <label class="exact small" [attr.title]="'PLANNING.SS.EXACT_HINT' | translate">
+          <input type="checkbox" [checked]="exact()" (change)="setExact($any($event.target).checked)" />
+          {{ 'PLANNING.SS.EXACT' | translate }}
+        </label>
         @if (hasFilters()) {
           <button type="button" class="btn btn-sm btn-ghost" (click)="clearFilters()">
             <hermes-icon name="x" [size]="13" />{{ 'PLANNING.SS.CLEAR_FILTERS' | translate }}
@@ -226,7 +230,8 @@
         <app-spinner [overlay]="true" />
       } @else {
         @let p = page()!;
-        <div class="table-wrap" [class.busy]="dataLoading()" [attr.aria-busy]="dataLoading()">
+        <ng-container *ngTemplateOutlet="pagerTpl; context: { $implicit: true }" />
+        <div class="table-wrap" hermesTopScroll [class.busy]="dataLoading()" [attr.aria-busy]="dataLoading()">
           <table class="table" [class.selectable]="selectable()">
             <thead>
               <tr>
@@ -353,23 +358,27 @@
             [message]="hasFilters() ? 'PLANNING.SS.EMPTY_FILTERED' : 'PLANNING.SS.EMPTY_VIEW'"
           />
         }
-        @if (pager(); as pg) {
-          @if (pg.pages > 1) {
-            <nav class="pager" [attr.aria-label]="'PLANNING.SS.PAGINATION' | translate">
-              <button type="button" class="btn btn-sm" [disabled]="pg.page <= 1 || dataLoading()" (click)="goTo(offset() - pageSize)">
-                <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
-              </button>
-              <span class="muted small">{{ 'COMMON.PAGE_OF' | translate: { page: pg.page, total: pg.pages } }}</span>
-              <button type="button" class="btn btn-sm" [disabled]="pg.page >= pg.pages || dataLoading()" (click)="goTo(offset() + pageSize)">
-                {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
-              </button>
-            </nav>
-          }
-        }
+        <ng-container *ngTemplateOutlet="pagerTpl" />
       }
     </section>
   </div>
 }
+
+<ng-template #pagerTpl let-top>
+  @if (pager(); as pg) {
+    @if (pg.pages > 1) {
+      <nav class="pager" [class.top]="top" [attr.aria-label]="'PLANNING.SS.PAGINATION' | translate">
+        <button type="button" class="btn btn-sm" [disabled]="pg.page <= 1 || dataLoading()" (click)="goTo(offset() - pageSize)">
+          <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
+        </button>
+        <span class="muted small">{{ 'COMMON.PAGE_OF' | translate: { page: pg.page, total: pg.pages } }}</span>
+        <button type="button" class="btn btn-sm" [disabled]="pg.page >= pg.pages || dataLoading()" (click)="goTo(offset() + pageSize)">
+          {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
+        </button>
+      </nav>
+    }
+  }
+</ng-template>
 
 <ng-template #ruleList let-rules>
   <ul class="rules">

@@ -83,18 +83,8 @@
   }
 </section>
 
-@if (suggesting()) {
-  <hermes-rule-suggestion-chat
-    [controlId]="store.controlId()"
-    [version]="champion"
-    (versionCreated)="onVersionCreated($event)"
-    (closed)="suggesting.set(false)"
-  />
-} @else {
-  <button type="button" class="btn btn-primary fab" (click)="suggesting.set(true)">
-    <hermes-icon name="sparkles" [size]="14" />{{ 'CONTROLS.VERSIONS.SUGGEST_RULES' | translate }}
-  </button>
-}
+<!-- The chat brings its own button: a second one here made the panel open on the second click only. -->
+<hermes-rule-suggestion-chat [controlId]="store.controlId()" [version]="champion" (versionCreated)="onVersionCreated($event)" />
 
 @if (pending(); as p) {
   <hermes-confirm-dialog

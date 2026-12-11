@@ -23,6 +23,8 @@ import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
+import { TopScrollDirective } from '../../../shared/top-scroll.directive';
+import { ruleCauses } from './rule-causes';
 import {
   SSColumnMeta,
   SSDataPage,
@@ -43,7 +45,15 @@ type Sort = { col: string; dir: 'asc' | 'desc' };
 /** Results of a section_setting run: summary, the control families, then the server-paginated detail (search, filters, sort, rule diagnostics). */
 @Component({
   selector: 'hermes-section-setting-results',
-  imports: [NgTemplateOutlet, TranslatePipe, IconComponent, EmptyStateComponent, SpinnerComponent, ...FORMAT_PIPES],
+  imports: [
+    NgTemplateOutlet,
+    TranslatePipe,
+    IconComponent,
+    EmptyStateComponent,
+    SpinnerComponent,
+    TopScrollDirective,
+    ...FORMAT_PIPES,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './section-setting-results.html',
   styleUrl: './section-setting-results.scss',
@@ -72,6 +82,8 @@ export class SectionSettingResults {
   protected readonly filterText = signal<Partial<Record<string, string>>>({});
   private readonly search = signal('');
   private readonly filters = signal<Record<string, string>>({});
+  /** Filters and search keep only the cells equal to the term, instead of those containing it. */
+  protected readonly exact = signal(false);
   private readonly sortOverride = signal<Sort | null>(null);
   protected readonly offset = signal(0);
   private readonly reloadTick = signal(0);
@@ -142,6 +154,7 @@ export class SectionSettingResults {
     search: this.search(),
     filters: this.filters(),
     koRules: this.koRules().join(','),
+    exact: this.exact(),
     sort: this.sortOverride(),
     offset: this.offset(),
     tick: this.reloadTick(),
@@ -214,6 +227,7 @@ export class SectionSettingResults {
               direction: q.sort?.dir,
               filters: Object.keys(q.filters).length ? JSON.stringify(q.filters) : undefined,
               ko_rules: q.koRules || undefined,
+              exact: q.exact || undefined,
             })
             .pipe(
               map((page) => ({ page, err: null })),
@@ -249,6 +263,7 @@ export class SectionSettingResults {
               failing_rule_filter: this.koRules(),
               search: this.search() || null,
               column_filters: this.filters(),
+              exact_match: this.exact(),
               rows_matching: page.total,
               sections_on_page: page.rows.map((r) => this.keyOf(r)).filter(Boolean),
               selected_count: this.selectedCount(),
@@ -344,6 +359,10 @@ export class SectionSettingResults {
     this.filterText.update((f) => ({ ...f, [col]: value }));
     this.debounce();
   }
+  protected setExact(on: boolean): void {
+    this.exact.set(on);
+    this.resetPaging();
+  }
   protected clearFilters(): void {
     clearTimeout(this.timer);
     this.searchText.set('');
@@ -409,6 +428,7 @@ export class SectionSettingResults {
         direction: q.sort?.dir,
         filters: Object.keys(q.filters).length ? JSON.stringify(q.filters) : undefined,
         ko_rules: q.koRules || undefined,
+        exact: q.exact || undefined,
         keys: this.allFiltered() ? undefined : [...this.selected()].join(','),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -483,8 +503,13 @@ export class SectionSettingResults {
   /** A business sentence when one exists for this rule and status, else the back end's detail. */
   protected explain(r: SSRuleDiag): string {
     const k = `PLANNING.SS.EXPLAIN.${r.rule_id}.${r.status}`;
-    const text = this.translate.instant(k, { actual: r.actual || '—', expected: r.expected || '—' }) as string;
-    return text && text !== k ? text : r.detail;
+    const params = { actual: r.actual || '—', expected: r.expected || '—' };
+    const text = this.translate.instant(k, params) as string;
+    if (text && text !== k) return text;
+    // Otherwise sentence by sentence: a known cause in business words, an unknown message as it is.
+    return ruleCauses(r.detail)
+      .map(({ part, cause }) => (cause ? (this.translate.instant(`PLANNING.SS.CAUSE.${cause}`, params) as string) : part))
+      .join(' ');
   }
 
   protected label(prefix: string, key: string, fallback: string): string {

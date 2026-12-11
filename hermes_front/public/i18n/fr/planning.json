@@ -111,7 +111,8 @@
         "disposition_revoked": "Jugement révoqué",
         "export_excel": "Export Excel",
         "artifact_downloaded": "Artefact téléchargé",
-        "assistant_execution_submitted": "Exécution via l’assistant"
+        "assistant_execution_submitted": "Exécution via l’assistant",
+        "reference_tables_updated": "Paramétrage modifié"
       },
       "RESULTS": {
         "succeeded": "Réussi",
@@ -119,7 +120,21 @@
         "submitted": "Soumis",
         "completed": "Terminé",
         "interrupted": "Interrompu"
-      }
+      },
+      "FILTER_SECTION": "Section",
+      "FILTER_SECTION_HINT": "Code de section…",
+      "FILTER_KIND": "Type d’événement",
+      "KIND": {
+        "all": "Tous les événements",
+        "settings": "Modifications du paramétrage",
+        "decisions": "Décisions sur les anomalies",
+        "versions": "Versions des règles"
+      },
+      "EMPTY_FILTERED": "Aucun événement ne correspond à ces filtres.",
+      "DETAIL": "Détail de la modification",
+      "REASON": "Motif ou origine de la demande",
+      "NO_REASON": "Non renseigné",
+      "DECISION": "Décision"
     },
     "SS": {
       "META_ERROR": "Les résultats de cette exécution ne sont pas disponibles.",
@@ -135,6 +150,8 @@
       "LEGEND_COMPUTED": "Valeur calculée",
       "GROUPS_LABEL": "Groupes de résultats",
       "VIEWS_LABEL": "Vues",
+      "EXACT": "Correspondance exacte",
+      "EXACT_HINT": "Les filtres et la recherche ne gardent que les cellules égales au terme, pas celles qui le contiennent.",
       "SEARCH": "Rechercher dans toutes les colonnes…",
       "CLEAR_FILTERS": "Effacer les filtres",
       "RANGE": "Lignes {{from}}–{{to}} sur {{total}}",
@@ -200,6 +217,17 @@
         "unit_mgr_authorized": {
           "KO": "Le responsable d’unité ({{actual}}) ne figure pas dans la liste autorisée ({{expected}})."
         }
+      },
+      "CAUSE": {
+        "MGR_MISSING": "Aucun responsable n’est renseigné pour cette section (valeur vide ou provisoire).",
+        "MGR_NOT_FOUND": "{{actual}} est introuvable dans le référentiel RPG FDI : le contrôle ne peut pas conclure.",
+        "MGR_OUT": "{{actual}} est sorti d’après le référentiel RPG et doit être remplacé.",
+        "MGR_BAD_STATUS": "{{actual}} a un statut inattendu dans le référentiel RPG.",
+        "FIN_SYNTHESIS": "La coche financement ne correspond pas à l’activité de financement renseignée pour la section.",
+        "FIN_SERVICE": "La section est cochée financement alors que son service n’est pas un service CMF.",
+        "FIN_BU3_TICKED": "La règle de paramétrage de sa Business unit 3 attend une section cochée financement.",
+        "FIN_BU3_UNTICKED": "La règle de paramétrage de sa Business unit 3 attend une section non cochée financement.",
+        "FIN_NO_RULE": "Aucune règle de financement n’est paramétrée pour cette Business unit 3 : le paramétrage est à compléter."
       },
       "HELP": {
         "TITLE": "Comment le résultat est-il calculé ?",

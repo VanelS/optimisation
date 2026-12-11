@@ -114,7 +114,7 @@
       "ADD": "Add file",
       "UPLOADING": "Uploading…",
       "DROP": "Drop a file here or click to browse",
-      "FORMATS": ".xlsx, .xlsm, .csv, .pdf — 25 MB max",
+      "FORMATS": ".xlsx, .xlsm, .csv, .pdf, .eml, .txt — 25 MB max",
       "LOAD_ERROR": "Could not load the evidence files.",
       "EMPTY": "No evidence attached to this control.",
       "NAME": "File",
@@ -124,7 +124,7 @@
       "DELETE": "Delete {{name}}",
       "DELETE_TITLE": "Delete this file?",
       "DELETE_MESSAGE": "{{name}} will be permanently removed from this control.",
-      "BAD_TYPE": "Unsupported format. Accepted: .xlsx, .xlsm, .csv, .pdf.",
+      "BAD_TYPE": "Unsupported format. Accepted: .xlsx, .xlsm, .csv, .pdf, .eml, .txt.",
       "TOO_BIG": "The file exceeds 25 MB.",
       "UPLOADED": "{{name}} added",
       "UPLOAD_ERROR": "Could not upload the file.",
@@ -354,7 +354,15 @@
       "ADMIN_ONLY": "Only administrators can save a settings change.",
       "CONFIRM": "Confirm and save",
       "ACTIVE": "Active",
-      "EMPTY_SHEET": "No row in this sheet."
+      "EMPTY_SHEET": "No row in this sheet.",
+      "REASON": "Reason or origin of the request",
+      "REASON_HINT": "For example: email from the business of 10/12, new section manager",
+      "EDIT_ROW": "Edit a rule",
+      "ADD_ROW": "Add a rule",
+      "PREVIEW_CHANGE": "Preview the change",
+      "ACTIVATE": "Activate",
+      "DEACTIVATE": "Deactivate",
+      "ORDER_TITLE": "In which order are these rules applied?"
     }
   }
 }

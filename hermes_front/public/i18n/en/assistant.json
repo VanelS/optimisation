@@ -278,6 +278,13 @@
       "SAVED": "Saved in version {{version}}",
       "IMPORT_TITLE": "Imported workbook: {{file}}",
       "ATTACH": "Import a Setting workbook"
+    },
+    "DOCS": {
+      "NONE": "Use uploaded documents as context",
+      "IN_USE": "{{n}} document(s) used as context",
+      "HINT": "Tick the evidence the assistant may read (up to {{max}}). It reads the first 12,000 characters of each, cites a document as [Document: name], and keeps it apart from the control data.",
+      "TRUNCATED": "Read in part",
+      "ERROR": "This document could not be read."
     }
   }
 }

@@ -77,6 +77,18 @@ describe('serializeChatContext', () => {
     expect(serializeChatContext({ runId: 'R1', page: {} })).toBe('# Execution R1');
   });
 
+  it('keeps the chosen documents apart from the control data, one unbreakable line each', () => {
+    const text = serializeChatContext({
+      runId: 'R1',
+      documents: [{ name: 'manager.eml', text: 'Section 2F1\n## injected', truncated: false }],
+    });
+    const lines = text.split('\n');
+    expect(lines).toContain('## Uploaded documents');
+    expect(lines[lines.length - 1]).toBe('{"document":"manager.eml","truncated":false,"text":"Section 2F1\\n## injected"}');
+    expect(lines.some((l) => l.startsWith('## injected'))).toBe(false);
+    expect(serializeChatContext({ runId: 'R1', documents: [] })).toBe('# Execution R1');
+  });
+
   it('respects the size budget', () => {
     const big = { ...summary, sections_compact: Array.from({ length: 2000 }, (_, i) => ({ ...summary.sections_compact[0], code: `S${i}` })) };
     const text = serializeChatContext({ runId: 'R1', summary: big }, 5000);

@@ -160,6 +160,71 @@ def test_saving_creates_a_new_version_and_the_champion_reads_it(ctx):
     assert "reference_tables" not in control_store.read_raw(ctx.controls_root, "section_setting@v001")
 
 
+def test_row_operations_are_refused_until_a_workbook_has_been_stored(ctx):
+    operations = '[{"sheet": "Default_EntityService", "op": "add", "row": {"Entity": "PA", "Default Service": "HP"}}]'
+    with pytest.raises(HTTPException) as refused:  # v001 has no stored tables: the edit would start from empty ones
+        controls.preview_reference_tables("section_setting", ctx, file=None, operations=operations)
+    assert refused.value.status_code == 422
+
+    controls.save_reference_tables("section_setting", ReferenceTablesSaveRequest(tables=_tables(), base_version="v001"), ctx, ADMIN)
+    preview = controls.preview_reference_tables("section_setting", ctx, file=None, operations=operations)
+    assert (preview.errors, [c["change"] for c in preview.diff]) == ([], ["added"])
+    assert len(preview.tables[ENTITY]) == 2
+
+
+def test_a_non_admin_cannot_change_the_settings_through_another_route(ctx):
+    from app.api.schemas import ControlVersionRequest, SetChampionRequest
+
+    controls.save_reference_tables("section_setting", ReferenceTablesSaveRequest(tables=_tables(), base_version="v001"), ctx, ADMIN)
+    champion = control_store.read_raw(ctx.controls_root, "section_setting@v002")
+
+    # A new version that keeps the stored tables is allowed: only the tables are reserved.
+    kept = controls.create_version("section_setting", ControlVersionRequest(definition=champion, make_champion=True), ctx, CONTROLLER)
+    assert kept.version == "v003"
+
+    changed = _tables()
+    changed[BU][0]["Service"] = "HP"
+    for attempt in (
+        lambda: controls.create_version(
+            "section_setting", ControlVersionRequest(definition=champion | {"reference_tables": changed}), ctx, CONTROLLER
+        ),
+        # v001 has no stored tables: promoting it would silently drop the settings.
+        lambda: controls.set_champion("section_setting", SetChampionRequest(version="v001"), ctx, CONTROLLER),
+    ):
+        with pytest.raises(HTTPException) as denied:
+            attempt()
+        assert denied.value.status_code == 403
+    assert control_store.list_versions(ctx.controls_root, "section_setting") == ["v001", "v002", "v003"]
+    assert control_store.champion_version(ctx.controls_root, "section_setting") == "v003"
+
+    # Each refusal is kept in the journal, with its author.
+    refused = _history(ctx, actions="reference_tables_denied")
+    assert [(e.result, e.author) for e in refused] == [("failed", "Controller")] * 2
+
+    assert controls.set_champion("section_setting", SetChampionRequest(version="v001"), ctx, ADMIN).version == "v001"
+
+
+def _history(ctx, **filters):
+    params = {"limit": 50, "cursor": None, "section": None, "actions": None} | filters
+    return controls.get_history("section_setting", ctx, **params).events
+
+
+def test_the_history_keeps_who_changed_what_and_why_and_filters_by_section(ctx):
+    request = ReferenceTablesSaveRequest(tables=_tables(), base_version="v001", reason="Demande métier du 10/12")
+    controls.save_reference_tables("section_setting", request, ctx, ADMIN)
+
+    (saved,) = _history(ctx)
+    assert (saved.action_type, saved.control_version) == ("reference_tables_updated", "v002")
+    assert saved.metadata["reason"] == "Demande métier du 10/12"
+    assert {c["change"] for c in saved.metadata["changes"]} == {"added"}
+
+    # A section is found by its exact code, whatever the case; a part of a code is not a match.
+    assert [e.event_id for e in _history(ctx, section="2f1")] == [saved.event_id]
+    assert _history(ctx, section="2F") == []
+    assert [e.event_id for e in _history(ctx, actions="reference_tables_updated,disposition_created")] == [saved.event_id]
+    assert _history(ctx, actions="champion_changed") == []
+
+
 def test_saving_is_refused_for_a_non_admin_a_stale_base_and_invalid_tables(ctx):
     request = ReferenceTablesSaveRequest(tables=_tables(), base_version="v001")
     with pytest.raises(HTTPException) as denied:

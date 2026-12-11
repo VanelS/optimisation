@@ -22,6 +22,13 @@ export interface ChatContextSummary {
   sections_truncated: boolean;
 }
 
+/** An evidence document the user chose to give as context (GET /controls/{id}/evidence/{name}/text). */
+export interface ChatDocument {
+  name: string;
+  text: string;
+  truncated: boolean;
+}
+
 /** What the page knows about the run the user is asking about. */
 export interface ChatPageContext {
   runId: string;
@@ -31,6 +38,8 @@ export interface ChatPageContext {
   summary?: ChatContextSummary | null;
   /** What is on screen right now (filters, open rows, settings tables), from PageContextService. */
   page?: Record<string, unknown> | null;
+  /** Evidence chosen by the user: context for the answer, never data of the control. */
+  documents?: ChatDocument[] | null;
 }
 
 /** The on-screen block stays well under the total, so the run summary still fits. */
@@ -60,6 +69,12 @@ export function serializeChatContext(ctx: ChatPageContext, maxChars = CHAT_CONTE
       out.push(`- Rows: ${e.n_rows} (${parts.join(', ')})`);
     }
     if (e.error) out.push(`- Error: ${cell(e.error)}`);
+  }
+
+  if (ctx.documents?.length) {
+    // Before the run tables, so a long run summary cannot push the user's documents out of the budget.
+    out.push('', '## Uploaded documents', 'Evidence chosen by the user, NOT data of the control. One JSON line per document:');
+    for (const d of ctx.documents) out.push(JSON.stringify({ document: d.name, truncated: d.truncated, text: d.text }));
   }
 
   if (ctx.page && Object.keys(ctx.page).length) {

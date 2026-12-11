@@ -1084,6 +1084,7 @@ def run_timestamp_of(processed_parquet: Path) -> str:
 # ═══════════════════════════════════════════════════════════════════════════
 RESULT_COLUMN = "Global result"
 REASON_COLUMN = "KO reason"
+SECTION_STATUS_COLUMN = "Section status"
 _FAMILY_ID_COLUMNS = (
     ("Section", "section_code"),
     ("Section label", "section_label"),
@@ -1176,6 +1177,10 @@ def _build_family_view(processed: pd.DataFrame, family: ControlFamily) -> Sectio
     out = pd.DataFrame({RESULT_COLUMN: result}, index=processed.index)
     for name, column in _FAMILY_ID_COLUMNS:
         out[name] = _safe_col(processed, column)
+    # Le statut de la section, tous contrôles confondus, à côté du résultat de la famille
+    # (absent des anciens runs, calculés avant ce statut).
+    if "section_status" in processed.columns:
+        out[SECTION_STATUS_COLUMN] = processed["section_status"].astype(str)
     out = pd.concat([out, statuses], axis=1)
     out[REASON_COLUMN] = ["; ".join(part for part in row if part) for row in shown.itertuples(index=False)]
     for name, column in (*family.source, *family.computed):
@@ -1183,6 +1188,7 @@ def _build_family_view(processed: pd.DataFrame, family: ControlFamily) -> Sectio
     out = out.reset_index(drop=True)
     kinds = {RESULT_COLUMN: "result", REASON_COLUMN: "computed"}
     kinds.update({name: "id" for name, _ in _FAMILY_ID_COLUMNS})
+    kinds[SECTION_STATUS_COLUMN] = "check"
     kinds.update({label: "check" for label, _, _, _ in rules})
     kinds.update({name: "source" for name, _ in family.source})
     kinds.update({name: "computed" for name, _ in family.computed})

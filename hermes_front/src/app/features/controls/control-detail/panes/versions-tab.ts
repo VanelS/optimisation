@@ -50,7 +50,6 @@ export class VersionsTab {
   protected readonly comparing = signal(false);
   protected readonly compareError = signal(false);
   protected readonly comparison = signal<Comparison | null>(null);
-  protected readonly suggesting = signal(false);
 
   /** Newest first, as people scan for the latest version. */
   protected readonly versions = computed(() => [...this.store.versions()].sort().reverse());

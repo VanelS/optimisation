@@ -178,6 +178,11 @@
       <div class="create">
         <span class="muted small">{{ 'CHAT.RULES.ACCEPTED_COUNT' | translate: { count: acceptedRules().length } }}</span>
         <span class="spacer"></span>
+        <!-- Without this the new version stayed inactive and the next run ignored the accepted rules. -->
+        <label class="champion small">
+          <input type="checkbox" [checked]="makeChampion()" (change)="makeChampion.set($any($event.target).checked)" />
+          {{ 'CONTROLS.RULES.MAKE_CHAMPION' | translate }}
+        </label>
         <button type="button" class="btn btn-primary" [disabled]="!acceptedRules().length || creating() || loading()" (click)="createVersion()">
           @if (creating()) {
             <app-spinner [size]="12" />

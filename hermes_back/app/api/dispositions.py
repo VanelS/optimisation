@@ -81,6 +81,7 @@ def judge_row(
                 run_id=run_id,
                 valid_from_period=valid_from,
                 valid_until_period=valid_until,
+                reason_category=payload.reason_category,
             ),
         )
         if execution.get("occurrence_id"):
@@ -98,6 +99,14 @@ def judge_row(
         operation_id=f"{created['disposition_id']}:created",
         run_id=run_id,
         control_version=str(execution["control_version"]),
+        # La décision et son motif se lisent dans le suivi du contrôle, section par section.
+        metadata={
+            "identity_key": identity_key,
+            "rule_name": payload.rule_name,
+            "judgment": payload.judgment,
+            "reason": payload.reason,
+            "reason_category": payload.reason_category,
+        },
     )
     conn.commit()
     return DispositionResponse(**created)

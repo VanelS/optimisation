@@ -111,7 +111,8 @@
         "disposition_revoked": "Judgement revoked",
         "export_excel": "Excel export",
         "artifact_downloaded": "Artifact downloaded",
-        "assistant_execution_submitted": "Assistant execution"
+        "assistant_execution_submitted": "Assistant execution",
+        "reference_tables_updated": "Settings changed"
       },
       "RESULTS": {
         "succeeded": "Succeeded",
@@ -119,7 +120,21 @@
         "submitted": "Submitted",
         "completed": "Completed",
         "interrupted": "Interrupted"
-      }
+      },
+      "FILTER_SECTION": "Section",
+      "FILTER_SECTION_HINT": "Section code…",
+      "FILTER_KIND": "Type of event",
+      "KIND": {
+        "all": "All events",
+        "settings": "Settings changes",
+        "decisions": "Decisions on anomalies",
+        "versions": "Rule versions"
+      },
+      "EMPTY_FILTERED": "No event matches these filters.",
+      "DETAIL": "Detail of the change",
+      "REASON": "Reason or origin of the request",
+      "NO_REASON": "Not given",
+      "DECISION": "Decision"
     },
     "SS": {
       "META_ERROR": "Results of this execution are not available.",
@@ -135,6 +150,8 @@
       "LEGEND_COMPUTED": "Calculated value",
       "GROUPS_LABEL": "Result groups",
       "VIEWS_LABEL": "Views",
+      "EXACT": "Exact match",
+      "EXACT_HINT": "Filters and search keep only the cells equal to the term, not those that merely contain it.",
       "SEARCH": "Search all columns…",
       "CLEAR_FILTERS": "Clear filters",
       "RANGE": "Rows {{from}}–{{to}} of {{total}}",
@@ -200,6 +217,17 @@
         "unit_mgr_authorized": {
           "KO": "The unit manager ({{actual}}) is not on the authorised list ({{expected}})."
         }
+      },
+      "CAUSE": {
+        "MGR_MISSING": "No manager is set for this section (empty or placeholder value).",
+        "MGR_NOT_FOUND": "{{actual}} is not in the RPG FDI reference, so the check cannot conclude.",
+        "MGR_OUT": "{{actual}} has left according to the RPG reference and must be replaced.",
+        "MGR_BAD_STATUS": "{{actual}} has an unexpected status in the RPG reference.",
+        "FIN_SYNTHESIS": "The financing tick does not match the financing business entered for the section.",
+        "FIN_SERVICE": "The section is ticked as financing but its service is not a CMF service.",
+        "FIN_BU3_TICKED": "The settings rule of its Business unit 3 expects the section to be ticked as financing.",
+        "FIN_BU3_UNTICKED": "The settings rule of its Business unit 3 expects the section not to be ticked as financing.",
+        "FIN_NO_RULE": "No financing rule is set for this Business unit 3: the settings need to be completed."
       },
       "HELP": {
         "TITLE": "How is the result calculated?",

@@ -720,6 +720,14 @@ MIGRATIONS: list[tuple[int, str, str]] = [
           ON categorization_export_jobs(run_id, author, status)
         """,
     ),
+    (
+        50,
+        "dispositions : categorie du motif (donnee incorrecte, regle obsolete, exception autorisee)",
+        # NULL sur les jugements anterieurs : leur motif reste le texte libre.
+        """
+        ALTER TABLE dispositions ADD COLUMN reason_category TEXT
+        """,
+    ),
 ]
 # Regex pour détecter les migrations ADD COLUMN et extraire table + colonne.
 # Couvre : ALTER TABLE <t> ADD COLUMN <col> ...
