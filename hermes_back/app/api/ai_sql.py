@@ -62,6 +62,8 @@ from app.services import audit_queries
 from app.services.ai.audit_chat_service import AuditChatRun, AuditChatService
 from app.services.ai.chat_artifact_service import generate_chat_artifacts, requested_formats
 from app.services.ai.chat_service import ChatService
+from app.services.ai.manual_entries_chat_source import build_entries_tool_context
+from app.services.ai.manual_entries_chat_tools import EntriesToolContext
 from app.services.ai.sql_gen_service import SqlGenService
 from app.services.audit_chat_queries import AuditChatQueries
 from app.services.auth.owner_identity import extract_owner_id
@@ -156,6 +158,20 @@ def _resolve_ss_parquet(ctx: AppContext, conv: ChatConversation) -> Path | None:
     if not matches:
         return None
     return matches[-1]
+
+
+def _resolve_entries_tools(ctx: AppContext, conv: ChatConversation, scope: Scope) -> EntriesToolContext | None:
+    """Contexte des outils des écritures manuelles, ou None : le chat répond alors sans outil, comme avant.
+
+    Une donnée illisible (parquet purgé ou corrompu) ne doit pas bloquer la conversation.
+    """
+    if conv.run_id is None:
+        return None
+    try:
+        return build_entries_tool_context(ctx, conv.run_id, scope)
+    except (OSError, ValueError, KeyError) as exc:
+        logger.warning("Outils écritures manuelles indisponibles (run=%s) : %s", conv.run_id, type(exc).__name__)
+        return None
 
 
 router = APIRouter(prefix="/ai", tags=["intelligence artificielle"])
@@ -927,6 +943,7 @@ def chat_with_persistence(
     # Conversations V1 section_setting : check_conversation_source est autoritaire.
     # Conversations pré-V1 ou autres contrôles : fallback _resolve_ss_parquet.
     parquet_path: Path | None = None
+    entries_context: EntriesToolContext | None = None
     if body.mode == "audit":
         pass  # Audit never resolves contextual tools or section_setting sources.
     elif conv.assistant_version is not None and conv.control_id == "section_setting":
@@ -946,6 +963,10 @@ def chat_with_persistence(
     elif conv.control_id == "section_setting":
         # Conversation pré-V1 : résolution dynamique (lecture seule de fait)
         parquet_path = _resolve_ss_parquet(ctx, conv)
+    else:
+        # Écritures manuelles (enrichissement OD, catégorisation) : outils sur le parquet jugé du run.
+        # Le contrôle est lu sur l'exécution, jamais sur les métadonnées de conversation fournies par le client.
+        entries_context = _resolve_entries_tools(ctx, conv, scope)
 
     # --- Appel LLM — avant toute persistance ---
     try:
@@ -954,6 +975,9 @@ def chat_with_persistence(
         elif parquet_path is not None:
             logger.info("section_setting détecté — tool calling activé (conv=%s)", body.conversation_id)
             answer = _chat_service.chat_with_tools(llm_req, parquet_path)
+        elif entries_context is not None:
+            logger.info("écritures manuelles détectées — tool calling activé (conv=%s)", body.conversation_id)
+            answer = _chat_service.chat_with_entry_tools(llm_req, entries_context)
         else:
             answer = _chat_service.chat(llm_req)
     except HTTPException:
