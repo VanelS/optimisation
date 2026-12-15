@@ -36,6 +36,8 @@ RESULT_SUBMACRO: Final = "submacro_category"
 MISSING: Final = "Missing"
 APAC: Final = "APAC"
 HO: Final = "HO"
+#: Les entités comptables APAC portent ce préfixe (`PA868`, `PA275`…) ; celles du siège sont en `NX`.
+APAC_ENTITY_PREFIX: Final = "PA"
 PNL_LABEL: Final = "P&L"
 BALANCE_SHEET_LABEL: Final = "BS & Off BS"
 PNL_CODE: Final = "PL"
@@ -111,15 +113,34 @@ def _pci_code(value: Any) -> str:
     return PNL_CODE if _is_pnl(value) else BALANCE_SHEET_CODE
 def _is_pnl(value: Any) -> bool:
     return isinstance(value, str) and value.strip().lower() == "pnl"
+def _apac_mask(entities: pd.Series, apac_entities: list[str]) -> pd.Series:
+    """Écritures APAC : entité listée dans le paramétrage, ou entité de préfixe `PA`.
+
+    La liste seule ne suffit pas : une entité `PA` oubliée du paramètre (ou écrite avec une autre casse)
+    partait en HO sans aucun signal. Le préfixe garantit qu'aucune entité `PA` n'est écrite en HO ;
+    la liste reste prise en compte pour une entité APAC qui ne porterait pas ce préfixe.
+    """
+    codes = _text(entities).str.upper()
+    listed = codes.isin({str(entity).strip().upper() for entity in apac_entities} - {""})
+    by_prefix = codes.str.startswith(APAC_ENTITY_PREFIX)
+    unlisted = sorted(set(codes[by_prefix & ~listed]))
+    if unlisted:
+        logger.warning(
+            "périmètres : entités classées en {} par leur préfixe {}, absentes du paramètre location_apac_entities : {}",
+            APAC,
+            APAC_ENTITY_PREFIX,
+            ", ".join(unlisted),
+        )
+    return (listed | by_prefix).astype(bool)
 def split_by_perimeter(df: pd.DataFrame, apac_entities: list[str]) -> PerimeterTables:
-    """APAC (entités listées), HO (les autres) et Controls (macro ou sous-macro `Missing`).
+    """APAC (entités listées ou de préfixe `PA`), HO (les autres) et Controls (macro ou sous-macro `Missing`).
 
     `Location` est écrasée par le périmètre ; `Classification_PCI` n'existe que côté APAC,
     comme dans le projet EasyMorph. Le DataFrame reçu n'est jamais modifié.
     """
     _require_columns(df, (RESULT_MACRO, RESULT_SUBMACRO))
     if ENTITY in df.columns:
-        in_apac = _text(df[ENTITY]).isin([str(entity).strip() for entity in apac_entities])
+        in_apac = _apac_mask(df[ENTITY], apac_entities)
     else:
         logger.warning("périmètres : colonne {} absente, toutes les écritures sont classées en {}", ENTITY, HO)
         in_apac = pd.Series(False, index=df.index)
