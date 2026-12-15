@@ -279,7 +279,7 @@ def perimeter_sheets(tables: PerimeterTables) -> list[tuple[str, pd.DataFrame]]:
     return [*pnl, *balance_sheet, *fallbacks, (CONTROLS_SHEET, tables.controls)]
 def readme_table(sheets: list[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
     """Notice du classeur : une ligne par feuille, ce qu'elle contient en clair et son nombre d'écritures."""
-    rows = [(name, _SHEET_NOTES.get(name, ""), len(table)) for name, table in sheets]
+    rows: list[tuple[str, str, int | None]] = [(name, _SHEET_NOTES.get(name, ""), len(table)) for name, table in sheets]
     rows.append(("", _README_FOOTNOTE, None))
     return pd.DataFrame(rows, columns=list(README_COLUMNS))
 def to_categorize_table(tables: PerimeterTables) -> pd.DataFrame:
