@@ -1011,6 +1011,8 @@ class SSColumnMeta(Body):
     filterable: bool = True
     kind: str | None = None
     """``result``, ``id``, ``check``, ``source`` ou ``computed`` ; absent pour les vues historiques."""
+    source: str | None = None
+    """Ancien nom technique (colonne du parquet) quand la colonne a été renommée."""
 class SSViewMeta(Body):
     """Métadonnée d'une vue métier (sans les lignes)."""
     key: str

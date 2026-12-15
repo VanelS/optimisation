@@ -170,6 +170,7 @@
       },
       "VIEW": {
         "analysis_base": "Base d’analyse",
+        "all_columns": "Toutes les colonnes",
         "anomalies_service": "Service",
         "anomalies_unit_mgr": "Unit manager",
         "anomalies_sec_mgr": "Section manager",

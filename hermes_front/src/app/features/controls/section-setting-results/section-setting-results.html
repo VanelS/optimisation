@@ -259,6 +259,9 @@
                     } @else {
                       {{ c.name }}
                     }
+                    @if (c.source) {
+                      <span class="old-name mono">({{ c.source }})</span>
+                    }
                   </th>
                 }
               </tr>

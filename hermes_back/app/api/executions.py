@@ -1088,6 +1088,7 @@ def section_setting_results_meta(run_id: str, ctx: Context, scope: Scope = Depen
                 sortable=c in v.sortable_columns,
                 filterable=c in v.filterable_columns,
                 kind=v.column_kinds.get(c),
+                source=v.column_sources.get(c),
             )
             for c in (str(col) for col in v.df.columns)
         ]

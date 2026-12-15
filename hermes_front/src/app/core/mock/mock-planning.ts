@@ -364,6 +364,8 @@ interface ViewDef {
   label: string;
   group: 'families' | 'overview' | 'anomalies' | 'controls' | 'reporting';
   kinds?: Record<string, SSColumnKind>;
+  /** Former names specific to this view, over OLD_NAMES. */
+  old?: Record<string, string>;
   pinned: string;
   sort: (date: string) => string;
   dir: 'asc' | 'desc';
@@ -372,6 +374,81 @@ interface ViewDef {
 }
 const GROUP_LABELS = { families: 'Familles de contrôle', overview: "Vue d'ensemble", anomalies: 'Anomalies', controls: 'Contrôles', reporting: 'Reporting' };
 const bySection = () => 'Section';
+/** Displayed name → former technical column, as `_with_sources` in section_setting_excel.py. */
+const OLD_NAMES: Record<string, string> = {
+  Section: 'section_code',
+  'Section label': 'section_label',
+  'Section type': 'section_type',
+  'Accounting entity': 'accounting_entity',
+  Area: 'area',
+  Localization: 'area',
+  Statut: 'section_status',
+  'Section status': 'section_status',
+  Service: 'service_actual',
+  'Service actuel': 'service_actual',
+  'Expected service': 'service_expected',
+  Service_attendu: 'service_expected',
+  'Service attendu': 'service_expected',
+  Raison: 'service_expected_comment',
+  'Unit manager': 'unit_mgr_actual',
+  'Unit Manager actuel': 'unit_mgr_actual',
+  UnitMgr_attendu: 'unit_mgr_expected',
+  'Section manager': 'section_mgr_actual',
+  'Section Manager actuel': 'section_mgr_actual',
+  SecMgr_attendu: 'section_mgr_expected',
+  Financing: 'financing',
+  Desactivated: 'desactivated',
+};
+
+/** Sub-rules of the service check: [suffix of the displayed name, suffix of the cs_* column]. */
+const CS_RULES = [
+  ['EntityRule', 'entity'],
+  ['SectionTypeRule', 'section_type'],
+  ['SectionDesactivatedRule', 'desact'],
+  ['SectionDefaultRule', 'sec_def'],
+  ['SectionLabelDefaultRule', 'sec_lbl_def'],
+  ['BU5DefaultRule', 'bu5_def'],
+  ['BU3DefaultRule', 'bu3_def'],
+  ['BU2DefaultRule', 'bu2_def'],
+] as const;
+/** Check columns of the control views, [displayed name, technical column]: the col_mapping lists of section_setting_excel.py. */
+type Named = [name: string, column: string][];
+const CS_CHECKS: Named = [
+  ['Check_Service_Global', 'cs_check_service_global'],
+  ['Check_Comment_Global', 'cs_check_comment_global'],
+  ...CS_RULES.flatMap(([name, col]): Named => [
+    [`Check_Service_${name}`, `cs_check_service_${col}`],
+    [`Check_Comment_${name}`, `cs_check_comment_${col}`],
+  ]),
+];
+const CM_CHECKS: Named = [
+  ['Check_UnitManager_IsFDI', 'ctrl_cm_unit_mgr_fdi_ok'],
+  ['Check_SectionManagerIsFDI', 'ctrl_cm_sec_mgr_fdi_ok'],
+  ['Check_UnitManagerCoherency_AccordingSectionManager', 'ctrl_cm_hierarchy_ok'],
+  ['Check_Operationnal_responsibility', 'ctrl_cm_op_resp_ok'],
+  ['Check_UnitManager', 'ctrl_cm_non_fdi_unit_ok'],
+  ['Check_SectionManager', 'ctrl_cm_non_fdi_sec_ok'],
+  ['Check_Global', 'ctrl_cm_global_ok'],
+];
+const FIN_CHECKS: Named = [
+  ['Check_Financing_Synthesis', 'ctrl_fin_synthesis_ok'],
+  ['Check_Service_Financing', 'ctrl_fin_service_ok'],
+  ['Check_FinancingTick_BU3', 'ctrl_fin_bu3_ok'],
+  ['Check_Global', 'ctrl_financing_ok'],
+];
+const names = (list: Named) => list.map(([name]) => name);
+const columns = (list: Named) => list.map(([, column]) => column);
+// Values in the order of the lists above. A KO service fails on one sub-rule, picked from the section code.
+const csChecks = (s: Sec) => {
+  const service = check(s, 'service');
+  const failing = hash(s.code) % CS_RULES.length;
+  return [service, true, ...CS_RULES.flatMap((_, i) => [service !== false || i !== failing, true])];
+};
+const cmChecks = (s: Sec) => {
+  const v = [check(s, 'unit_mgr'), check(s, 'section_mgr'), check(s, 'mgr_hierarchy'), true, check(s, 'unit_mgr_authorized'), true];
+  return [...v, v.includes(false) ? false : v.includes('PENDING') ? 'PENDING' : true];
+};
+const finChecks = (s: Sec) => [check(s, 'financing'), true, true, check(s, 'financing')];
 
 /** Same shape as CONTROL_FAMILIES / _build_family_view in section_setting_excel.py. */
 const RULE_EN: Record<string, string> = {
@@ -412,6 +489,10 @@ const FAMILY_VIEWS: ViewDef[] = FAMILIES.map(([key, label, rules]) => ({
     Service: 'source',
     'Expected service': 'computed',
   },
+  old: {
+    ...Object.fromEntries(rules.map((id) => [RULE_EN[id], `ctrl_${id}_status`])),
+    ...(rules.length === 1 && { 'KO reason': `ctrl_${rules[0]}_detail` }),
+  },
   build: (ds) =>
     ds.secs.map((s) => [
       familyStatus(s, rules),
@@ -442,6 +523,28 @@ const VIEWS: ViewDef[] = [
     build: (ds) => ds.secs.map((s) => [s.code, s.status, s.label, s.type, s.service, s.serviceExpected, s.unitMgr, s.unitMgrExpected, s.secMgr, s.secMgrExpected, s.entity, s.area, s.financing, false]),
   },
   {
+    // Every column of the run under its technical name, as the former "Lines" screen.
+    key: 'all_columns',
+    label: 'All columns',
+    group: 'overview',
+    pinned: 'Section',
+    sort: bySection,
+    dir: 'asc',
+    cols: () => [
+      'Section', 'section_label', 'section_type', 'accounting_entity', 'area', 'service_actual', 'service_expected',
+      'unit_mgr_actual', 'unit_mgr_expected', 'section_mgr_actual', 'section_mgr_expected', 'financing', 'section_status',
+      ...RULES.flatMap(([id]) => [`ctrl_${id}_status`, `ctrl_${id}_ok`, `ctrl_${id}_detail`]),
+      ...columns(CS_CHECKS), ...columns(CM_CHECKS), ...columns(FIN_CHECKS).slice(0, 3),
+    ],
+    build: (ds) =>
+      ds.secs.map((s) => [
+        s.code, s.label, s.type, s.entity, s.area, s.service, s.serviceExpected,
+        s.unitMgr, s.unitMgrExpected, s.secMgr, s.secMgrExpected, s.financing, s.status,
+        ...RULES.flatMap(([id]) => [ruleStatus(s, id), check(s, id), s.rules.find((r) => r.rule_id === id)?.detail ?? '']),
+        ...csChecks(s), ...cmChecks(s), ...finChecks(s).slice(0, 3),
+      ]),
+  },
+  {
     key: 'anomalies_service',
     label: 'Anomalies_Service',
     group: 'anomalies',
@@ -459,9 +562,15 @@ const VIEWS: ViewDef[] = [
     pinned: 'Section',
     sort: bySection,
     dir: 'asc',
-    cols: () => ['Section', 'Section label', 'Service', 'Unit Manager actuel', 'UnitMgr_attendu', 'Accounting entity', 'Area', 'Check_FDI', 'Detail_FDI'],
+    cols: () => ['Section', 'Section label', 'Service', 'Unit Manager actuel', 'UnitMgr_attendu', 'Accounting entity', 'Area', 'Check_FDI', 'Detail_FDI', 'Check_Liste_Autorisée', 'Detail_Liste_Autorisée'],
+    old: {
+      Check_FDI: 'ctrl_unit_mgr_ok',
+      Detail_FDI: 'ctrl_unit_mgr_detail',
+      Check_Liste_Autorisée: 'ctrl_unit_mgr_authorized_ok',
+      Detail_Liste_Autorisée: 'ctrl_unit_mgr_authorized_detail',
+    },
     build: (ds) =>
-      ds.secs.filter((s) => ruleStatus(s, 'unit_mgr') === 'KO').map((s) => [s.code, s.label, s.service, s.unitMgr, s.unitMgrExpected, s.entity, s.area, false, koIn(s, 'unit_mgr')[0]?.detail ?? '']),
+      ds.secs.filter((s) => ruleStatus(s, 'unit_mgr') === 'KO').map((s) => [s.code, s.label, s.service, s.unitMgr, s.unitMgrExpected, s.entity, s.area, false, koIn(s, 'unit_mgr')[0]?.detail ?? '', check(s, 'unit_mgr_authorized'), koIn(s, 'unit_mgr_authorized')[0]?.detail ?? '']),
   },
   {
     key: 'anomalies_sec_mgr',
@@ -471,6 +580,7 @@ const VIEWS: ViewDef[] = [
     sort: bySection,
     dir: 'asc',
     cols: () => ['Section', 'Section label', 'Service', 'Section Manager actuel', 'SecMgr_attendu', 'Accounting entity', 'Area', 'Check_FDI', 'Anomalie'],
+    old: { Check_FDI: 'ctrl_section_mgr_ok', Anomalie: 'ctrl_section_mgr_detail' },
     build: (ds) =>
       ds.secs.filter((s) => ruleStatus(s, 'section_mgr') === 'KO').map((s) => [s.code, s.label, s.service, s.secMgr, s.secMgrExpected, s.entity, s.area, false, koIn(s, 'section_mgr')[0]?.detail ?? '']),
   },
@@ -520,8 +630,9 @@ const VIEWS: ViewDef[] = [
     pinned: 'Section',
     sort: () => 'Check_Service_Global',
     dir: 'asc',
-    cols: () => ['Section', 'Section label', 'Service', 'Service_attendu', 'Check_Service_Global', 'Area'],
-    build: (ds) => ds.secs.map((s) => [s.code, s.label, s.service, s.serviceExpected, check(s, 'service'), s.area]),
+    cols: () => ['Section', 'Section label', 'Service', 'Service_attendu', ...names(CS_CHECKS), 'Area'],
+    old: Object.fromEntries(CS_CHECKS),
+    build: (ds) => ds.secs.map((s) => [s.code, s.label, s.service, s.serviceExpected, ...csChecks(s), s.area]),
   },
   {
     key: 'control_manager',
@@ -530,8 +641,9 @@ const VIEWS: ViewDef[] = [
     pinned: 'Section',
     sort: bySection,
     dir: 'asc',
-    cols: () => ['Section', 'Service', 'Unit manager', 'Section manager', 'Check_Unit_Manager', 'Check_Section_Manager', 'Check_Hierarchy'],
-    build: (ds) => ds.secs.map((s) => [s.code, s.service, s.unitMgr, s.secMgr, check(s, 'unit_mgr'), check(s, 'section_mgr'), check(s, 'mgr_hierarchy')]),
+    cols: () => ['Section', 'Service', 'Unit manager', 'Section manager', ...names(CM_CHECKS)],
+    old: Object.fromEntries(CM_CHECKS),
+    build: (ds) => ds.secs.map((s) => [s.code, s.service, s.unitMgr, s.secMgr, ...cmChecks(s)]),
   },
   {
     key: 'control_financing',
@@ -540,8 +652,9 @@ const VIEWS: ViewDef[] = [
     pinned: 'Section',
     sort: bySection,
     dir: 'asc',
-    cols: () => ['Section', 'Service', 'Financing', 'Check_Global'],
-    build: (ds) => ds.secs.map((s) => [s.code, s.service, s.financing, check(s, 'financing')]),
+    cols: () => ['Section', 'Service', 'Financing', ...names(FIN_CHECKS)],
+    old: Object.fromEntries(FIN_CHECKS),
+    build: (ds) => ds.secs.map((s) => [s.code, s.service, s.financing, ...finChecks(s)]),
   },
   {
     key: 'control_books',
@@ -551,6 +664,7 @@ const VIEWS: ViewDef[] = [
     sort: bySection,
     dir: 'asc',
     cols: () => ['Section', 'Section label', 'Section type', 'Service', 'Unit manager', 'Section manager', 'Area', 'Check_Global', 'Problem_Description'],
+    old: { Check_Global: 'ctrl_books_coherency_ok', Problem_Description: 'ctrl_books_coherency_detail' },
     build: (ds) =>
       ds.secs.map((s) => [s.code, s.label, s.type, s.service, s.unitMgr, s.secMgr, s.area, check(s, 'books_coherency'), koIn(s, 'books_coherency')[0]?.detail ?? '']),
   },
@@ -604,7 +718,13 @@ function ssMeta(runId: string): SSResultsMeta | MockReply {
       label: v.label,
       group: v.group,
       group_label: GROUP_LABELS[v.group],
-      columns: v.cols(ds.date).map((name) => ({ name, sortable: true, filterable: true, kind: v.kinds?.[name] ?? null })),
+      columns: v.cols(ds.date).map((name) => ({
+        name,
+        sortable: true,
+        filterable: true,
+        kind: v.kinds?.[name] ?? null,
+        source: v.old?.[name] ?? OLD_NAMES[name] ?? null,
+      })),
       pinned_column: v.pinned,
       default_sort_column: v.sort(ds.date),
       default_sort_direction: v.dir,

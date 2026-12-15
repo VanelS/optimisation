@@ -167,6 +167,43 @@ def test_excel_deliverable_keeps_its_sheets(tmp_path: Path):
     path = write_section_setting_excel(_processed(), tmp_path / "out.xlsx")
     assert load_workbook(path).sheetnames[0] == "Analysis Base"
     assert "Service Control" not in load_workbook(path).sheetnames
+    assert "All columns" not in load_workbook(path).sheetnames
+
+
+def test_renamed_columns_carry_their_former_technical_name(api):
+    meta = api.section_setting_results_meta("run-1", ctx=None, scope=None)
+    sources = {v.key: {c.name: c.source for c in v.columns} for g in meta.groups for v in g.views}
+    service = sources["family_service"]
+    assert (service["Section"], service["Expected service"]) == ("section_code", "service_expected")
+    assert (service["Service coherency"], service[REASON_COLUMN]) == ("ctrl_service_status", "ctrl_service_detail")
+    # Computed here, or built from several columns: no former name.
+    assert service[RESULT_COLUMN] is None
+    assert sources["family_manager"][REASON_COLUMN] is None
+    # The same displayed name maps to a different column from one view to the next.
+    assert sources["anomalies_unit_mgr"]["Check_FDI"] == "ctrl_unit_mgr_ok"
+    assert sources["anomalies_sec_mgr"]["Check_FDI"] == "ctrl_section_mgr_ok"
+    assert sources["analysis_base"]["Service_attendu"] == "service_expected"
+    assert sources["reporting_service"]["Service"] == "service_actual"
+    # A column absent from the run (old run) is filled by a fallback: it has no former name to show.
+    assert sources["control_service"]["Check_Service_EntityRule"] is None
+
+
+def test_every_processed_column_stays_reachable_under_its_technical_name(api):
+    processed = _processed()
+    meta = api.section_setting_results_meta("run-1", ctx=None, scope=None)
+    view = next(v for g in meta.groups if g.key == "overview" for v in g.views if v.key == "all_columns")
+    names = {c.name: c.source for c in view.columns}
+    assert names.pop("Section") == "section_code"
+    assert set(names) == set(processed.columns) - {"section_code"}
+    assert set(names.values()) == {None}
+    page = _page(api, "all_columns", filters='{"ctrl_financing_status": "KO"}')
+    assert [(r["Section"], r["ctrl_financing_detail"]) for r in page.rows] == [("S3", FINANCING_KO)]
+
+
+def test_control_service_shows_the_cs_columns_under_their_former_name():
+    processed = _processed().assign(cs_check_service_entity=True)
+    service = next(v for v in build_section_setting_views(processed) if v.key == "control_service")
+    assert service.column_sources["Check_Service_EntityRule"] == "cs_check_service_entity"
 
 
 def test_meta_exposes_families_and_a_conformity_that_reconciles(monkeypatch):

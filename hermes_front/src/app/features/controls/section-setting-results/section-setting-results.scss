@@ -116,6 +116,8 @@
 .table {
   // Width of the first frozen column: the chevron, plus the checkbox on selectable views.
   --exp-w: 36px;
+  // Height of the header row: the filter row sticks right under it.
+  --head-h: 48px;
   font-size: var(--text-xs);
 }
 .table.selectable {
@@ -162,8 +164,22 @@
   z-index: 1;
   background: #faf8fd;
 }
+// Two lines: the column name, then its former technical name.
+.table thead tr:first-child th {
+  height: var(--head-h);
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.old-name {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
 .table thead .filter-row th {
-  top: 37px;
+  top: var(--head-h);
   padding: 4px 6px 8px;
   text-transform: none;
 }

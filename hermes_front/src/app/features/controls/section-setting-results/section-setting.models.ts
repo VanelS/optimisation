@@ -8,6 +8,8 @@ export interface SSColumnMeta {
   filterable: boolean;
   /** Set on control-family views only. */
   kind?: SSColumnKind | null;
+  /** Former technical name (parquet column) of a renamed column. */
+  source?: string | null;
 }
 
 /** One control family: counts and KO reasons aggregated from the rows of `view_key`. */

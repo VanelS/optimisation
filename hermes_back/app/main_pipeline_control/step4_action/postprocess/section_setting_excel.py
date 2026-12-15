@@ -115,6 +115,13 @@ _EMATCH_BASE_COLS = [
     "Desactivated",
     "Comment",
 ]
+# Les utilisateurs de l'ancien écran cherchent encore `cs_check_service_entity` : chaque vue
+# garde, pour ses colonnes renommées, le nom technique d'origine (colonne du parquet).
+_SOURCES_ATTR = "sources"
+def _with_sources(df: pd.DataFrame, sources: dict[str, str]) -> pd.DataFrame:
+    """Attache à la vue ``{nom affiché: ancienne colonne technique}`` (colonnes renommées seulement)."""
+    df.attrs[_SOURCES_ATTR] = {name: col for name, col in sources.items() if name in df.columns and name != col}
+    return df
 def _safe_col(df: pd.DataFrame, col: str) -> pd.Series:
     """Retourne la colonne si elle existe, sinon une série vide."""
     if col in df.columns:
@@ -224,7 +231,7 @@ def _build_analysis_base(processed: pd.DataFrame) -> pd.DataFrame:
         "comment_actual": "Comment",
     }
     df = df.rename(columns=rename_map)
-    return df
+    return _with_sources(df, {name: col for col, name in rename_map.items()})
 def _build_anomalies_service(processed: pd.DataFrame) -> pd.DataFrame:
     """Onglet Anomalies_Service (Ticket 5) — anomalies de service (KO + PENDING)."""
     mask = _is_not_ok(processed["ctrl_service_ok"])
@@ -257,7 +264,7 @@ def _build_anomalies_service(processed: pd.DataFrame) -> pd.DataFrame:
             "section_type": "Section type",
         }
     )
-    return df
+    return _with_sources(df, dict(zip(df.columns, available, strict=True)))
 def _build_anomalies_unit_mgr(processed: pd.DataFrame) -> pd.DataFrame:
     """Onglet Anomalies_UnitMgr (Ticket 3) — anomalies Unit Manager (KO + PENDING)."""
     mask = _is_not_ok(processed["ctrl_unit_mgr_ok"])
@@ -294,7 +301,7 @@ def _build_anomalies_unit_mgr(processed: pd.DataFrame) -> pd.DataFrame:
             "ctrl_unit_mgr_authorized_detail": "Detail_Liste_Autorisée",
         }
     )
-    return df
+    return _with_sources(df, dict(zip(df.columns, available, strict=True)))
 def _build_anomalies_sec_mgr(processed: pd.DataFrame) -> pd.DataFrame:
     """Onglet Anomalies_SecMgr (Ticket 4) — anomalies Section Manager (KO + PENDING)."""
     mask = _is_not_ok(processed["ctrl_section_mgr_ok"])
@@ -325,7 +332,7 @@ def _build_anomalies_sec_mgr(processed: pd.DataFrame) -> pd.DataFrame:
             "ctrl_section_mgr_detail": "Anomalie",
         }
     )
-    return df
+    return _with_sources(df, dict(zip(df.columns, available, strict=True)))
 def _build_control_service(processed: pd.DataFrame) -> pd.DataFrame:
     """Construit l'onglet Control_Service avec toutes les sections.
 
@@ -504,7 +511,7 @@ def _build_control_service(processed: pd.DataFrame) -> pd.DataFrame:
                 out_df[target_col] = pd.array([default_bool] * n_rows, dtype="boolean")
             else:
                 out_df[target_col] = [""] * n_rows
-    return out_df
+    return _with_sources(out_df, {name: col for name, col in col_mapping if col in processed.columns})
 def _build_control_manager(processed: pd.DataFrame) -> pd.DataFrame:
     """Construit l'onglet Control_Manager — anomalies (KO + PENDING).
 
@@ -615,7 +622,7 @@ def _build_control_manager(processed: pd.DataFrame) -> pd.DataFrame:
                 out_df[target_col] = False
             else:
                 out_df[target_col] = ""
-    return out_df
+    return _with_sources(out_df, {name: col for name, col in col_mapping if col in processed.columns})
 def _build_control_financing(processed: pd.DataFrame) -> pd.DataFrame:
     """Construit l'onglet Control_FinancingTick_Service — anomalies (KO + PENDING).
 
@@ -750,7 +757,7 @@ def _build_control_financing(processed: pd.DataFrame) -> pd.DataFrame:
                 out_df[target_col] = pd.array([pd.NA if target_col == "Financing Tick" else False] * len(anomalies), dtype="boolean")
             else:
                 out_df[target_col] = [""] * len(anomalies)
-    return out_df
+    return _with_sources(out_df, {name: col for name, col in col_mapping if col in processed.columns})
 def _build_control_books(processed: pd.DataFrame) -> pd.DataFrame:
     """Construit l'onglet Control_SectionBooksCoherency — anomalies (KO + PENDING)."""
     mask = _is_not_ok(processed["ctrl_books_coherency_ok"])
@@ -786,7 +793,7 @@ def _build_control_books(processed: pd.DataFrame) -> pd.DataFrame:
         "ctrl_books_coherency_detail": "Problem_Description",
     }
     df = df.rename(columns=rename_map)
-    return df
+    return _with_sources(df, {name: col for col, name in rename_map.items()})
 # ═══════════════════════════════════════════════════════════════════════════
 # Onglets de reporting
 # ═══════════════════════════════════════════════════════════════════════════
@@ -834,7 +841,7 @@ def _build_reporting_service(processed: pd.DataFrame, run_date: str) -> pd.DataF
         ]
     )
     counts = pd.concat([counts, total_row], ignore_index=True)
-    return counts
+    return _with_sources(counts, {"Service": "service_actual"})
 def _build_reporting_carto_ccc(processed: pd.DataFrame, run_date: str) -> pd.DataFrame:
     """Synthèse : nombre de sections par localisation (colonne area)."""
     if "area" not in processed.columns:
@@ -857,7 +864,7 @@ def _build_reporting_carto_ccc(processed: pd.DataFrame, run_date: str) -> pd.Dat
             }
         ]
     )
-    return pd.concat([counts, total_row], ignore_index=True)
+    return _with_sources(pd.concat([counts, total_row], ignore_index=True), {"Localization": "area"})
 def _build_service_stats(processed: pd.DataFrame, run_date: str) -> pd.DataFrame:
     """Ventilation détaillée par Service / Accounting entity / Area / Entity / Domain."""
     group_cols = ["service_actual", "accounting_entity", "area"]
@@ -883,7 +890,7 @@ def _build_service_stats(processed: pd.DataFrame, run_date: str) -> pd.DataFrame
         "bu7": "Sub-perimeter name",
     }
     stats = stats.rename(columns=rename_map)
-    return stats
+    return _with_sources(stats, {name: col for col, name in rename_map.items()})
 # ═══════════════════════════════════════════════════════════════════════════
 # Diagnostic structuré par section
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1060,10 +1067,15 @@ class SectionSettingView:
     """Nature de chaque colonne : ``result``, ``id``, ``check``, ``source`` ou ``computed``."""
     summary: dict | None = None
     """Vues famille : compteurs OK/KO/PENDING et motifs de KO, agrégés depuis ``df``."""
+    @property
+    def column_sources(self) -> dict[str, str]:
+        """Nom affiché → ancienne colonne technique du parquet, pour les colonnes renommées."""
+        return self.df.attrs.get(_SOURCES_ATTR, {})
 def _view_columns(df: pd.DataFrame) -> list[str]:
     """Retourne la liste des colonnes du DataFrame sous forme de strings."""
     return [str(c) for c in df.columns]
 BOOKS_ARTIFACT_NAME = "books_coherency"
+ALL_COLUMNS_VIEW = "all_columns"
 def load_books_detail(run_dir: Path, run_timestamp: str) -> pd.DataFrame | None:
     """Charge l'artefact des anomalies books (granularité sous-section) d'un run.
 
@@ -1186,6 +1198,11 @@ def _build_family_view(processed: pd.DataFrame, family: ControlFamily) -> Sectio
     for name, column in (*family.source, *family.computed):
         out[name] = _safe_col(processed, column)
     out = out.reset_index(drop=True)
+    sources = dict((*_FAMILY_ID_COLUMNS, *family.source, *family.computed, (SECTION_STATUS_COLUMN, "section_status")))
+    sources.update({label: s for label, s, _, _ in rules if s in processed.columns})
+    if len(rules) == 1:
+        sources[REASON_COLUMN] = rules[0][2]
+    _with_sources(out, {name: col for name, col in sources.items() if col in processed.columns})
     kinds = {RESULT_COLUMN: "result", REASON_COLUMN: "computed"}
     kinds.update({name: "id" for name, _ in _FAMILY_ID_COLUMNS})
     kinds[SECTION_STATUS_COLUMN] = "check"
@@ -1224,7 +1241,7 @@ def build_section_setting_views(
     run_timestamp: str = "",
     books_detail: pd.DataFrame | None = None,
 ) -> list[SectionSettingView]:
-    """Construit les quatre vues famille puis les onze vues métier, dans leur ordre canonique.
+    """Construit les quatre vues famille puis les douze vues métier, dans leur ordre canonique.
 
     Ce constructeur est le SEUL point de construction : ``write_section_setting_excel``
     et les routes API le consomment tous les deux.
@@ -1238,7 +1255,7 @@ def build_section_setting_views(
                       la vue ``control_books`` retombe sur l'agrégat par section.
 
     Returns:
-        Liste ordonnée des quinze vues (les quatre familles en tête).
+        Liste ordonnée des seize vues (les quatre familles en tête).
     """
     run_date = run_timestamp[:10] if run_timestamp else "Current"
     analysis_base_df = _build_analysis_base(processed)
@@ -1252,6 +1269,9 @@ def build_section_setting_views(
     reporting_df = _build_reporting_service(processed, run_date)
     carto_df = _build_reporting_carto_ccc(processed, run_date)
     stats_df = _build_service_stats(processed, run_date)
+    # Toutes les colonnes du parquet sous leur nom technique, comme l'ancien écran « Lines ».
+    # Seul le code section est renommé : c'est la colonne épinglée qui porte le diagnostic.
+    all_df = _with_sources(processed.rename(columns={"section_code": "Section"}), {"Section": "section_code"})
     def _all_cols(df: pd.DataFrame) -> list[str]:
         return _view_columns(df)
     return [
@@ -1268,6 +1288,19 @@ def build_section_setting_views(
             default_sort_direction="asc",
             df=analysis_base_df,
             row_count=len(analysis_base_df),
+        ),
+        SectionSettingView(
+            key=ALL_COLUMNS_VIEW,
+            label="All columns",
+            group="overview",
+            group_label="Vue d'ensemble",
+            pinned_column="Section",
+            sortable_columns=_all_cols(all_df),
+            filterable_columns=_all_cols(all_df),
+            default_sort_column="Section",
+            default_sort_direction="asc",
+            df=all_df,
+            row_count=len(all_df),
         ),
         SectionSettingView(
             key="anomalies_service",
@@ -1425,7 +1458,8 @@ def write_section_setting_excel(
     # Construire les vues via le constructeur commun
     views = build_section_setting_views(processed, run_timestamp=run_timestamp, books_detail=books_detail)
     # Le classeur garde son format métier : les vues famille restent propres à l'écran (export T7.1 à cadrer).
-    sheets = [(v.label, v.df) for v in views if v.group != "families"]
+    # La vue « toutes les colonnes » est le parquet lui-même, déjà livré à part.
+    sheets = [(v.label, v.df) for v in views if v.group != "families" and v.key != ALL_COLUMNS_VIEW]
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         for sheet_name, df in sheets:
             # Nom d'onglet limité à 31 caractères (contrainte Excel)
