@@ -6,7 +6,8 @@ Port des modules EasyMorph `OD_With_Categorization_*` et `CCC_*` du projet
 Deux livrables, écrits à côté du classeur principal dans le répertoire du run
 (donc listés et téléchargeables par `/api/executions/{run_id}/artifacts`) :
 
-- `<control>_perimeters_<ts>.xlsx` : feuilles `APAC`, `HO` et `Controls` ;
+- `<control>_perimeters_<ts>.xlsx` : feuilles `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS` et `Controls`
+  (résultat d'une part, bilan et hors bilan d'autre part, comme les fichiers métier OD PNL et OD CRS) ;
 - `<control>_cc_c_distribution_<ts>.zip` : un classeur
   `TO_CATEGORIZE_<PCI>_<Opérateur>_<Localisation>.xlsx` par triplet.
 
@@ -42,6 +43,10 @@ PNL_LABEL: Final = "P&L"
 BALANCE_SHEET_LABEL: Final = "BS & Off BS"
 PNL_CODE: Final = "PL"
 BALANCE_SHEET_CODE: Final = "CRS"
+#: Suffixes des feuilles du classeur de périmètres : `<périmètre>_PNL` et `<périmètre>_CRS`.
+PNL_SHEET: Final = "PNL"
+BALANCE_SHEET_SHEET: Final = BALANCE_SHEET_CODE
+CONTROLS_SHEET: Final = "Controls"
 NO_OPERATOR_LABEL: Final = "SANS_OPERATEUR"
 PERIMETERS_STEP: Final = "perimeters"
 DISTRIBUTION_STEP: Final = "cc_c_distribution"
@@ -151,6 +156,35 @@ def split_by_perimeter(df: pd.DataFrame, apac_entities: list[str]) -> PerimeterT
     ho[LOCATION] = HO
     controls = df.loc[_uncategorized_mask(df)].copy()
     return PerimeterTables(apac=apac, ho=ho, controls=controls)
+def perimeter_sheets(tables: PerimeterTables) -> list[tuple[str, pd.DataFrame]]:
+    """Feuilles du classeur, dans l'ordre : `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS`, puis `Controls`.
+
+    Même règle que la distribution CC&C (`_is_pnl`) : `PCI_Classification` = `PnL` va en PNL, toute autre
+    valeur en CRS (bilan et hors bilan). Une classification `Missing` ou vide suit donc en CRS : elle est
+    comptée dans un avertissement, pour ne pas passer pour du bilan sans que personne le sache.
+    Sans colonne `PCI_Classification`, la séparation est impossible : les feuilles `APAC` et `HO` sont
+    écrites entières. Chaque écriture figure dans une feuille de périmètre et une seule.
+    """
+    locations = ((APAC, tables.apac), (HO, tables.ho))
+    if any(PCI_CLASSIFICATION not in table.columns for _, table in locations):
+        logger.warning("périmètres : colonne {} absente, feuilles {} et {} non séparées en PNL / CRS", PCI_CLASSIFICATION, APAC, HO)
+        return [*locations, (CONTROLS_SHEET, tables.controls)]
+    pnl, balance_sheet = [], []
+    unclassified = 0
+    for location, table in locations:
+        is_pnl = table[PCI_CLASSIFICATION].map(_is_pnl).astype(bool)
+        pnl.append((f"{location}_{PNL_SHEET}", table.loc[is_pnl]))
+        balance_sheet.append((f"{location}_{BALANCE_SHEET_SHEET}", table.loc[~is_pnl]))
+        unclassified += int(_text(table[PCI_CLASSIFICATION]).isin(["", MISSING]).sum())
+    if unclassified:
+        logger.warning(
+            "périmètres : {} écriture(s) sans {} (vide ou {}) rangée(s) dans les feuilles {}",
+            unclassified,
+            PCI_CLASSIFICATION,
+            MISSING,
+            BALANCE_SHEET_SHEET,
+        )
+    return [*pnl, *balance_sheet, (CONTROLS_SHEET, tables.controls)]
 def to_categorize_table(tables: PerimeterTables) -> pd.DataFrame:
     """Écritures APAC et HO à sous-macro `Missing`, colonnes CC&C, PCI recodé `PL` / `CRS`."""
     combined = pd.concat([tables.apac, tables.ho], ignore_index=True)
@@ -223,9 +257,8 @@ def write_perimeter_workbook(tables: PerimeterTables, path: Path) -> Path:
     try:
         workbook = _new_workbook(temporary)
         try:
-            _write_sheet(workbook, tables.apac, APAC)
-            _write_sheet(workbook, tables.ho, HO)
-            _write_sheet(workbook, tables.controls, "Controls")
+            for name, table in perimeter_sheets(tables):
+                _write_sheet(workbook, table, name)
         finally:
             workbook.close()
         os.replace(temporary, path)

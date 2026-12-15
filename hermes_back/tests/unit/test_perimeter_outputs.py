@@ -1,10 +1,16 @@
 """Répartition des écritures manuelles entre les feuilles APAC et HO du classeur de périmètres."""
 
+import zipfile
+
 import pandas as pd
 from openpyxl import load_workbook
 
 from app.main_pipeline_control.step4_action.postprocess import perimeter_outputs
-from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import split_by_perimeter, write_perimeter_outputs
+from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
+    perimeter_sheets,
+    split_by_perimeter,
+    write_perimeter_outputs,
+)
 
 
 def _entries(*entities: str) -> pd.DataFrame:
@@ -78,9 +84,54 @@ def test_pa_entities_classified_by_prefix_are_reported(monkeypatch):
     assert "PA273, PA275" in warnings[0] and "location_apac_entities" in warnings[0]
 
 
-def test_the_written_workbook_has_no_pa_entity_in_the_ho_sheet(tmp_path):
+def _classified(pairs: list[tuple[str, object]]) -> pd.DataFrame:
+    frame = _entries(*[entity for entity, _ in pairs])
+    frame["PCI_Classification"] = [classification for _, classification in pairs]
+    return frame
+
+
+def _sheet_keys(frame: pd.DataFrame) -> dict[str, list[str]]:
+    return {name: list(table["Key"]) for name, table in perimeter_sheets(split_by_perimeter(frame, ["PA868"]))}
+
+
+def test_each_perimeter_is_split_between_pnl_and_balance_sheet():
+    frame = _classified([("NX000", "PnL"), ("NX000", "Bilan"), ("PA868", "PnL"), ("PA868", "Hors bilan"), ("NX278", " pnl ")])
+
+    sheets = _sheet_keys(frame)
+
+    assert list(sheets) == ["APAC_PNL", "HO_PNL", "APAC_CRS", "HO_CRS", "Controls"]
+    assert sheets["APAC_PNL"] == ["2|1"] and sheets["APAC_CRS"] == ["3|1"]
+    assert sheets["HO_PNL"] == ["0|1", "4|1"] and sheets["HO_CRS"] == ["1|1"]
+    in_perimeters = [key for name, keys in sheets.items() if name != "Controls" for key in keys]
+    assert sorted(in_perimeters) == sorted(frame["Key"])  # chaque écriture dans une feuille et une seule
+
+
+def test_an_unclassified_account_goes_to_crs_and_is_reported(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(perimeter_outputs.logger, "warning", lambda message, *args: warnings.append(message.format(*args)))
+    frame = _classified([("NX000", "Missing"), ("NX000", None), ("PA868", ""), ("NX000", "PnL"), ("NX000", "Bilan")])
+
+    sheets = _sheet_keys(frame)
+
+    assert sheets["HO_CRS"] == ["0|1", "1|1", "4|1"] and sheets["APAC_CRS"] == ["2|1"]
+    assert sheets["HO_PNL"] == ["3|1"] and sheets["APAC_PNL"] == []
+    assert warnings == ["périmètres : 3 écriture(s) sans PCI_Classification (vide ou Missing) rangée(s) dans les feuilles CRS"]
+
+
+def test_without_classification_column_the_two_perimeter_sheets_are_kept_whole(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(perimeter_outputs.logger, "warning", lambda message, *args: warnings.append(message.format(*args)))
+
+    sheets = _sheet_keys(_entries("NX000", "PA868").drop(columns=["PCI_Classification"]))
+
+    assert sheets == {"APAC": ["1|1"], "HO": ["0|1"], "Controls": []}
+    assert any("non séparées en PNL / CRS" in warning for warning in warnings)
+
+
+def test_the_written_workbook_has_four_perimeter_sheets_and_no_pa_entity_in_ho(tmp_path):
+    frame = _classified([("NX000", "PnL"), ("PA868", "PnL"), ("PA275", "Bilan"), ("NX278", "Hors bilan")])
     outputs = write_perimeter_outputs(
-        _entries("NX000", "PA868", "PA275", "NX278").assign(submacro_category=["Brokerage", "Missing", "Missing", "Missing"]),
+        frame.assign(submacro_category=["Brokerage", "Missing", "Missing", "Missing"]),
         apac_entities=["PA868"],
         run_dir=tmp_path,
         control_id="manual_entries_categorization",
@@ -88,12 +139,38 @@ def test_the_written_workbook_has_no_pa_entity_in_the_ho_sheet(tmp_path):
     )
 
     workbook = load_workbook(outputs["perimeters_path"], read_only=True)
-    sheets = {name: [row for row in workbook[name].iter_rows(values_only=True)] for name in ("APAC", "HO")}
-    column = sheets["HO"][0].index("Entity")
-    assert sorted(row[column] for row in sheets["HO"][1:]) == ["NX000", "NX278"]
-    assert sorted(row[sheets["APAC"][0].index("Entity")] for row in sheets["APAC"][1:]) == ["PA275", "PA868"]
-    # La distribution CC&C suit le même périmètre : le classeur de PA275 est nommé APAC, pas HO.
-    import zipfile
-
+    assert workbook.sheetnames == ["APAC_PNL", "HO_PNL", "APAC_CRS", "HO_CRS", "Controls"]
+    entities = {}
+    for name in workbook.sheetnames:
+        rows = list(workbook[name].iter_rows(values_only=True))
+        entities[name] = sorted(row[rows[0].index("Entity")] for row in rows[1:])
+    # PA275 n'est pas dans le paramètre : il est en APAC par son préfixe, jamais dans une feuille HO.
+    assert entities == {
+        "APAC_PNL": ["PA868"],
+        "HO_PNL": ["NX000"],
+        "APAC_CRS": ["PA275"],
+        "HO_CRS": ["NX278"],
+        "Controls": ["NX278", "PA275", "PA868"],
+    }
+    # La distribution CC&C suit les mêmes périmètres et la même règle PNL / CRS.
     names = zipfile.ZipFile(outputs["cc_c_distribution_path"]).namelist()
-    assert sorted(names) == ["TO_CATEGORIZE_PL_Operateur_APAC.xlsx", "TO_CATEGORIZE_PL_Operateur_HO.xlsx"]
+    assert sorted(names) == [
+        "TO_CATEGORIZE_CRS_Operateur_APAC.xlsx",
+        "TO_CATEGORIZE_CRS_Operateur_HO.xlsx",
+        "TO_CATEGORIZE_PL_Operateur_APAC.xlsx",
+    ]
+
+
+def test_an_empty_perimeter_still_gets_its_sheet_with_headers(tmp_path):
+    outputs = write_perimeter_outputs(
+        _classified([("NX000", "PnL")]),
+        apac_entities=[],
+        run_dir=tmp_path,
+        control_id="manual_entries_categorization",
+        timestamp="20251001_120000",
+    )
+
+    workbook = load_workbook(outputs["perimeters_path"], read_only=True)
+    assert workbook.sheetnames == ["APAC_PNL", "HO_PNL", "APAC_CRS", "HO_CRS", "Controls"]
+    rows = list(workbook["APAC_CRS"].iter_rows(values_only=True))
+    assert len(rows) == 1 and "Entity" in rows[0]
