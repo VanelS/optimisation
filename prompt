@@ -1,0 +1,55 @@
+Intègre dans la branche courante la fonction « expliquer la règle de catégorisation »
+du chatbot, qui se trouve sur la branche feat/chatbot-regle-appliquee (commit e79999c,
+« feat(chatbot): expliquer la règle de catégorisation appliquée à une écriture »).
+
+Prérequis
+Ce commit s'appuie sur les outils du chatbot des écritures manuelles (commit 7c929bd).
+Vérifie d'abord que app/services/ai/manual_entries_chat_tools.py et
+app/services/ai/manual_entries_chat_source.py existent ici. S'ils n'existent pas,
+arrête-toi et dis-le : il faut intégrer ce premier commit avant.
+
+Contexte
+À la question « quelle règle a été appliquée ? », le chatbot ne pouvait donner que le
+numéro de la règle (rule_id), sans son contenu. Ce commit ajoute l'outil
+expliquer_regle, qui lit les règles réellement appliquées par l'exécution
+(effective_rules, dans transform_metrics.execution_manifest de l'exécution).
+
+Ce que contient le commit
+Quatre fichiers modifiés, aucun nouveau :
+- app/services/ai/manual_entries_chat_tools.py : outil expliquer_regle, rendu lisible
+  des conditions et des formules, deux champs ajoutés à EntriesToolContext (rules,
+  rules_source), et trouver_ecriture qui joint la règle d'une écriture unique.
+- app/services/ai/manual_entries_chat_source.py : fonction _effective_rules, qui lit
+  les règles figées dans la capture de l'exécution.
+- tests/unit/test_manual_entries_chat_tools.py et
+  tests/unit/test_manual_entries_chat_wiring.py : 12 tests ajoutés.
+
+Comment procéder
+1. Lis AGENTS.md et respecte-le, en particulier la liste des fichiers protégés.
+2. Lis en entier les quatre fichiers dans leur version d'ici avant d'y toucher.
+3. Fais un cherry-pick du commit. Si les fichiers d'ici sont identiques à ceux du
+   premier commit, il doit passer sans conflit. S'il y a conflit, garde le code d'ici
+   et reportes-y seulement les ajouts du commit, sans reformater ni renommer.
+4. Si le code d'ici a divergé (manifeste d'exécution stocké ailleurs, format des
+   règles différent), adapte la lecture des règles au code d'ici et signale-le.
+
+Ce qui ne doit pas changer
+- Les règles affichées sont celles figées par l'exécution, jamais celles de la version
+  courante du contrôle. Sans capture, l'outil donne le numéro et dit que les
+  conditions ne sont pas disponibles.
+- Une condition qui porte sur l'identité d'un opérateur reste masquée.
+- Les autres outils du chatbot, section_setting et le mode audit ne changent pas.
+- Aucun fichier protégé, aucune nouvelle dépendance.
+
+Vérification
+- Les deux fichiers de tests passent, ainsi que le reste de tests/unit.
+- python scripts/validate.py --fast, puis --full.
+- N'ajoute rien à tests/known-failures.txt et ne régénère pas la baseline : si un
+  contrôle échoue, arrête-toi et explique pourquoi.
+
+Ne commite pas et ne pousse pas : je relirai le diff avant.
+
+À la fin, donne-moi :
+- la liste des fichiers modifiés et, pour chaque conflit, comment tu l'as résolu ;
+- tout écart entre ce que tu as intégré et le commit d'origine ;
+- le résultat exact des tests et de validate.py, y compris ce que tu n'as pas pu lancer.
