@@ -19,9 +19,11 @@ Règles de sûreté :
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple
@@ -35,6 +37,10 @@ OD_CONTROL_ID = "od_data_generation"
 ENTRY_CONTROL_IDS = frozenset({CATEGORIZATION_CONTROL_ID, OD_CONTROL_ID})
 
 MISSING = "Missing"
+_NO_RULES = (
+    "Cette exécution n'a pas conservé les règles qu'elle a appliquées (pas de capture d'exécution) : "
+    "seul le numéro de règle est disponible, pas ses conditions."
+)
 _MISSING_TOKENS = frozenset({"", "missing", "nan", "none", "<na>", "0x17"})
 _MAX_RESULT_ROWS = 100
 _MAX_RESULT_CHARS = 12_000
@@ -47,6 +53,7 @@ COL_ROW = "Writing_Ledger_Row_Nb"
 COL_MACRO = "macro_category"
 COL_SUBMACRO = "submacro_category"
 COL_SOURCE = "categorization_source"
+COL_RULE_ID = "rule_id"
 COL_ALTERNATIVE_KEY = "AlternativeKey"
 COL_DEPARTMENT = "Department"
 # Montant converti en millions d'euros par l'enrichissement OD ; à défaut, montant en devise de base.
@@ -261,13 +268,19 @@ non catégorisées à traiter pour couvrir une part du montant restant.
 macro, part de chaque source, clés stables (AlternativeKey) qui ont changé de catégorie.
    Paramètres : "periode" (optionnel, AAAA-MM ou AAAA-MM-JJ) ou "run_id" (optionnel). Sans paramètre : période précédente.
 
-9. **decrire** — Colonnes disponibles, type, nombre de valeurs distinctes et de valeurs manquantes. Paramètres : aucun.
+9. **expliquer_regle** — Règle de catégorisation appliquée : ses conditions, la macro et la sous-macro qu'elle attribue, \
+et le nombre d'écritures qu'elle a classées. C'est l'outil à utiliser dès qu'on demande « quelle règle » ou « pourquoi cette catégorie ».
+   Paramètres : "identifiant" (et "ligne") pour la règle d'une écriture, ou "regle" (numéro) pour une règle donnée. \
+Sans paramètre : les règles qui ont classé des écritures dans cette exécution, par nombre décroissant.
+
+10. **decrire** — Colonnes disponibles, type, nombre de valeurs distinctes et de valeurs manquantes. Paramètres : aucun.
 
 Format de "filters" : objet {colonne: valeur}. Une valeur simple cherche le texte contenu, sans tenir compte de la casse. \
 Pour un autre test, utilise {"op": ..., "value": ...} avec op parmi eq, ne (texte exact, sans casse), \
 gt, gte, lt, lte (numérique), in (liste de valeurs), missing (valeur true ou false : colonne vide ou « Missing »).
 Exemples :
 {"tool": "trouver_ecriture", "params": {"identifiant": "0004512345", "ligne": "12"}}
+{"tool": "expliquer_regle", "params": {"identifiant": "0004512345|12"}}
 {"tool": "agreger", "params": {"group_by": "macro_category"}}
 {"tool": "filtrer", "params": {"filters": {"macro_category": {"op": "missing", "value": true}}, "sort_by": "montant", "sort_desc": true}}
 
@@ -291,6 +304,8 @@ class EntriesToolContext:
     ``validation`` : renvoie le suivi de validation du run (voir ``_exec_validation``).
     ``comparison`` : résout un autre run autorisé à partir de ``{"periode": ...}`` ou ``{"run_id": ...}`` et
     renvoie ``(métadonnées, DataFrame)`` ; lève ``ToolInputError`` avec un message affichable sinon.
+    ``rules`` : règles de catégorisation réellement appliquées par le run (``effective_rules`` de sa capture),
+    None si le run ne les a pas conservées ; ``rules_source`` : ``mapping`` (fichier Excel) ou ``inline``.
     """
 
     df: pd.DataFrame
@@ -299,6 +314,8 @@ class EntriesToolContext:
     control_date: str | None = None
     validation: Callable[[], Mapping[str, Any]] | None = None
     comparison: Callable[[Mapping[str, Any]], tuple[Mapping[str, Any], pd.DataFrame]] | None = None
+    rules: tuple[Mapping[str, Any], ...] | None = None
+    rules_source: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -592,6 +609,9 @@ def _exec_find(context: EntriesToolContext, params: dict) -> str:
         for _, row in found.iterrows():
             lines.append("")
             lines.append(_entry_block(row))
+        if len(found) == 1 and context.control_id == CATEGORIZATION_CONTROL_ID and COL_RULE_ID in found.columns:
+            lines.append("Règle de catégorisation :")
+            lines.extend(_entry_rule_lines(context, found.iloc[0]))
     lines.append("")
     lines.append(_perimeter(context))
     return "\n".join(lines)
@@ -1011,6 +1031,326 @@ def _exec_compare(context: EntriesToolContext, params: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Règles de catégorisation
+# ---------------------------------------------------------------------------
+_LEGACY_OPERATORS = {"eq": "=", "neq": "<>", "in": "in", "not_in": "not in"}
+_RULE_ASSIGNMENT_FIELDS = ("macro_assignment_expression", "submacro_assignment_expression")
+_MAX_RULE_TEXT = 1_500
+_MASKED_CONDITION = "(condition sur l'identité d'un opérateur : masquée)"
+
+
+def _literal(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
+    return "null" if value is None else str(value)
+
+
+def _expression_columns(node: Any) -> set[str]:
+    """Colonnes référencées par un AST d'expression (parcours itératif : l'AST vient d'un fichier de paramétrage)."""
+    columns: set[str] = set()
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, dict):
+            if current.get("type") == "column" and isinstance(current.get("value"), str):
+                columns.add(current["value"])
+            pending.extend(current.values())
+        elif isinstance(current, list):
+            pending.extend(current)
+    return columns
+
+
+# Priorités de ``easymorph_expression`` : un opérande de priorité plus faible que son parent est mis entre parenthèses.
+_OPERATOR_PRECEDENCE = {
+    "or": 10,
+    "and": 20,
+    "=": 40,
+    "<>": 40,
+    "!=": 40,
+    ">": 40,
+    ">=": 40,
+    "<": 40,
+    "<=": 40,
+    "&": 50,
+    "+": 60,
+    "-": 60,
+    "*": 70,
+    "/": 70,
+}
+_ATOM_PRECEDENCE = 100
+
+
+def _expression_precedence(node: Any) -> int:
+    if isinstance(node, dict) and node.get("type") == "binary":
+        return _OPERATOR_PRECEDENCE.get(str(node.get("op")), 0)
+    if isinstance(node, dict) and node.get("type") == "membership":
+        return 40
+    return _ATOM_PRECEDENCE
+
+
+def _render_expression(node: Any, depth: int = 0) -> str:
+    """Réécrit un AST ``easymorph_expression`` en formule lisible. Un nœud inconnu est signalé, jamais deviné."""
+    if not isinstance(node, dict) or depth > 64:
+        return "(expression non affichable)"
+    kind = node.get("type")
+    if kind == "literal":
+        return _literal(node.get("value"))
+    if kind == "column":
+        return f"[{node.get('value')}]"
+    if kind == "identifier":
+        return str(node.get("name"))
+    if kind == "unary":
+        operand = _render_expression(node.get("operand"), depth + 1)
+        return f"not ({operand})" if node.get("op") == "not" else f"{node.get('op')}{operand}"
+    if kind == "binary":
+        level = _OPERATOR_PRECEDENCE.get(str(node.get("op")), 0)
+        parts = []
+        for side, child in enumerate((node.get("left"), node.get("right"))):
+            text = _render_expression(child, depth + 1)
+            child_level = _expression_precedence(child)
+            # Parenthèses seulement quand la priorité des opérateurs ne suffit pas à lire la formule sans ambiguïté.
+            parts.append(f"({text})" if child_level < level or (side == 1 and child_level == level) else text)
+        return f"{parts[0]} {node.get('op')} {parts[1]}"
+    if kind == "membership":
+        raw_items = node.get("items")
+        items: list[Any] = raw_items if isinstance(raw_items, list) else []
+        return f"{_render_expression(node.get('value'), depth + 1)} in ({', '.join(_render_expression(item, depth + 1) for item in items)})"
+    if kind == "call":
+        raw_args = node.get("args")
+        args: list[Any] = raw_args if isinstance(raw_args, list) else []
+        return f"{node.get('name')}({', '.join(_render_expression(arg, depth + 1) for arg in args)})"
+    return "(expression non affichable)"
+
+
+def _condition_columns(condition: Mapping[str, Any]) -> set[str]:
+    if "expression" in condition:
+        return _expression_columns(condition.get("expression"))
+    return {condition["column"]} if isinstance(condition.get("column"), str) else set()
+
+
+def _render_condition(condition: Any) -> str:
+    """Une condition de règle : forme historique ``{column, op, value}`` ou expression ``expression_v1``."""
+    if not isinstance(condition, dict):
+        return "(condition non affichable)"
+    if any(not is_exposed_column(name) for name in _condition_columns(condition)):
+        return _MASKED_CONDITION
+    if "expression" in condition:
+        text = _render_expression(condition.get("expression"))
+    else:
+        column, op, value = f"[{condition.get('column')}]", condition.get("op"), condition.get("value")
+        if op in ("in", "not_in") and isinstance(value, list):
+            text = f"{column} {_LEGACY_OPERATORS[op]} ({', '.join(_literal(item) for item in value)})"
+        elif op in ("eq", "neq"):
+            text = (
+                f"{column} {_LEGACY_OPERATORS[op]} {_literal(value)}"
+                if value != ""
+                else f"{column} est {'vide' if op == 'eq' else 'renseignée'}"
+            )
+        elif op == "contains":
+            text = f"{column} contient {_literal(value)} (sans tenir compte de la casse)"
+        elif op == "starts_with":
+            text = f"{column} commence par {_literal(value)}"
+        else:
+            return "(condition non affichable)"
+    return text if len(text) <= _MAX_RULE_TEXT else text[:_MAX_RULE_TEXT] + " ... (formule tronquée)"
+
+
+def _render_assignment(value: Any) -> str:
+    """Catégorie attribuée : valeur fixe, ou formule quand elle dépend des colonnes de l'écriture."""
+    if not isinstance(value, str) or not value.strip():
+        return "(aucune)"
+    if value.startswith("{expression_v1:") and value.endswith("}"):
+        try:
+            ast = json.loads(value[len("{expression_v1:") : -1])
+        except (ValueError, RecursionError):
+            return "formule non affichable"
+        if any(not is_exposed_column(name) for name in _expression_columns(ast)):
+            return "formule masquée (identité d'un opérateur)"
+        return "formule : " + _render_expression(ast)
+    if value.startswith("{dynamic:") and value.endswith("}"):
+        source = value[len("{dynamic:") : -1].strip()
+        if any(not is_exposed_column(name) for name in re.findall(r"\[([^\]]+)\]", source)):
+            return "formule masquée (identité d'un opérateur)"
+        return "formule : " + source
+    return value
+
+
+def _rule_number(value: Any) -> int | None:
+    """Numéro de règle lisible depuis une cellule (Int64, flottant d'Excel, texte) ; None si absent."""
+    text = _cell(value)
+    if re.fullmatch(r"\d+\.0+", text):
+        text = text.split(".")[0]
+    return int(text) if text.isdigit() else None
+
+
+def _rules_by_id(context: EntriesToolContext) -> dict[int, Mapping[str, Any]]:
+    indexed: dict[int, Mapping[str, Any]] = {}
+    for rule in context.rules or ():
+        number = _rule_number(rule.get("rule_id")) if isinstance(rule, Mapping) else None
+        if number is not None:
+            indexed.setdefault(number, rule)
+    return indexed
+
+
+def _rule_origin(context: EntriesToolContext, number: int) -> str:
+    if context.rules_source == "mapping":
+        return f"ligne {number} de la feuille de mapping (colonnes Formula_Macro_Category / Formula_Submacro_Category)"
+    if context.rules_source == "inline":
+        return "règle du paramétrage du contrôle"
+    return "origine non précisée par l'exécution"
+
+
+def _rule_columns(rule: Mapping[str, Any]) -> list[str]:
+    """Colonnes lues par une règle, dans l'ordre de première apparition."""
+    columns: dict[str, None] = {}
+    for field in ("conditions", "macro_conditions", "submacro_conditions"):
+        for condition in rule.get(field) or ():
+            if isinstance(condition, dict):
+                columns.update(dict.fromkeys(sorted(_condition_columns(condition))))
+    return list(columns)
+
+
+def _describe_rule(context: EntriesToolContext, number: int, rule: Mapping[str, Any]) -> list[str]:
+    if rule.get("macro_only"):
+        kind = "passe 2 : attribue la macro seule"
+    elif rule.get("submacro_only"):
+        kind = "complète la sous-macro seule, pour une macro déjà attribuée"
+    else:
+        kind = "passe 1 : attribue la macro et la sous-macro"
+    lines = [f"Règle {number} — {_rule_origin(context, number)} ; {kind}."]
+    for field, title in (
+        ("conditions", "Conditions (toutes requises)"),
+        ("macro_conditions", "Conditions supplémentaires pour la macro"),
+        ("submacro_conditions", "Conditions supplémentaires pour la sous-macro"),
+    ):
+        conditions = rule.get(field)
+        if isinstance(conditions, list) and conditions:
+            lines.append(f"  {title} :")
+            lines.extend(f"    {position}. {_render_condition(condition)}" for position, condition in enumerate(conditions, start=1))
+    if not any(
+        isinstance(rule.get(field), list) and rule.get(field) for field in ("conditions", "macro_conditions", "submacro_conditions")
+    ):
+        lines.append("  Conditions : aucune (la règle s'applique à toute écriture).")
+    if not rule.get("submacro_only"):
+        lines.append(f"  Macro attribuée : {_render_assignment(rule.get('macro_category'))}")
+    if not rule.get("macro_only"):
+        lines.append(f"  Sous-macro attribuée : {_render_assignment(rule.get('submacro_category'))}")
+    return lines
+
+
+def _rule_usage(context: EntriesToolContext, number: int) -> str:
+    """Nombre d'écritures du run dont ``rule_id`` désigne cette règle."""
+    if COL_RULE_ID not in context.df.columns:
+        return "Usage dans cette exécution : colonne rule_id absente du jeu de données."
+    mask = context.df[COL_RULE_ID].map(_rule_number).eq(number)
+    count = int(mask.sum())
+    line = f"Usage dans cette exécution : {count} écriture{'s' if count > 1 else ''} sur {len(context.df)} porte{'nt' if count > 1 else ''} cette règle"
+    amounts = _aligned_amounts(context.df, context.df[mask])
+    if amounts is not None and count:
+        line += f", pour {_number(float(amounts[0].abs().sum()))} {amounts[1]} en montant absolu"
+    return line + "."
+
+
+def _entry_rule_lines(context: EntriesToolContext, row: pd.Series) -> list[str]:
+    """Explication de la règle d'une écriture : la règle elle-même, puis les valeurs de l'écriture qu'elle lit."""
+    number = _rule_number(row[COL_RULE_ID]) if COL_RULE_ID in row.index else None
+    if number is None:
+        source = _cell(row[COL_SOURCE]) if COL_SOURCE in row.index else ""
+        lines = [
+            f"Aucune règle n'est enregistrée pour cette écriture (rule_id vide){' : source de catégorisation = ' + source if source else ''}."
+        ]
+        reasons = {
+            "Q1": "La catégorie vient de l'historique du trimestre précédent (Q-1), pas d'une règle.",
+            "AI_FALLBACK": "La catégorie vient de l'arbitrage par l'IA, pas d'une règle.",
+            "AI_UNRESOLVED": "Ni les règles, ni l'historique, ni l'IA n'ont abouti.",
+            "NONE": "Aucune étape n'a catégorisé cette écriture.",
+            "UNMATCHED": "Aucune règle ne correspond à cette écriture, et aucune autre étape ne l'a catégorisée.",
+        }
+        if source in reasons:
+            lines.append(reasons[source])
+        return lines
+    rule = _rules_by_id(context).get(number)
+    if rule is None:
+        return [
+            f"Règle appliquée : n° {number}.",
+            _NO_RULES if not context.rules else f"La règle {number} ne figure pas dans les règles conservées par l'exécution.",
+        ]
+    lines = _describe_rule(context, number, rule)
+    values = [f"{name} = {_cell(row[name]) or '(vide)'}" for name in _rule_columns(rule) if name in row.index and is_exposed_column(name)]
+    if values:
+        lines.append("  Valeurs de l'écriture lues par la règle : " + " ; ".join(values))
+    lines.append(
+        "  Remarque : rule_id désigne la dernière règle qui a contribué. Quand une règle a complété la sous-macro, "
+        "elle remplace dans rule_id la règle qui avait attribué la macro."
+    )
+    return lines
+
+
+def _exec_rule(context: EntriesToolContext, params: dict) -> str:
+    if context.control_id != CATEGORIZATION_CONTROL_ID:
+        return "Les règles de catégorisation ne concernent qu'une exécution de manual_entries_categorization."
+    rules = _rules_by_id(context)
+    if params.get("identifiant") is not None:
+        found, approximate, searched = find_entries(context.df, params.get("identifiant"), params.get("ligne"))
+        if found.empty:
+            return _not_found(context, params.get("identifiant"), params.get("ligne"), searched)
+        if len(found) > 1:
+            columns = [name for name in (COL_KEY, COL_DOCUMENT, COL_ROW, COL_RULE_ID, COL_MACRO, COL_SUBMACRO) if name in found.columns]
+            return f"{len(found)} écritures correspondent : précise le paramètre « ligne ».\n" + _table(
+                found[columns].head(20), total=len(found)
+            )
+        row = found.iloc[0]
+        lines = [f"Écriture {_cell(row[COL_KEY]) if COL_KEY in row.index else str(params.get('identifiant')).strip()} :"]
+        if approximate:
+            lines.append("Correspondance approchée sur l'identifiant (zéros de tête ou suffixe « .0 »).")
+        lines.extend(
+            _fields(row, (COL_MACRO, COL_SUBMACRO, COL_SOURCE, "macro_resolved_by", "submacro_resolved_by", "categorization_rationale"))
+        )
+        lines.extend(_entry_rule_lines(context, row))
+        lines.append(_perimeter(context))
+        return "\n".join(lines)
+    if params.get("regle") is not None:
+        number = _rule_number(params.get("regle")) if not isinstance(params.get("regle"), bool) else None
+        if number is None:
+            raise ToolInputError("regle attend un numéro de règle entier")
+        if not rules:
+            return f"{_NO_RULES}\n{_rule_usage(context, number)}"
+        rule = rules.get(number)
+        if rule is None:
+            return f"La règle {number} ne figure pas parmi les {len(rules)} règles appliquées par cette exécution.\n{_rule_usage(context, number)}"
+        return "\n".join([*_describe_rule(context, number, rule), _rule_usage(context, number), _perimeter(context)])
+    # Sans paramètre : quelles règles ont classé des écritures dans ce run.
+    if COL_RULE_ID not in context.df.columns:
+        return "Colonne rule_id absente du jeu de données : impossible de dire quelles règles ont été appliquées."
+    counts = Counter(number for number in (_rule_number(value) for value in context.df[COL_RULE_ID]) if number is not None)
+    summary = f"{sum(counts.values())} écritures sur {len(context.df)} portent une règle"
+    lines = [f"{summary} ; {len(counts)} règles différentes ont classé au moins une écriture."]
+    if rules:
+        lines.append(f"L'exécution a appliqué {len(rules)} règles ; {len(set(rules) - set(counts))} n'ont classé aucune écriture.")
+    else:
+        lines.append(_NO_RULES)
+    limit = _limit(params, 30)
+    for fired, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]:
+        rule = rules.get(fired)
+        detail = ""
+        if rule is not None:
+            assigned = []
+            if not rule.get("submacro_only"):
+                assigned.append(f"macro {_render_assignment(rule.get('macro_category'))}")
+            if not rule.get("macro_only"):
+                assigned.append(f"sous-macro {_render_assignment(rule.get('submacro_category'))}")
+            detail = " → " + ", ".join(assigned)
+        lines.append(f"  Règle {fired} : {count} écriture{'s' if count > 1 else ''}{detail}")
+    if len(counts) > limit:
+        lines.append(f"  ... ({len(counts) - limit} autres règles)")
+    lines.append("Pour le détail d'une règle : expliquer_regle avec « regle » ; pour celle d'une écriture : « identifiant ».")
+    lines.append(_perimeter(context))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # Point d'entrée
 # ---------------------------------------------------------------------------
 def tools_description(context: EntriesToolContext) -> str:
@@ -1049,12 +1389,14 @@ def execute_tool(context: EntriesToolContext, tool_call: Mapping[str, Any]) -> s
             text = _exec_validation(context)
         elif name == "comparer_trimestres":
             text = _exec_compare(context, params)
+        elif name == "expliquer_regle":
+            text = _exec_rule(context, params)
         elif name == "decrire":
             text = _exec_describe(context)
         else:
             return (
                 f"Outil inconnu : {name}. Outils disponibles : trouver_ecriture, expliquer_enrichissement, filtrer, compter, "
-                "agreger, couverture, suivi_validation, comparer_trimestres, decrire."
+                "agreger, couverture, suivi_validation, comparer_trimestres, expliquer_regle, decrire."
             )
     except ToolInputError as exc:
         return f"Erreur lors de l'exécution de l'outil '{name}' : {exc}"

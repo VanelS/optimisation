@@ -78,6 +78,21 @@ def _validation(ctx: AppContext, found: Mapping[str, Any], scope: Scope) -> Mapp
     }
 
 
+def _effective_rules(found: Mapping[str, Any]) -> tuple[tuple[Mapping[str, Any], ...] | None, str | None]:
+    """Règles réellement appliquées par le run, figées dans sa capture d'exécution ; ``(None, None)`` sans capture.
+
+    Ce sont les règles exposées par l'API des exécutions (``effective_rules`` du manifeste public), jamais
+    celles de la version courante du contrôle, qui ont pu changer depuis.
+    """
+    metrics = found.get("transform_metrics")
+    manifest = metrics.get("execution_manifest") if isinstance(metrics, Mapping) else None
+    rules = manifest.get("effective_rules") if isinstance(manifest, Mapping) else None
+    if not isinstance(manifest, Mapping) or not isinstance(rules, list):
+        return None, None
+    source = manifest.get("rules_source")
+    return tuple(rule for rule in rules if isinstance(rule, Mapping)), source if source in ("mapping", "inline") else None
+
+
 def _comparable(ctx: AppContext, found: Mapping[str, Any], candidate: Mapping[str, Any] | None, scope: Scope) -> bool:
     return (
         candidate is not None
@@ -150,6 +165,7 @@ def build_entries_tool_context(ctx: AppContext, run_id: str, scope: Scope) -> En
             raise ToolInputError(f"Les données de l'exécution {other['run_id']} ne sont plus disponibles (fichiers purgés).")
         return {"run_id": other["run_id"], "control_date": other.get("control_date")}, pd.read_parquet(other_path)
 
+    rules, rules_source = _effective_rules(found) if found["control_id"] == CATEGORIZATION_CONTROL_ID else (None, None)
     return EntriesToolContext(
         df=df,
         run_id=str(found["run_id"]),
@@ -157,4 +173,6 @@ def build_entries_tool_context(ctx: AppContext, run_id: str, scope: Scope) -> En
         control_date=found.get("control_date") or None,
         validation=(lambda: _validation(ctx, found, scope)) if found["control_id"] == CATEGORIZATION_CONTROL_ID else None,
         comparison=comparison,
+        rules=rules,
+        rules_source=rules_source,
     )
