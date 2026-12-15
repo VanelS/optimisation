@@ -454,6 +454,201 @@ def test_amounts_in_different_units_are_not_compared():
     assert "Montant absolu : A" not in answer
 
 
+# --- expliquer_regle --------------------------------------------------------
+
+
+def _rules() -> tuple[dict, ...]:
+    """Règles produites par le vrai compilateur de mapping : le rendu suit le format réellement stocké dans un run."""
+    from app.main_pipeline_control.step2_data_transformation.transform.categorization_mapping_compiler import compile_mapping
+
+    mapping = pd.DataFrame(
+        {
+            "_source_row": [12, 15, 20, 31, 40],
+            "Formula_Macro_Category": [
+                "if([PCI]='601000' and [Section]='A12','Fees',[Macro_Category])",
+                "if([Entity]='NX000' or [Entity]='PA868','Valuation',[Macro_Category])",
+                "if(contains([PCI_Description],'swap'),'Funding',[Macro_Category])",
+                None,
+                f"if([Operator_Name]='{OPERATOR}','Perso',[Macro_Category])",
+            ],
+            "Formula_Submacro_Category": [
+                "if([PCI]='601000' and [Section]='A12','Brokerage',[Submacro_Category])",
+                None,
+                "if(contains([PCI_Description],'swap'),'Swap ' & [Section],[Submacro_Category])",
+                "if([Macro_Category]='Fees' and in([Base_Ccy],'USD,GBP',','),'FX fees',[Submacro_Category])",
+                None,
+            ],
+        }
+    )
+    return tuple(compile_mapping(mapping)["rules"])
+
+
+def _with_rules(df: pd.DataFrame | None = None, **overrides) -> EntriesToolContext:
+    return _context(df, rules=_rules(), rules_source="mapping", **overrides)
+
+
+def test_the_rule_of_an_entry_is_explained_with_its_conditions_and_the_values_it_read():
+    answer = _call("expliquer_regle", _with_rules(), identifiant="4512345", ligne="12")
+
+    assert "Écriture 0004512345|12" in answer
+    assert "Règle 12 — ligne 12 de la feuille de mapping" in answer and "passe 1 : attribue la macro et la sous-macro" in answer
+    assert "1. [PCI] = '601000'" in answer and "2. [Section] = 'A12'" in answer
+    assert "Macro attribuée : Fees" in answer and "Sous-macro attribuée : Brokerage" in answer
+    assert "Valeurs de l'écriture lues par la règle : PCI = 601000 ; Section = A12" in answer
+    assert "rule_id désigne la dernière règle qui a contribué" in answer
+
+
+def test_finding_an_entry_already_gives_its_rule():
+    answer = _call("trouver_ecriture", _with_rules(), identifiant="0004512345|12")
+
+    assert "Règle de catégorisation :" in answer
+    assert "1. [PCI] = '601000'" in answer and "Macro attribuée : Fees" in answer
+
+
+def test_an_entry_without_rule_says_which_step_categorized_it():
+    q1 = _call("expliquer_regle", _with_rules(), identifiant="777|2")
+    unresolved = _call("expliquer_regle", _with_rules(), identifiant="0004512346|1")
+
+    assert "Aucune règle n'est enregistrée pour cette écriture (rule_id vide) : source de catégorisation = Q1" in q1
+    assert "historique du trimestre précédent" in q1
+    assert "Ni les règles, ni l'historique, ni l'IA n'ont abouti" in unresolved
+    assert "Aucune écriture trouvée" in _call("expliquer_regle", _with_rules(), identifiant="424242")
+
+
+def test_each_kind_of_rule_is_rendered_as_a_readable_formula():
+    context = _with_rules()
+
+    macro_only = _call("expliquer_regle", context, regle=15)
+    assert "passe 2 : attribue la macro seule" in macro_only
+    assert "1. [Entity] = 'NX000' or [Entity] = 'PA868'" in macro_only
+    assert "Macro attribuée : Valuation" in macro_only and "Sous-macro attribuée" not in macro_only
+    dynamic = _call("expliquer_regle", context, regle="20")
+    assert "1. contains([PCI_Description], 'swap')" in dynamic
+    assert "Sous-macro attribuée : formule : 'Swap ' & [Section]" in dynamic
+    completion = _call("expliquer_regle", context, regle=31.0)
+    assert "complète la sous-macro seule" in completion
+    assert "1. [Macro_Category] = 'Fees'" in completion and "2. [Base_Ccy] in ('USD', 'GBP')" in completion
+    assert "Sous-macro attribuée : FX fees" in completion and "Macro attribuée" not in completion
+
+
+def test_parentheses_follow_operator_precedence():
+    from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import parse_expression
+
+    for formula in (
+        "([A] = 'x' or [B] = 'y') and [C] <> 'z'",
+        "[A] = 'x' or [B] = 'y' and [C] <> 'z'",
+        "not ([A] = 'x' and isempty([B]))",
+        "left([A], 3) & '-' & [B] = 'abc-1'",
+        "[A] - ([B] - [C]) > 0",
+        "[A] in ('x', 'it''s')",
+    ):
+        rendered = tools._render_expression(parse_expression(formula))
+        # Le rendu se relit avec le même analyseur et donne le même arbre : il ne change pas le sens de la règle.
+        assert _shape(parse_expression(rendered)) == _shape(parse_expression(formula)), rendered
+    assert (
+        tools._render_expression(parse_expression("([A] = 'x' or [B] = 'y') and [C] <> 'z'")) == "([A] = 'x' or [B] = 'y') and [C] <> 'z'"
+    )
+
+
+def _shape(node):
+    """Arbre sans les positions de caractères, seules différences attendues entre deux écritures d'une même formule."""
+    if isinstance(node, dict):
+        return {key: _shape(value) for key, value in node.items() if key != "position"}
+    return [_shape(item) for item in node] if isinstance(node, list) else node
+
+
+def test_a_rule_reports_how_many_entries_it_classified():
+    df = _entries()
+    df["rule_id"] = pd.array([12, None, None, None, 12], dtype=pd.Int64Dtype())
+
+    answer = _call("expliquer_regle", _with_rules(df), regle=12)
+
+    assert "Usage dans cette exécution : 2 écritures sur 5 portent cette règle, pour 4.50 M€ en montant absolu." in answer
+    assert "0 écriture sur 5 porte cette règle." in _call("expliquer_regle", _with_rules(df), regle=15)
+
+
+def test_rules_that_fired_are_listed_by_decreasing_count():
+    df = _entries()
+    df["rule_id"] = ["20", "12.0", "", "12", None]
+
+    answer = _call("expliquer_regle", _with_rules(df))
+
+    assert "3 écritures sur 5 portent une règle ; 2 règles différentes ont classé au moins une écriture." in answer
+    assert "L'exécution a appliqué 5 règles ; 3 n'ont classé aucune écriture." in answer
+    assert "Règle 12 : 2 écritures → macro Fees, sous-macro Brokerage" in answer
+    assert "Règle 20 : 1 écriture → macro Funding, sous-macro formule : 'Swap ' & [Section]" in answer
+    assert answer.index("Règle 12 :") < answer.index("Règle 20 :")
+
+
+def test_the_rule_is_found_on_the_real_output_of_the_categorization():
+    """Garde-fou : ``rule_id`` tel que l'écrit ``apply_rules`` (entier nullable) se relie aux règles compilées."""
+    from app.main_pipeline_control.step2_data_transformation.transform import manual_entries_categorization
+
+    computed = ["macro_category", "submacro_category", "categorization_source", "rule_id", "categorization_rationale", "control_status"]
+    synthesis = _entries().drop(columns=[*computed, "_source_row"]).assign(Macro_Category="Missing", Submacro_Category="Missing")
+    synthesis["PCI_Description"] = ["frais", "a SWAP leg", "frais", "frais", "frais"]
+    rules = [rule for rule in _rules() if rule["rule_id"] != 40]
+    result, _ = manual_entries_categorization.apply_rules({"synthese_od": synthesis}, categorization_rules=rules, enable_ai_fallback=False)
+    context = _context(result.reset_index(drop=True), rules=tuple(rules), rules_source="mapping")
+
+    swap = _call("expliquer_regle", context, identifiant="0004512346|1")
+    assert "submacro_category : Swap B07" in swap
+    assert "Règle 20 — ligne 20 de la feuille de mapping" in swap
+    assert "1. contains([PCI_Description], 'swap')" in swap
+    assert "Valeurs de l'écriture lues par la règle : PCI_Description = a SWAP leg" in swap
+    unmatched = _call("expliquer_regle", context, identifiant="999|4")
+    assert "rule_id vide" in unmatched and "Aucune règle ne correspond à cette écriture" in unmatched
+    overview = _call("expliquer_regle", context)
+    assert "Règle 12 : 2 écritures → macro Fees, sous-macro Brokerage" in overview
+    assert "Règle 15 : 1 écriture → macro Valuation" in overview and "Règle 15 : 1 écriture → macro Valuation," not in overview
+
+
+def test_a_condition_on_operator_identity_is_masked():
+    answer = _call("expliquer_regle", _with_rules(), regle=40)
+
+    assert "(condition sur l'identité d'un opérateur : masquée)" in answer
+    assert OPERATOR not in answer and "Operator_Name" not in answer
+    assert "Macro attribuée : Perso" in answer
+
+
+def test_a_run_without_captured_rules_says_so_instead_of_inventing_conditions():
+    without = _context()
+
+    by_entry = _call("expliquer_regle", without, identifiant="0004512345|12")
+    assert "Règle appliquée : n° 12." in by_entry
+    assert "n'a pas conservé les règles" in by_entry and "Conditions" not in by_entry
+    assert "n'a pas conservé les règles" in _call("expliquer_regle", without, regle=12)
+    assert "n'a pas conservé les règles" in _call("expliquer_regle", without)
+    assert "ne figure pas parmi les 5 règles appliquées" in _call("expliquer_regle", _with_rules(), regle=999)
+    assert "regle attend un numéro" in _call("expliquer_regle", _with_rules(), regle="douze")
+    assert "regle attend un numéro" in _call("expliquer_regle", _with_rules(), regle=True)
+    od_run = _with_rules(control_id=tools.OD_CONTROL_ID)
+    assert "ne concernent qu'une exécution de manual_entries_categorization" in _call("expliquer_regle", od_run, regle=12)
+
+
+def test_malformed_rules_are_reported_without_failing_the_turn():
+    broken = (
+        {
+            "rule_id": 12,
+            "macro_category": "{expression_v1: pas du json}",
+            "submacro_category": None,
+            "conditions": [
+                {"column": "PCI", "op": "regex", "value": "x"},
+                "texte",
+                {"expression_version": 1, "expression": {"type": "inconnu"}},
+            ],
+        },
+        {"rule_id": "sans numéro"},
+        "pas une règle",
+    )
+
+    answer = _call("expliquer_regle", _context(rules=broken, rules_source=None), regle=12)
+
+    assert "origine non précisée par l'exécution" in answer
+    assert answer.count("non affichable") == 4
+    assert "Sous-macro attribuée : (aucune)" in answer
+
+
 # --- protocole --------------------------------------------------------------
 
 

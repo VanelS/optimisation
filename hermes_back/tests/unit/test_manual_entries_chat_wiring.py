@@ -108,6 +108,22 @@ def test_tools_do_not_apply_outside_an_authorized_successful_run_with_data(store
     assert source.build_entries_tool_context(store.ctx, "run-unknown", CONTROLLER) is None
 
 
+def test_the_rules_frozen_by_the_run_are_given_to_the_tools(store):
+    rules = [{"rule_id": 12, "macro_category": "Fees", "submacro_category": "Brokerage", "conditions": []}, "ignoré"]
+    manifest = {"rules_source": "mapping", "effective_rules": rules, "capture_root": "captures/x"}
+    store.add(_run("run-q3", "2025-09-30", transform_metrics={"execution_manifest": manifest}), _frame("Fees"))
+    store.add(_run("run-old", "2025-06-30", transform_metrics={"fdi_rows": 3}), _frame("Fees"))
+    store.add(_run("run-od", "2025-09-30", control_id=OD_CONTROL_ID, transform_metrics={"execution_manifest": manifest}), _frame("x"))
+
+    captured = source.build_entries_tool_context(store.ctx, "run-q3", CONTROLLER)
+    without_capture = source.build_entries_tool_context(store.ctx, "run-old", CONTROLLER)
+    od_run = source.build_entries_tool_context(store.ctx, "run-od", CONTROLLER)
+
+    assert captured.rules == (rules[0],) and captured.rules_source == "mapping"
+    assert without_capture.rules is None and without_capture.rules_source is None
+    assert od_run.rules is None
+
+
 def test_comparison_defaults_to_the_latest_run_of_the_previous_period(store):
     store.add(_run("run-q1", "2025-03-31"), _frame("Q1"))
     store.add(_run("run-q2-old", "2025-06-30"), _frame("Q2-old"))
