@@ -6,8 +6,10 @@ Port des modules EasyMorph `OD_With_Categorization_*` et `CCC_*` du projet
 Deux livrables, écrits à côté du classeur principal dans le répertoire du run
 (donc listés et téléchargeables par `/api/executions/{run_id}/artifacts`) :
 
-- `<control>_perimeters_<ts>.xlsx` : feuilles `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS` et `Controls`
-  (résultat d'une part, bilan et hors bilan d'autre part, comme les fichiers métier OD PNL et OD CRS) ;
+- `<control>_perimeters_<ts>.xlsx` : feuilles `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS`
+  (résultat d'une part, bilan et hors bilan d'autre part, comme les fichiers métier OD PNL et OD CRS),
+  trois feuilles de repli pour les écritures que l'on ne sait pas ranger (`Account_Typology_Missing`,
+  `Other_Entities`, `PCI_Classification_Missing`) et `Controls` ;
 - `<control>_cc_c_distribution_<ts>.zip` : un classeur
   `TO_CATEGORIZE_<PCI>_<Opérateur>_<Localisation>.xlsx` par triplet.
 
@@ -31,6 +33,7 @@ ENTITY: Final = "Entity"
 LOCATION: Final = "Location"
 CLASSIFICATION_PCI: Final = "Classification_PCI"
 PCI_CLASSIFICATION: Final = "PCI_Classification"
+ACCOUNT_TYPOLOGY: Final = "Account_Typology"
 OPERATOR_NAME: Final = "Operator_Name"
 RESULT_MACRO: Final = "macro_category"
 RESULT_SUBMACRO: Final = "submacro_category"
@@ -39,6 +42,7 @@ APAC: Final = "APAC"
 HO: Final = "HO"
 #: Les entités comptables APAC portent ce préfixe (`PA868`, `PA275`…) ; celles du siège sont en `NX`.
 APAC_ENTITY_PREFIX: Final = "PA"
+HO_ENTITY_PREFIX: Final = "NX"
 PNL_LABEL: Final = "P&L"
 BALANCE_SHEET_LABEL: Final = "BS & Off BS"
 PNL_CODE: Final = "PL"
@@ -47,6 +51,50 @@ BALANCE_SHEET_CODE: Final = "CRS"
 PNL_SHEET: Final = "PNL"
 BALANCE_SHEET_SHEET: Final = BALANCE_SHEET_CODE
 CONTROLS_SHEET: Final = "Controls"
+#: Feuilles de repli : écritures que l'on ne sait pas ranger, mises à part et jamais supprimées.
+TYPOLOGY_MISSING_SHEET: Final = "Account_Typology_Missing"
+OTHER_ENTITIES_SHEET: Final = "Other_Entities"
+CLASSIFICATION_MISSING_SHEET: Final = "PCI_Classification_Missing"
+OTHER_LOCATION: Final = "Other"
+#: Première feuille du classeur : ce que contient chaque feuille, en clair, et combien d'écritures.
+README_SHEET: Final = "Lisez_moi"
+README_COLUMNS: Final = ("Feuille", "Contenu", "Nombre d'écritures")
+#: Première colonne des feuilles de repli : pourquoi l'écriture a été mise à part.
+REASON_COLUMN: Final = "Motif"
+_FALLBACK_REASONS: Final = {
+    TYPOLOGY_MISSING_SHEET: "Compte absent du référentiel des comptes : typologie du compte inconnue",
+    OTHER_ENTITIES_SHEET: "Entité ni APAC (code en PA) ni siège (code en NX), ou entité vide",
+    CLASSIFICATION_MISSING_SHEET: "Classification du compte inconnue : ni résultat, ni bilan, ni hors bilan",
+}
+_SHEET_NOTES: Final = {
+    f"{APAC}_{PNL_SHEET}": "Entités APAC (code en PA, ou listées dans le paramétrage). Comptes de résultat : PCI_Classification = PnL.",
+    f"{HO}_{PNL_SHEET}": "Entités du siège (code en NX). Comptes de résultat : PCI_Classification = PnL.",
+    f"{APAC}_{BALANCE_SHEET_SHEET}": (
+        "Entités APAC (code en PA, ou listées dans le paramétrage). Comptes de bilan et de hors bilan : toute classification autre que PnL."
+    ),
+    f"{HO}_{BALANCE_SHEET_SHEET}": "Entités du siège (code en NX). Comptes de bilan et de hors bilan : toute classification autre que PnL.",
+    APAC: "Entités APAC, résultat et bilan confondus : la colonne PCI_Classification est absente, la séparation PNL / CRS est impossible.",
+    HO: "Entités du siège, résultat et bilan confondus : la colonne PCI_Classification est absente, la séparation PNL / CRS est impossible.",
+    TYPOLOGY_MISSING_SHEET: (
+        "Écritures retirées des feuilles de périmètre : leur compte (PCI) n'a pas été trouvé dans le référentiel des comptes, "
+        "la colonne Account_Typology vaut Missing ou est vide. À faire : compléter le référentiel des comptes, puis relancer."
+    ),
+    OTHER_ENTITIES_SHEET: (
+        "Écritures retirées des feuilles de périmètre : leur entité n'est ni APAC (code en PA) ni siège (code en NX), ou elle est vide. "
+        "À faire : vérifier le code de l'entité ; si elle est APAC, l'ajouter au paramètre location_apac_entities du contrôle."
+    ),
+    CLASSIFICATION_MISSING_SHEET: (
+        "Écritures retirées des feuilles de périmètre : la colonne PCI_Classification vaut Missing ou est vide, on ne sait donc pas "
+        "si le compte relève du résultat ou du bilan. À faire : compléter la classification du compte, puis relancer."
+    ),
+    CONTROLS_SHEET: (
+        "Écritures qui restent à catégoriser : macro ou sous-macro à Missing. Elles figurent AUSSI dans leur feuille de périmètre "
+        "ou de repli : ne pas les additionner aux autres feuilles."
+    ),
+}
+_README_FOOTNOTE: Final = (
+    "Hors Controls, chaque écriture figure dans une feuille et une seule. Les feuilles de repli portent une colonne Motif."
+)
 NO_OPERATOR_LABEL: Final = "SANS_OPERATEUR"
 PERIMETERS_STEP: Final = "perimeters"
 DISTRIBUTION_STEP: Final = "cc_c_distribution"
@@ -156,35 +204,84 @@ def split_by_perimeter(df: pd.DataFrame, apac_entities: list[str]) -> PerimeterT
     ho[LOCATION] = HO
     controls = df.loc[_uncategorized_mask(df)].copy()
     return PerimeterTables(apac=apac, ho=ho, controls=controls)
-def perimeter_sheets(tables: PerimeterTables) -> list[tuple[str, pd.DataFrame]]:
-    """Feuilles du classeur, dans l'ordre : `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS`, puis `Controls`.
+def _set_aside(
+    locations: list[tuple[str, pd.DataFrame]], column: str, sheet: str, is_apart: Any, reason: str
+) -> tuple[list[tuple[str, pd.DataFrame]], pd.DataFrame | None]:
+    """Retire de chaque périmètre les écritures désignées par ``is_apart`` ; None si ``column`` est absente.
 
-    Même règle que la distribution CC&C (`_is_pnl`) : `PCI_Classification` = `PnL` va en PNL, toute autre
-    valeur en CRS (bilan et hors bilan). Une classification `Missing` ou vide suit donc en CRS : elle est
-    comptée dans un avertissement, pour ne pas passer pour du bilan sans que personne le sache.
-    Sans colonne `PCI_Classification`, la séparation est impossible : les feuilles `APAC` et `HO` sont
-    écrites entières. Chaque écriture figure dans une feuille de périmètre et une seule.
+    Les écritures retirées ne sont pas perdues : elles sont réunies dans une table écrite dans la feuille ``sheet``.
     """
-    locations = ((APAC, tables.apac), (HO, tables.ho))
+    if any(column not in table.columns for _, table in locations):
+        logger.warning("périmètres : colonne {} absente, feuille {} non produite", column, sheet)
+        return locations, None
+    masks = [is_apart(location, table).astype(bool) for location, table in locations]
+    kept = [(location, table.loc[~mask]) for (location, table), mask in zip(locations, masks, strict=True)]
+    apart = pd.concat([table.loc[mask] for (_, table), mask in zip(locations, masks, strict=True)], ignore_index=True)
+    if len(apart):
+        logger.warning("périmètres : {} écriture(s) {} retirée(s) des périmètres et écrite(s) dans la feuille {}", len(apart), reason, sheet)
+    # Le motif en première colonne : la feuille se comprend sans ouvrir la notice.
+    apart.insert(0, REASON_COLUMN, _FALLBACK_REASONS[sheet])
+    return kept, apart
+def _is_other_entity(location: str, table: pd.DataFrame) -> pd.Series:
+    """Écritures classées en HO par défaut alors que leur entité n'est pas du siège (préfixe `NX`)."""
+    if location != HO:
+        return pd.Series(False, index=table.index)
+    return ~_text(table[ENTITY]).str.upper().str.startswith(HO_ENTITY_PREFIX).astype(bool)
+def perimeter_sheets(tables: PerimeterTables) -> list[tuple[str, pd.DataFrame]]:
+    """Feuilles du classeur : `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS`, trois feuilles de repli, puis `Controls`.
+
+    Une écriture que l'on ne sait pas ranger n'est ni supprimée ni glissée dans une feuille qui ne lui
+    correspond pas. Elle est retirée des périmètres et écrite dans une feuille de repli, dans cet ordre :
+
+    - `Account_Typology_Missing` : typologie de compte `Missing` ou vide (compte absent du référentiel) ;
+    - `Other_Entities` : entité ni APAC (listée ou préfixe `PA`) ni siège (préfixe `NX`), ou entité vide.
+      Sa `Location`, qui vaudrait `HO` par défaut, y est remplacée par `Other` ;
+    - `PCI_Classification_Missing` : classification `Missing` ou vide, donc ni résultat ni bilan connu.
+
+    Le reste est séparé comme la distribution CC&C (`_is_pnl`) : `PCI_Classification` = `PnL` va en PNL, toute
+    autre valeur en CRS (bilan et hors bilan). Sans colonne `PCI_Classification`, la séparation est impossible :
+    les feuilles `APAC` et `HO` sont écrites entières. Une feuille de repli dont la colonne est absente n'est pas
+    produite. Chaque écriture figure dans une de ces feuilles et une seule ; `Controls` est indépendante.
+    """
+    locations = [(APAC, tables.apac), (HO, tables.ho)]
+    fallbacks: list[tuple[str, pd.DataFrame]] = []
+    locations, apart = _set_aside(
+        locations,
+        ACCOUNT_TYPOLOGY,
+        TYPOLOGY_MISSING_SHEET,
+        lambda _, table: _text(table[ACCOUNT_TYPOLOGY]).isin(["", MISSING]),
+        f"sans {ACCOUNT_TYPOLOGY} (vide ou {MISSING})",
+    )
+    if apart is not None:
+        fallbacks.append((TYPOLOGY_MISSING_SHEET, apart))
+    locations, apart = _set_aside(
+        locations, ENTITY, OTHER_ENTITIES_SHEET, _is_other_entity, f"dont l'entité n'est ni {APAC} ni {HO} (préfixe {HO_ENTITY_PREFIX})"
+    )
+    if apart is not None:
+        fallbacks.append((OTHER_ENTITIES_SHEET, apart.assign(**{LOCATION: OTHER_LOCATION})))
     if any(PCI_CLASSIFICATION not in table.columns for _, table in locations):
         logger.warning("périmètres : colonne {} absente, feuilles {} et {} non séparées en PNL / CRS", PCI_CLASSIFICATION, APAC, HO)
-        return [*locations, (CONTROLS_SHEET, tables.controls)]
+        return [*locations, *fallbacks, (CONTROLS_SHEET, tables.controls)]
+    locations, apart = _set_aside(
+        locations,
+        PCI_CLASSIFICATION,
+        CLASSIFICATION_MISSING_SHEET,
+        lambda _, table: _text(table[PCI_CLASSIFICATION]).isin(["", MISSING]),
+        f"sans {PCI_CLASSIFICATION} (vide ou {MISSING})",
+    )
+    if apart is not None:
+        fallbacks.append((CLASSIFICATION_MISSING_SHEET, apart))
     pnl, balance_sheet = [], []
-    unclassified = 0
     for location, table in locations:
         is_pnl = table[PCI_CLASSIFICATION].map(_is_pnl).astype(bool)
         pnl.append((f"{location}_{PNL_SHEET}", table.loc[is_pnl]))
         balance_sheet.append((f"{location}_{BALANCE_SHEET_SHEET}", table.loc[~is_pnl]))
-        unclassified += int(_text(table[PCI_CLASSIFICATION]).isin(["", MISSING]).sum())
-    if unclassified:
-        logger.warning(
-            "périmètres : {} écriture(s) sans {} (vide ou {}) rangée(s) dans les feuilles {}",
-            unclassified,
-            PCI_CLASSIFICATION,
-            MISSING,
-            BALANCE_SHEET_SHEET,
-        )
-    return [*pnl, *balance_sheet, (CONTROLS_SHEET, tables.controls)]
+    return [*pnl, *balance_sheet, *fallbacks, (CONTROLS_SHEET, tables.controls)]
+def readme_table(sheets: list[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
+    """Notice du classeur : une ligne par feuille, ce qu'elle contient en clair et son nombre d'écritures."""
+    rows = [(name, _SHEET_NOTES.get(name, ""), len(table)) for name, table in sheets]
+    rows.append(("", _README_FOOTNOTE, None))
+    return pd.DataFrame(rows, columns=list(README_COLUMNS))
 def to_categorize_table(tables: PerimeterTables) -> pd.DataFrame:
     """Écritures APAC et HO à sous-macro `Missing`, colonnes CC&C, PCI recodé `PL` / `CRS`."""
     combined = pd.concat([tables.apac, tables.ho], ignore_index=True)
@@ -249,6 +346,19 @@ def _write_sheet(workbook: xlsxwriter.Workbook, data: pd.DataFrame, name: str) -
             _write_cell(sheet, row, column, value)
     if len(data.columns):
         sheet.autofilter(0, 0, len(data), len(data.columns) - 1)
+def _write_readme(workbook: xlsxwriter.Workbook, notice: pd.DataFrame) -> None:
+    """Notice en première feuille, texte renvoyé à la ligne pour être lue sans élargir les colonnes."""
+    sheet = workbook.add_worksheet(README_SHEET)
+    header = workbook.add_format(_HEADER_FORMAT)
+    wrapped = workbook.add_format({"text_wrap": True, "valign": "top"})
+    for column, width in enumerate((30, 110, 20)):
+        sheet.set_column(column, column, width, wrapped)
+    sheet.freeze_panes(1, 0)
+    for column, label in enumerate(notice.columns):
+        sheet.write_string(0, column, str(label), header)
+    for row, values in enumerate(notice.itertuples(index=False), start=1):
+        for column, value in enumerate(values):
+            _write_cell(sheet, row, column, value)
 def _new_workbook(target: Path | BytesIO) -> xlsxwriter.Workbook:
     return xlsxwriter.Workbook(target, {"constant_memory": True, "strings_to_urls": False, "nan_inf_to_errors": True})
 def write_perimeter_workbook(tables: PerimeterTables, path: Path) -> Path:
@@ -257,7 +367,9 @@ def write_perimeter_workbook(tables: PerimeterTables, path: Path) -> Path:
     try:
         workbook = _new_workbook(temporary)
         try:
-            for name, table in perimeter_sheets(tables):
+            sheets = perimeter_sheets(tables)
+            _write_readme(workbook, readme_table(sheets))
+            for name, table in sheets:
                 _write_sheet(workbook, table, name)
         finally:
             workbook.close()
