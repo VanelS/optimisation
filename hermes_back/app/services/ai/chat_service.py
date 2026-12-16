@@ -21,7 +21,9 @@ aucun appel réseau.
 """
 from __future__ import annotations
 import logging
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 import httpx
 import pandas as pd
 from app.config import Settings
@@ -29,6 +31,7 @@ from app.config import settings as _default_settings
 from app.core import admin_settings
 from app.core.openai_compatible import OpenAICompatibleLLM, from_gateway_messages
 from app.schemas.ai import ChatRequest
+from app.services.ai import manual_entries_chat_tools as entries_tools
 from app.services.ai.chat_tool_service import (
     TOOLS_DESCRIPTION,
     execute_tool,
@@ -222,6 +225,45 @@ class ChatService:
         logger.info("Parquet chargé pour tool calling : %d lignes, %d colonnes", len(df), len(df.columns))
         return self._tool_loop(req, token, model_id, df)
     # ------------------------------------------------------------------
+    # Public API — tool calling (écritures manuelles : enrichissement OD et catégorisation)
+    # ------------------------------------------------------------------
+    def chat_with_entry_tools(self, req: ChatRequest, tool_context: entries_tools.EntriesToolContext) -> str:
+        """Génère une réponse en donnant au LLM les outils de requête des écritures manuelles.
+
+        Même boucle d'outil simulée que ``chat_with_tools`` ; seuls la description des outils et leur
+        exécution changent. Le bloc de propositions d'actions, propre à section_setting, n'est pas ajouté.
+
+        Args:
+            req: Requête contenant le contexte, l'historique et la question.
+            tool_context: Jeu de données du run et fournisseurs autorisés (voir ``manual_entries_chat_source``).
+
+        Returns:
+            Réponse textuelle finale du LLM.
+        """
+        if not self._cfg.hermes_llm_enabled:
+            logger.info("LLM désactivé — réponse chatbot hors-ligne pour run '%s'", req.run_id)
+            return (
+                "L'assistant IA est actuellement désactivé (mode hors-ligne). "
+                "Activez HERMES_LLM_ENABLED=True dans la configuration pour utiliser cette fonctionnalité."
+            )
+        model_id = self._model_ids[req.model]
+        logger.info("Modèle chatbot + outils écritures manuelles sélectionné (run=%s, model=%s)", req.run_id, req.model)
+        token = self._get_access_token()
+        system_prompt = (
+            _SYSTEM_PROMPT_TEMPLATE.format(context=req.context)
+            + "\n=== OUTILS DE REQUÊTE ===\n"
+            + entries_tools.tools_description(tool_context)
+            + "=== FIN OUTILS ===\n"
+        )
+        return self._tool_loop(
+            req,
+            token,
+            model_id,
+            tool_context.df,
+            system_prompt=system_prompt,
+            executor=lambda tool_call: entries_tools.execute_tool(tool_context, tool_call),
+        )
+    # ------------------------------------------------------------------
     # Private — token + LLM call
     # ------------------------------------------------------------------
     def _get_access_token(self) -> str:
@@ -338,13 +380,20 @@ class ChatService:
         token: str,
         model_id: str,
         df: pd.DataFrame,
+        *,
+        system_prompt: str | None = None,
+        executor: Callable[[dict[str, Any]], str] | None = None,
     ) -> str:
         """Boucle d'exécution d'outils simulés.
 
         Envoie la question au LLM, parse d'éventuels ``<<<TOOL_CALL>>>`` blocs,
         exécute les outils, injecte les résultats et rappelle le LLM.
+
+        Sans ``system_prompt`` ni ``executor``, la boucle est celle de section_setting (outils de
+        ``chat_tool_service`` sur ``df``). Un autre jeu d'outils fournit les deux.
         """
-        system_prompt = _SYSTEM_PROMPT_TEMPLATE.format(context=req.context) + _TOOL_PROMPT_EXTENSION + _ACTION_PROMPT_EXTENSION
+        if system_prompt is None:
+            system_prompt = _SYSTEM_PROMPT_TEMPLATE.format(context=req.context) + _TOOL_PROMPT_EXTENSION + _ACTION_PROMPT_EXTENSION
         messages = self._build_messages(req)
         for iteration in range(_MAX_TOOL_LOOPS):
             llm_response = self._raw_llm_call(messages, system_prompt, token, model_id)
@@ -358,7 +407,7 @@ class ChatService:
                 )
             else:
                 logger.info("Tool call détecté : %s", tool_call.get("tool"))
-                tool_result = execute_tool(df, tool_call)
+                tool_result = executor(tool_call) if executor is not None else execute_tool(df, tool_call)
             logger.info("Tool result : %d chars", len(tool_result))
             # Append the MODEL response and the tool result as a USER message
             # for the next iteration.  The full LLM response is kept verbatim
