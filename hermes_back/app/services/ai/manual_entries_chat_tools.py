@@ -23,12 +23,19 @@ import json
 import logging
 import math
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pandas as pd
+from rapidfuzz import fuzz, process
+from rapidfuzz.distance import OSA
+
+if TYPE_CHECKING:
+    from app.services.ai.manual_entries_knowledge import KnowledgeBase
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +124,73 @@ _CATEGORIZATION_COLUMNS = (
     COL_ALTERNATIVE_KEY,
 )
 _CONTROL_COLUMNS = ("control_status", "control_rule", "control_detail", "disposition_judgment", "disposition_date")
+# Colonnes de traçabilité écrites par la catégorisation (étape par étape), en plus de _CATEGORIZATION_COLUMNS.
+_PIPELINE_COLUMNS = (
+    "preexisting_macro_category",
+    "preexisting_submacro_category",
+    "rule_macro",
+    "rule_sub_macro",
+    "q1_macro",
+    "q1_sub_macro",
+    "ai_solicited",
+    "ai_macro",
+    "ai_sub_macro",
+    "ai_outcome",
+    "workflow_macro_category",
+    "workflow_submacro_category",
+    "categorization_review_required",
+    "key",
+)
+
+# Résolution des noms de colonnes : un nom approché n'est retenu que s'il désigne une colonne sans ambiguïté,
+# c'est-à-dire avec au moins deux fautes de moins que toute autre colonne.
+_AUTO_RESOLVE_MIN_GAP = 2
+_LISTING_MIN_SCORE = 80.0
+_SUGGESTION_MIN_SCORE = 70.0
+_SENSITIVE_NEAR_SCORE = 85.0
+_MAX_SUGGESTIONS = 5
+# Mots du métier (sans accent, casse ni séparateur) → colonne désignée, si elle existe dans l'exécution.
+_COLUMN_SYNONYMS = {
+    "entite": "Entity",
+    "compte": "PCI",
+    "comptecomptable": "PCI",
+    "macro": COL_MACRO,
+    "macrocategorie": COL_MACRO,
+    "categorie": COL_MACRO,
+    "sousmacro": COL_SUBMACRO,
+    "souscategorie": COL_SUBMACRO,
+    "submacro": COL_SUBMACRO,
+    "sourcedecategorisation": COL_SOURCE,
+    "origine": COL_SOURCE,
+    "regle": COL_RULE_ID,
+    "numeroderegle": COL_RULE_ID,
+    "departement": COL_DEPARTMENT,
+    "document": COL_DOCUMENT,
+    "numerodedocument": COL_DOCUMENT,
+    "cle": COL_KEY,
+    "commentaire": "Accounting_Entry_Comment",
+    "eventcode": "Accounting_Event_Code",
+    "codeevenement": "Accounting_Event_Code",
+    "codeevenementcomptable": "Accounting_Event_Code",
+    "devise": "Base_Ccy",
+    "devisedebase": "Base_Ccy",
+    "typologie": "Account_Typology",
+    "typologiedecompte": "Account_Typology",
+    "confiance": "categorization_confidence",
+    "statut": "control_status",
+    "statutdecontrole": "control_status",
+    "produit": "eMatch_Product",
+    "clestable": COL_ALTERNATIVE_KEY,
+}
+_MONTANT_WORDS = frozenset({"montant", "montants", "amount"})
+# Colonnes homonymes à la casse près : rappelées quand l'une est retenue pour l'autre.
+_COLUMN_HINTS = {
+    "macro_category": "catégorie retenue par le pipeline",
+    "Macro_Category": "catégorie du fichier source",
+    "submacro_category": "sous-macro retenue par le pipeline",
+    "Submacro_Category": "sous-macro du fichier source",
+}
+_COLUMN_NOTES: ContextVar[list[str] | None] = ContextVar("manual_entries_column_notes", default=None)
 
 # Provenance de chaque colonne enrichie, relevée dans od_data_generation.py. L'enrichissement ne
 # stocke pas la provenance ligne à ligne : cette table décrit la règle, pas une trace d'exécution.
@@ -231,63 +305,100 @@ Pour utiliser un outil, insère un bloc au format exact ci-dessous (un seul appe
 TOOLS_DESCRIPTION = (
     """\
 Tu disposes d'outils qui interrogent le jeu de données COMPLET de cette exécution \
-(écritures manuelles : enrichissement OD et catégorisation). Le contexte ci-dessus n'est \
-qu'un extrait : ne conclus jamais qu'une écriture n'existe pas, et ne donne jamais un \
-décompte ou un montant, sans avoir appelé un outil.
+(écritures manuelles : enrichissement OD et catégorisation), sa base de connaissances et le suivi \
+des utilisateurs. Le contexte ci-dessus n'est qu'un extrait : ne conclus jamais qu'une écriture n'existe \
+pas, et ne donne jamais un décompte, un montant, une définition ou une catégorie, sans avoir appelé un outil.
 
 """
     + TOOL_CALL_FORMAT
     + """
 Outils disponibles :
 
-1. **trouver_ecriture** — Retrouve une écriture et renvoie son enrichissement, sa catégorisation et son statut de contrôle.
+Une écriture
+1. **trouver_ecriture** — Retrouve une écriture et renvoie toutes ses colonnes consultables (identification, montants, \
+enrichissement, catégorisation, contrôle, autres colonnes du fichier source) et le libellé de son event code.
    Paramètres : "identifiant" (clé « document|ligne », ou numéro de document), "ligne" (optionnel, numéro de ligne).
    Les zéros de tête et un suffixe « .0 » sont tolérés. Sans résultat, l'outil dit où il a cherché.
-
-2. **expliquer_enrichissement** — Avec "identifiant" (et "ligne") : pour une écriture, chaque colonne enrichie, le \
+2. **historique_ecriture** — Histoire complète de la catégorisation d'une écriture : valeur du fichier source, résultat de \
+chaque étape du pipeline (règles, historique Q-1, modèle ML, arbitrage IA, conflits), étape qui a fixé la macro et la \
+sous-macro, puis actions des utilisateurs (proposition CC&C, proposition et validation DATR, valeur finale, chronologie) \
+et catégorie en vigueur. À utiliser pour « d'où vient cette catégorie », « qui l'a modifiée », « pourquoi a-t-elle changé ».
+   Paramètres : "identifiant" (et "ligne").
+3. **expliquer_regle** — Règle de catégorisation appliquée : ses conditions, la macro et la sous-macro qu'elle attribue, \
+et le nombre d'écritures qu'elle a classées. C'est l'outil à utiliser dès qu'on demande « quelle règle ».
+   Paramètres : "identifiant" (et "ligne") pour la règle d'une écriture, ou "regle" (numéro) pour une règle donnée. \
+Sans paramètre : les règles qui ont classé des écritures dans cette exécution, par nombre décroissant.
+4. **expliquer_prediction_ml** — Pour une écriture, ce que propose le modèle ML et ce qui a pesé dans sa décision, \
+colonne par colonne (valeurs SHAP), y compris l'écart avec sa deuxième proposition.
+   Paramètres : "identifiant" (et "ligne").
+5. **expliquer_enrichissement** — Avec "identifiant" (et "ligne") : pour une écriture, chaque colonne enrichie, le \
 référentiel d'origine, la clé de recherche, la valeur obtenue, et les conditions du périmètre. \
 Sans paramètre : nombre de valeurs « Missing » par colonne enrichie sur toute l'exécution.
+6. **proposer_categorie** — Propose une macro et une sous-macro pour une ou plusieurs écritures, avec le service \
+d'arbitrage IA du pipeline (même base de connaissances), et renvoie pour chacune la proposition, la confiance, le \
+rationnel et les éléments vérifiables (event code, règle, historique, commentaire) ; au plus __MAX_PROPOSALS__ écritures par appel.
+   Paramètres : "identifiant" (et "ligne"), ou "identifiants" (liste de clés « document|ligne ») ; "mode" : « complet » \
+(défaut) ou « sous_macro » (la macro actuelle est conservée, seule la sous-macro est proposée).
 
-3. **filtrer** — Liste des écritures.
+Plusieurs écritures
+7. **filtrer** — Liste des écritures.
    Paramètres : "filters", "columns" (optionnel), "limit" (défaut 20, max 100), "sort_by", "sort_desc". \
 Un tri sur "montant" porte sur la valeur absolue.
-
-4. **compter** — Nombre d'écritures. Paramètres : "filters" (optionnel), "group_by" (optionnel).
-
-5. **agreger** — Par groupe : nombre d'écritures, montant net, montant absolu et part du montant absolu.
+8. **compter** — Nombre d'écritures. Paramètres : "filters" (optionnel), "group_by" (optionnel).
+9. **agreger** — Par groupe : nombre d'écritures, montant net, montant absolu et part du montant absolu.
    Paramètres : "group_by" (obligatoire), "filters" (optionnel), "sort" ("montant" par défaut, ou "nombre"), "limit" (défaut 30).
-
-6. **couverture** — Part catégorisée en nombre et en montant, par source de catégorisation, et nombre d'écritures \
+10. **couverture** — Part catégorisée en nombre et en montant, par source de catégorisation, et nombre d'écritures \
 non catégorisées à traiter pour couvrir une part du montant restant.
    Paramètres : "filters" (optionnel), "seuil_pct" (défaut 80).
-
-7. **suivi_validation** — Avancement de la validation : écritures à traiter, proposées, validées, état de clôture de l'analyse.
+11. **suivi_validation** — Avancement de la validation : écritures à traiter, proposées, validées, état de clôture de l'analyse.
    Paramètres : aucun.
-
-8. **comparer_trimestres** — Compare cette exécution à celle d'une autre période : volumes, montants, répartition par \
+12. **comparer_trimestres** — Compare cette exécution à celle d'une autre période : volumes, montants, répartition par \
 macro, part de chaque source, clés stables (AlternativeKey) qui ont changé de catégorie.
    Paramètres : "periode" (optionnel, AAAA-MM ou AAAA-MM-JJ) ou "run_id" (optionnel). Sans paramètre : période précédente.
 
-9. **expliquer_regle** — Règle de catégorisation appliquée : ses conditions, la macro et la sous-macro qu'elle attribue, \
-et le nombre d'écritures qu'elle a classées. C'est l'outil à utiliser dès qu'on demande « quelle règle » ou « pourquoi cette catégorie ».
-   Paramètres : "identifiant" (et "ligne") pour la règle d'une écriture, ou "regle" (numéro) pour une règle donnée. \
-Sans paramètre : les règles qui ont classé des écritures dans cette exécution, par nombre décroissant.
-
-10. **decrire** — Colonnes disponibles, type, nombre de valeurs distinctes et de valeurs manquantes. Paramètres : aucun.
+Connaissances et colonnes
+13. **consulter_connaissances** — Base de connaissances de la catégorisation : définitions des macros et sous-macros \
+(taxonomie), libellé et scénarios de chaque event code, liste des acronymes. Recherche tolérante aux fautes.
+   Paramètres : "theme" (« taxonomie », « event_codes » ou « acronymes », optionnel), "recherche" (texte, optionnel).
+14. **lister_colonnes** — Toutes les colonnes consultables, groupées par origine, avec leur taux de remplissage.
+   Paramètres : "recherche" (optionnel, mot contenu dans le nom).
+15. **trouver_colonne** — Retrouve la colonne que désigne un mot, même mal orthographié, avec ses valeurs fréquentes.
+   Paramètres : "nom".
+16. **decrire** — Colonnes disponibles, type, nombre de valeurs distinctes et de valeurs manquantes. Paramètres : aucun.
 
 Format de "filters" : objet {colonne: valeur}. Une valeur simple cherche le texte contenu, sans tenir compte de la casse. \
 Pour un autre test, utilise {"op": ..., "value": ...} avec op parmi eq, ne (texte exact, sans casse), \
 gt, gte, lt, lte (numérique), in (liste de valeurs), missing (valeur true ou false : colonne vide ou « Missing »).
+Noms de colonnes : les noms approchés (faute de frappe, casse, accents, mot du métier comme « entité » ou « compte ») \
+sont acceptés dans filters, group_by, sort_by et columns. L'outil dit quelle colonne il a retenue : répète-le à \
+l'utilisateur. S'il en propose plusieurs, demande laquelle avant de conclure.
 Exemples :
 {"tool": "trouver_ecriture", "params": {"identifiant": "0004512345", "ligne": "12"}}
-{"tool": "expliquer_regle", "params": {"identifiant": "0004512345|12"}}
+{"tool": "historique_ecriture", "params": {"identifiant": "0004512345|12"}}
+{"tool": "proposer_categorie", "params": {"identifiants": ["0004512345|12", "0004512346|1"]}}
+{"tool": "consulter_connaissances", "params": {"theme": "event_codes", "recherche": "RPRISA"}}
 {"tool": "agreger", "params": {"group_by": "macro_category"}}
 {"tool": "filtrer", "params": {"filters": {"macro_category": {"op": "missing", "value": true}}, "sort_by": "montant", "sort_desc": true}}
 
+Questions fréquentes et outil à utiliser :
+- Contrôleur : « pourquoi cette catégorie ? » → historique_ecriture, puis expliquer_regle ou expliquer_prediction_ml \
+selon l'étape qui l'a fixée ; « que veut dire ce code / cet acronyme ? » → consulter_connaissances ; « propose une \
+catégorie » → proposer_categorie ; « d'où vient cette valeur enrichie ? » → expliquer_enrichissement.
+- Manager : volumes, montants, part catégorisée, part revue ou modifiée, avancement → couverture, agreger, \
+suivi_validation ; évolution entre trimestres → comparer_trimestres.
+
 Règles :
+- Cite la clé de l'écriture et l'exécution interrogée dans ta réponse. Distingue toujours ce que les données disent \
+(fait calculé ou enregistré) de ce qui est une proposition (proposer_categorie) ou une explication du modèle.
 - Les montants additionnent la colonne indiquée dans chaque résultat. Répète toujours l'unité et l'avertissement de devise donnés par l'outil.
 - « Missing » signifie qu'aucune valeur n'a été trouvée ; ce n'est pas une catégorie.
-- L'identité des opérateurs n'est pas disponible dans ces outils : dis-le si on te la demande.
+- Une définition, un event code ou un acronyme absent de la base de connaissances n'est jamais donné de mémoire : dis qu'il n'y figure pas.
+- proposer_categorie ne fait que proposer : rien n'est enregistré. Pour appliquer une proposition, l'utilisateur passe \
+par l'écran d'évaluation (proposition CC&C, puis validation DATR). Donne toujours le rationnel avec la proposition.
+- expliquer_prediction_ml donne des valeurs SHAP : elles disent ce qui a pesé dans le calcul du modèle, pas la cause \
+comptable. Les scores du modèle ne sont pas des probabilités.
+- L'identité des opérateurs n'est pas disponible dans ces outils : dis-le si on te la demande. Les noms des personnes \
+qui ont agi (CC&C, DATR) ne sont donnés qu'aux profils manager et administrateur.
 - Cite le nombre de lignes interrogées quand tu réponds qu'une écriture est introuvable.
 """
 )
@@ -306,6 +417,13 @@ class EntriesToolContext:
     renvoie ``(métadonnées, DataFrame)`` ; lève ``ToolInputError`` avec un message affichable sinon.
     ``rules`` : règles de catégorisation réellement appliquées par le run (``effective_rules`` de sa capture),
     None si le run ne les a pas conservées ; ``rules_source`` : ``mapping`` (fichier Excel) ou ``inline``.
+    ``knowledge`` : base de connaissances (taxonomie, event codes, acronymes), None si elle n'a pas pu être lue.
+    ``actions`` : renvoie, pour une écriture, son évaluation (CC&C, DATR, valeur finale) et l'historique de ses actions
+    (voir ``_exec_history``).
+    ``categorize`` : propose une catégorie pour des écritures, avec le service d'arbitrage du pipeline ; reçoit les
+    lignes et le mode (``full`` ou ``submacro_only``) et renvoie une proposition par ligne, dans l'ordre.
+    ``explain_ml`` : explique la prédiction du modèle ML pour une écriture (contributions SHAP), voir
+    ``app.domain.categorization_ml_explain``.
     """
 
     df: pd.DataFrame
@@ -316,6 +434,10 @@ class EntriesToolContext:
     comparison: Callable[[Mapping[str, Any]], tuple[Mapping[str, Any], pd.DataFrame]] | None = None
     rules: tuple[Mapping[str, Any], ...] | None = None
     rules_source: str | None = None
+    knowledge: KnowledgeBase | None = None
+    actions: Callable[[pd.Series], Mapping[str, Any]] | None = None
+    categorize: Callable[[pd.DataFrame, str], list[Mapping[str, Any]]] | None = None
+    explain_ml: Callable[[pd.Series], Mapping[str, Any]] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -386,20 +508,117 @@ def _amounts(df: pd.DataFrame) -> tuple[pd.Series, str, str] | None:
     return None
 
 
-def _column(df: pd.DataFrame, name: object) -> str:
-    """Valide un nom de colonne demandé par le modèle ; « montant » désigne la colonne de montant du run."""
-    if not isinstance(name, str) or not name.strip():
+def _folded(name: object) -> str:
+    """Nom comparable : sans accent, casse, espace ni séparateur."""
+    text = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", text.casefold())
+
+
+class _Candidate(NamedTuple):
+    column: str
+    distance: int  # nombre de fautes entre noms repliés (insertion, suppression, substitution, inversion)
+    score: float  # similarité des noms repliés (0-100)
+    spelling: float  # similarité des noms tels qu'écrits, pour départager deux homonymes à la casse près
+
+
+def _ranked_columns(name: str, columns: list[str]) -> list[_Candidate]:
+    folded = _folded(name)
+    ranked = [
+        _Candidate(
+            column, OSA.distance(folded, _folded(column)), float(fuzz.ratio(folded, _folded(column))), float(fuzz.ratio(name, column))
+        )
+        for column in columns
+    ]
+    return sorted(ranked, key=lambda item: (item.distance, -item.spelling, item.column))
+
+
+def _suggestions(name: str, columns: list[str]) -> list[str]:
+    """Colonnes proches (nom approché ou contenant le mot demandé), les plus proches d'abord.
+
+    Un nom de colonne de moins de quatre caractères n'est proposé que si le mot demandé est aussi court : sinon il
+    ressemble à presque tout.
+    """
+    short_query = len(_folded(name)) < 4
+    choices = {column: _folded(column) for column in columns if short_query or len(_folded(column)) >= 4}
+    found = process.extract(_folded(name), choices, scorer=fuzz.WRatio, limit=_MAX_SUGGESTIONS, score_cutoff=_SUGGESTION_MIN_SCORE)
+    return [str(key) for _, _, key in sorted(found, key=lambda item: (-item[1], str(item[2])))]
+
+
+def _near_sensitive(name: str) -> bool:
+    folded = _folded(name)
+    return bool(folded) and (
+        folded in _SENSITIVE_NORMALIZED
+        or any(fuzz.ratio(folded, sensitive) >= _SENSITIVE_NEAR_SCORE for sensitive in _SENSITIVE_NORMALIZED)
+    )
+
+
+def _note_column(requested: str, resolved: str, columns: list[str]) -> None:
+    namesakes = [column for column in columns if column != resolved and _folded(column) == _folded(resolved)]
+    note = f"Colonne « {requested} » interprétée comme « {resolved} »"
+    if resolved in _COLUMN_HINTS:
+        note += f" ({_COLUMN_HINTS[resolved]})"
+    if namesakes:
+        note += " ; à ne pas confondre avec " + ", ".join(
+            f"« {column} »" + (f" ({_COLUMN_HINTS[column]})" if column in _COLUMN_HINTS else "") for column in namesakes
+        )
+    notes = _COLUMN_NOTES.get()
+    if notes is not None and note + "." not in notes:
+        notes.append(note + ".")
+
+
+def resolve_column(df: pd.DataFrame, raw: object) -> tuple[str, bool]:
+    """Colonne désignée par ``raw`` et si elle a été interprétée (nom approché, mot du métier).
+
+    Ordre : nom exact, nom sans accent ni casse ni séparateur, mot du métier, puis nom approché. Un nom approché
+    n'est retenu que s'il désigne une seule colonne nettement plus proche que les autres ; sinon l'appel est refusé
+    avec les colonnes proches. L'identité des opérateurs et les colonnes techniques ne sont jamais proposées.
+    """
+    if not isinstance(raw, str) or not raw.strip():
         raise ToolInputError("nom de colonne requis")
-    name = name.strip()
+    name = raw.strip()
     if name == "montant":
-        return name
-    if not is_exposed_column(name):
-        raise ToolInputError(f"Colonne non autorisée : {name}")
-    if name not in df.columns:
-        close = [column for column in exposed_columns(df) if column.casefold() == name.casefold()]
-        hint = f" (colonne proche : {close[0]})" if close else ""
-        raise ToolInputError(f"Colonne absente du jeu de données : {name}{hint}")
-    return name
+        return name, False
+    if name in df.columns:
+        if not is_exposed_column(name):
+            raise ToolInputError(f"Colonne non autorisée : {name}")
+        return name, False
+    if name.startswith("_") or _near_sensitive(name):
+        raise ToolInputError(f"Colonne non autorisée : {name} (identité des opérateurs ou colonne technique, non consultable)")
+    folded = _folded(name)
+    if not folded:
+        raise ToolInputError("nom de colonne requis")
+    if folded in _MONTANT_WORDS:
+        return "montant", True
+    columns = exposed_columns(df)
+    ranked = _ranked_columns(name, columns)
+    exact = [candidate for candidate in ranked if candidate.distance == 0]
+    synonym = _COLUMN_SYNONYMS.get(folded)
+    if not exact and synonym in columns and synonym is not None:
+        return synonym, True
+    if ranked:
+        best, others = ranked[0], ranked[1:]
+        # Au plus une faute par tranche de cinq caractères, et aucune faute sur un nom très court.
+        allowed = 0 if len(folded) < 4 else max(1, len(folded) // 5)
+        same_distance = [candidate for candidate in others if candidate.distance == best.distance]
+        farther = [candidate for candidate in others if candidate.distance > best.distance]
+        unique_at_top = all(candidate.spelling < best.spelling for candidate in same_distance)
+        clear_gap = not farther or farther[0].distance - best.distance >= _AUTO_RESOLVE_MIN_GAP
+        if best.distance <= allowed and unique_at_top and clear_gap:
+            return best.column, True
+    close = _suggestions(name, columns)
+    hint = f" Colonnes proches : {', '.join(close)}." if close else ""
+    raise ToolInputError(f"Colonne absente ou ambiguë : {name}.{hint} Précise le nom exact (outil trouver_colonne).")
+
+
+def _column(df: pd.DataFrame, name: object) -> str:
+    """Valide un nom de colonne demandé par le modèle ; « montant » désigne la colonne de montant du run.
+
+    Un nom approché résolu est signalé dans le résultat de l'outil (voir ``execute_tool``).
+    """
+    resolved, interpreted = resolve_column(df, name)
+    if interpreted:
+        _note_column(str(name).strip(), resolved, exposed_columns(df))
+    return resolved
 
 
 def _aligned_amounts(base: pd.DataFrame, df: pd.DataFrame) -> tuple[pd.Series, str, str] | None:
@@ -576,7 +795,35 @@ def _fields(row: pd.Series, columns: tuple[str, ...] | list[str]) -> list[str]:
     return [f"  {name} : {_cell(row[name]) or '(vide)'}" for name in columns if name in row.index and is_exposed_column(name)]
 
 
-def _entry_block(row: pd.Series) -> str:
+_ENRICHMENT_COLUMNS = tuple(dict.fromkeys(name for step in _ENRICHMENT_STEPS for name in step["colonnes"]))
+_MAX_EMPTY_NAMES = 30
+
+
+def column_groups(df: pd.DataFrame) -> list[tuple[str, list[str]]]:
+    """Colonnes exposées par origine ; chaque colonne n'apparaît qu'une fois, dans le premier groupe qui la cite."""
+    exposed = exposed_columns(df)
+    placed: set[str] = set()
+    groups: list[tuple[str, list[str]]] = []
+    for title, members in (
+        ("Identification et montants", (*_IDENTIFICATION_COLUMNS, *_AMOUNT_COLUMNS)),
+        ("Enrichissement OD", _ENRICHMENT_COLUMNS),
+        ("Catégorisation", (*_CATEGORIZATION_COLUMNS, *_PIPELINE_COLUMNS)),
+        ("Contrôle", _CONTROL_COLUMNS),
+    ):
+        wanted = set(members)
+        columns = [name for name in exposed if name in wanted and name not in placed]
+        placed.update(columns)
+        groups.append((title, columns))
+    groups.append(("Autres colonnes du fichier source", [name for name in exposed if name not in placed]))
+    return [(title, columns) for title, columns in groups if columns]
+
+
+def _group_of(df: pd.DataFrame, column: str) -> str:
+    return next((title for title, columns in column_groups(df) if column in columns), "autre")
+
+
+def _entry_block(row: pd.Series, *, full: bool = False) -> str:
+    """Bloc d'une écriture ; ``full`` ajoute toutes les autres colonnes exposées qui ont une valeur."""
     sections = (
         ("Identification", _IDENTIFICATION_COLUMNS),
         ("Montants", _AMOUNT_COLUMNS),
@@ -584,11 +831,32 @@ def _entry_block(row: pd.Series) -> str:
         ("Contrôle", _CONTROL_COLUMNS),
     )
     lines: list[str] = []
+    shown: set[str] = set()
     for title, columns in sections:
         fields = _fields(row, columns)
+        shown.update(columns)
         if fields:
             lines.append(f"{title} :")
             lines.extend(fields)
+    if not full:
+        return "\n".join(lines)
+    empty: list[str] = []
+    extra: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("Enrichissement OD", _ENRICHMENT_COLUMNS),
+        ("Traçabilité de la catégorisation", _PIPELINE_COLUMNS),
+        ("Autres colonnes du fichier source", tuple(name for name in row.index if isinstance(name, str))),
+    )
+    for title, members in extra:
+        present = [name for name in members if name in row.index and name not in shown and is_exposed_column(name)]
+        shown.update(present)
+        filled = [name for name in present if _cell(row[name])]
+        empty.extend(name for name in present if not _cell(row[name]))
+        if filled:
+            lines.append(f"{title} :")
+            lines.extend(f"  {name} : {_cell(row[name])}" for name in filled)
+    if empty:
+        listed = ", ".join(empty[:_MAX_EMPTY_NAMES]) + (" ..." if len(empty) > _MAX_EMPTY_NAMES else "")
+        lines.append(f"Colonnes sans valeur ({len(empty)}) : {listed}")
     return "\n".join(lines)
 
 
@@ -608,7 +876,11 @@ def _exec_find(context: EntriesToolContext, params: dict) -> str:
     else:
         for _, row in found.iterrows():
             lines.append("")
-            lines.append(_entry_block(row))
+            lines.append(_entry_block(row, full=len(found) == 1))
+        if len(found) > 1:
+            lines.append("Pour toutes les colonnes d'une écriture, précise le paramètre « ligne ».")
+        if len(found) == 1:
+            lines.extend(_event_code_lines(context, found.iloc[0]))
         if len(found) == 1 and context.control_id == CATEGORIZATION_CONTROL_ID and COL_RULE_ID in found.columns:
             lines.append("Règle de catégorisation :")
             lines.extend(_entry_rule_lines(context, found.iloc[0]))
@@ -1351,6 +1623,231 @@ def _exec_rule(context: EntriesToolContext, params: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Colonnes : liste par origine et recherche tolérante aux fautes
+# ---------------------------------------------------------------------------
+_MAX_EXAMPLES = 3
+_MAX_EXAMPLE_CHARS = 40
+
+
+def _fill_rate(df: pd.DataFrame, column: str) -> str:
+    return _pct(int((~_is_missing(df[column])).sum()), len(df))
+
+
+def _examples(df: pd.DataFrame, column: str) -> str:
+    values = _text(df[column])
+    frequent = values[~_is_missing(df[column])].value_counts().head(_MAX_EXAMPLES)
+    shown = [value if len(value) <= _MAX_EXAMPLE_CHARS else value[:_MAX_EXAMPLE_CHARS] + "…" for value in frequent.index]
+    return ", ".join(shown) if shown else "aucune valeur renseignée"
+
+
+def _masked_count(df: pd.DataFrame) -> int:
+    return sum(1 for name in df.columns if not is_exposed_column(name))
+
+
+def _exec_list_columns(context: EntriesToolContext, params: dict) -> str:
+    df = context.df
+    search = params.get("recherche")
+    if search is not None and (not isinstance(search, str) or not search.strip()):
+        raise ToolInputError("recherche attend un texte")
+    wanted = _folded(search) if search else ""
+
+    def kept(column: str) -> bool:
+        return not wanted or wanted in _folded(column) or fuzz.ratio(wanted, _folded(column)) >= _LISTING_MIN_SCORE
+
+    groups = [(title, [name for name in columns if kept(name)]) for title, columns in column_groups(df)]
+    groups = [(title, columns) for title, columns in groups if columns]
+    total = sum(len(columns) for _, columns in groups)
+    lines = [
+        f"{total} colonne{'s' if total > 1 else ''} consultable{'s' if total > 1 else ''}"
+        + (f" pour « {search} »" if search else "")
+        + " :"
+    ]
+    for title, columns in groups:
+        lines.append(f"{title} :")
+        lines.extend(f"  - {name} (renseignée à {_fill_rate(df, name)})" for name in columns)
+    if not groups:
+        close = _suggestions(str(search), exposed_columns(df))
+        lines.append("  aucune colonne ne correspond." + (f" Colonnes proches : {', '.join(close)}." if close else ""))
+    masked = _masked_count(df)
+    if masked:
+        lines.append(f"{masked} colonnes masquées : identité des opérateurs et colonnes techniques, non consultables par l'assistant.")
+    lines.append(_perimeter(context))
+    return "\n".join(lines)
+
+
+def _exec_find_column(context: EntriesToolContext, params: dict) -> str:
+    df = context.df
+    name = params.get("nom")
+    if not isinstance(name, str) or not name.strip():
+        raise ToolInputError("nom requis (nom ou mot désignant la colonne recherchée)")
+    name = name.strip()
+    if name.startswith("_") or _near_sensitive(name):
+        return (
+            f"« {name} » désigne l'identité d'un opérateur ou une colonne technique : la colonne peut exister, "
+            "mais elle n'est pas consultable par l'assistant."
+        )
+    columns = exposed_columns(df)
+    ordered: list[str] = []
+    try:
+        resolved, _ = resolve_column(df, name)
+        if resolved != "montant":
+            ordered.append(resolved)
+    except ToolInputError:
+        pass
+    ordered.extend(_suggestions(name, columns))
+    found = list(dict.fromkeys(ordered))[:_MAX_SUGGESTIONS]
+    if not found:
+        return (
+            f"Aucune colonne proche de « {name} » parmi les {len(columns)} colonnes consultables. Liste complète : outil lister_colonnes."
+        )
+    lines = [f"Colonnes proches de « {name} », la plus probable d'abord :"]
+    for column in found:
+        lines.append(
+            f"- {column} ({_group_of(df, column)}, renseignée à {_fill_rate(df, column)}) ; valeurs fréquentes : {_examples(df, column)}"
+        )
+    if len(found) > 1:
+        lines.append("Si plusieurs colonnes conviennent, demande à l'utilisateur laquelle il vise avant de conclure.")
+    return "\n".join(lines)
+
+
+def _event_code_lines(context: EntriesToolContext, row: pd.Series) -> list[str]:
+    """Libellé de l'event code de l'écriture, depuis la base de connaissances (vide sans base ni code)."""
+    if context.knowledge is None or "Accounting_Event_Code" not in row.index:
+        return []
+    code = _cell(row["Accounting_Event_Code"])
+    if not code:
+        return []
+    event = context.knowledge.event(code)
+    if event is None:
+        return [f"Event code {code} : absent du glossaire des event codes."]
+    return [f"Event code {code} : {event.label} (glossaire {event.source})."]
+
+
+# ---------------------------------------------------------------------------
+# Base de connaissances : taxonomie, event codes, acronymes
+# ---------------------------------------------------------------------------
+_KNOWLEDGE_THEMES = {
+    "taxonomie": "taxonomie",
+    "categories": "taxonomie",
+    "categorie": "taxonomie",
+    "macro": "taxonomie",
+    "macros": "taxonomie",
+    "eventcodes": "event_codes",
+    "eventcode": "event_codes",
+    "evenements": "event_codes",
+    "codes": "event_codes",
+    "acronymes": "acronymes",
+    "acronyme": "acronymes",
+    "sigles": "acronymes",
+    "glossaire": "acronymes",
+}
+_MAX_LISTED_ITEMS = 40
+_UNKNOWN_KNOWLEDGE = "Rien de trouvé : ne donne pas de définition de mémoire, dis que l'information n'est pas dans la base."
+
+
+def _taxonomy_lines(knowledge: KnowledgeBase, search: str | None) -> list[str]:
+    if not knowledge.macros:
+        return ["Taxonomie : non disponible (fichier categorization_knowledge.json absent ou vide)."]
+    if not search:
+        lines = [f"Taxonomie : {len(knowledge.macros)} macros (détail d'une macro ou d'une sous-macro : paramètre « recherche »)."]
+        for macro in knowledge.macros[:_MAX_LISTED_ITEMS]:
+            lines.append(
+                f"  - {macro.name} ({len(macro.submacros)} sous-macros)" + (f" : {macro.description}" if macro.description else "")
+            )
+        return lines
+    matches = knowledge.search_taxonomy(search)
+    if not matches:
+        return [f"Taxonomie : aucune macro ni sous-macro proche de « {search} ». {_UNKNOWN_KNOWLEDGE}"]
+    lines = [f"Taxonomie, résultats pour « {search} » :"]
+    for macro, submacro in matches:
+        if submacro is None:
+            lines.append(f"- Macro {macro.name}" + (f" : {macro.description}" if macro.description else " : pas de description"))
+            if macro.notes:
+                lines.append(f"    Notes : {macro.notes}")
+            names = ", ".join(item.name for item in macro.submacros) or "aucune sous-macro fermée"
+            lines.append(f"    Sous-macros : {names}")
+        else:
+            lines.append(f"- Sous-macro {submacro.name} (macro {macro.name}) : {submacro.definition or 'pas de définition'}")
+            if submacro.scope_pnl_bs:
+                lines.append(f"    Périmètre PnL / bilan : {submacro.scope_pnl_bs}")
+            if submacro.desk_contexts:
+                lines.append(f"    Contextes par desk : {submacro.desk_contexts}")
+    return lines
+
+
+def _event_lines(knowledge: KnowledgeBase, search: str | None) -> list[str]:
+    if not knowledge.events:
+        return ["Event codes : glossaire non disponible (fichier accounting_event_glossary.json absent ou vide)."]
+    if not search:
+        codes = sorted(knowledge.events)
+        listed = ", ".join(codes[:_MAX_LISTED_ITEMS]) + (" ..." if len(codes) > _MAX_LISTED_ITEMS else "")
+        return [f"Event codes : {len(codes)} codes définis ({listed}). Détail d'un code : paramètre « recherche »."]
+    found = knowledge.search_events(search)
+    if not found:
+        return [f"Event codes : aucun code ni libellé proche de « {search} ». {_UNKNOWN_KNOWLEDGE}"]
+    exact = knowledge.event(search) is not None
+    lines = [f"Event codes, résultats pour « {search} »" + ("" if exact else " (correspondances approchées, à confirmer)") + " :"]
+    for event in found:
+        lines.append(f"- {event.code} : {event.label} (source : {event.source})")
+        lines.extend(f"    Scénario de référence : {context}" for context in event.contexts[:5])
+    lines.append("Un scénario de référence est un exemple documenté, pas le cycle observé de l'écriture.")
+    return lines
+
+
+def _acronym_lines(knowledge: KnowledgeBase, search: str | None) -> list[str]:
+    if not knowledge.acronyms:
+        return [
+            "Acronymes : aucune liste n'est configurée (fichier acronyms.json absent du dossier de connaissance de la catégorisation). "
+            + _UNKNOWN_KNOWLEDGE
+        ]
+    if not search:
+        names = sorted(knowledge.acronyms)
+        lines = [f"Acronymes : {len(names)} définis."]
+        lines.extend(f"  - {name} : {knowledge.acronyms[name].definition}" for name in names[:_MAX_LISTED_ITEMS])
+        if len(names) > _MAX_LISTED_ITEMS:
+            lines.append(f"  ... ({len(names) - _MAX_LISTED_ITEMS} autres : précise « recherche »)")
+        return lines
+    found = knowledge.search_acronyms(search)
+    if not found:
+        return [f"Acronymes : « {search} » n'est pas dans la liste. {_UNKNOWN_KNOWLEDGE}"]
+    return [
+        f"Acronymes, résultats pour « {search} » :",
+        *(f"- {item.acronym} : {item.definition} (source : {item.source})" for item in found),
+    ]
+
+
+def _exec_knowledge(context: EntriesToolContext, params: dict) -> str:
+    knowledge = context.knowledge
+    if knowledge is None:
+        return "Base de connaissances indisponible pour cette exécution : les fichiers de connaissance n'ont pas pu être lus."
+    raw_theme, search = params.get("theme"), params.get("recherche")
+    if search is not None and (not isinstance(search, str) or not search.strip()):
+        raise ToolInputError("recherche attend un texte")
+    search = search.strip() if isinstance(search, str) else None
+    theme = None
+    if raw_theme is not None:
+        if not isinstance(raw_theme, str) or _folded(raw_theme) not in _KNOWLEDGE_THEMES:
+            raise ToolInputError("theme vaut « taxonomie », « event_codes » ou « acronymes »")
+        theme = _KNOWLEDGE_THEMES[_folded(raw_theme)]
+    builders = {"taxonomie": _taxonomy_lines, "event_codes": _event_lines, "acronymes": _acronym_lines}
+    if theme is None and not search:
+        raise ToolInputError("indique « theme » (taxonomie, event_codes, acronymes) ou « recherche »")
+    lines: list[str] = []
+    for name, builder in builders.items():
+        if theme in (None, name):
+            section = builder(knowledge, search)
+            # Sans thème, une recherche ne montre que les sources où elle trouve quelque chose.
+            if theme is None and any("Rien de trouvé" in line or "non disponible" in line for line in section):
+                continue
+            lines.extend(section)
+    if not lines:
+        lines.append(f"Aucun résultat pour « {search} » dans la taxonomie, les event codes ni les acronymes. {_UNKNOWN_KNOWLEDGE}")
+    if knowledge.missing:
+        lines.append(f"Sources absentes ou illisibles : {', '.join(knowledge.missing)}.")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # Point d'entrée
 # ---------------------------------------------------------------------------
 def tools_description(context: EntriesToolContext) -> str:
@@ -1358,10 +1855,10 @@ def tools_description(context: EntriesToolContext) -> str:
     columns = exposed_columns(context.df)
     listed = ", ".join(columns[:_MAX_DESCRIBED_COLUMNS]) + (" ..." if len(columns) > _MAX_DESCRIBED_COLUMNS else "")
     return (
-        TOOLS_DESCRIPTION
+        TOOLS_DESCRIPTION.replace("__MAX_PROPOSALS__", str(_MAX_PROPOSALS))
         + f"\nExécution interrogée : {context.run_id} ({context.control_id}"
         + (f", période {context.control_date}" if context.control_date else "")
-        + f"), {len(context.df)} écritures.\nColonnes disponibles (noms exacts, sensibles à la casse) : {listed}\n"
+        + f"), {len(context.df)} écritures.\nColonnes disponibles (noms exacts ; les noms approchés sont résolus par les outils) : {listed}\n"
         + "Le nom « montant » désigne la colonne de montant de l'exécution dans filters, sort_by et columns.\n"
     )
 
@@ -1370,39 +1867,508 @@ def execute_tool(context: EntriesToolContext, tool_call: Mapping[str, Any]) -> s
     """Exécute un appel d'outil et renvoie un texte prêt à injecter dans ``<<<TOOL_RESULT>>>``."""
     name = tool_call.get("tool", "")
     params = tool_call.get("params", {})
+    notes: list[str] = []
+    token = _COLUMN_NOTES.set(notes)
+    try:
+        text = _dispatch(context, name, params)
+    finally:
+        _COLUMN_NOTES.reset(token)
+    if notes and not text.startswith("Erreur"):
+        text = "\n".join(f"Note : {note}" for note in notes) + "\n" + text
+    if len(text) > _MAX_RESULT_CHARS:
+        text = text[:_MAX_RESULT_CHARS] + "\n... (résultat tronqué : affine les filtres ou réduis limit)"
+    return text
+
+
+_TOOL_NAMES = (
+    "trouver_ecriture",
+    "historique_ecriture",
+    "expliquer_enrichissement",
+    "filtrer",
+    "compter",
+    "agreger",
+    "couverture",
+    "suivi_validation",
+    "comparer_trimestres",
+    "expliquer_regle",
+    "proposer_categorie",
+    "expliquer_prediction_ml",
+    "consulter_connaissances",
+    "lister_colonnes",
+    "trouver_colonne",
+    "decrire",
+)
+
+
+def _dispatch(context: EntriesToolContext, name: object, params: object) -> str:
+    # Les fonctions sont lues à l'appel (et non figées dans une table au chargement) : un test peut en remplacer une.
+    handlers: dict[str, Callable[[dict], str]] = {
+        "trouver_ecriture": lambda p: _exec_find(context, p),
+        "historique_ecriture": lambda p: _exec_history(context, p),
+        "expliquer_enrichissement": lambda p: _exec_enrichment(context, p),
+        "filtrer": lambda p: _exec_filter(context, p),
+        "compter": lambda p: _exec_count(context, p),
+        "agreger": lambda p: _exec_aggregate(context, p),
+        "couverture": lambda p: _exec_coverage(context, p),
+        "suivi_validation": lambda p: _exec_validation(context),
+        "comparer_trimestres": lambda p: _exec_compare(context, p),
+        "expliquer_regle": lambda p: _exec_rule(context, p),
+        "proposer_categorie": lambda p: _exec_propose(context, p),
+        "expliquer_prediction_ml": lambda p: _exec_ml_explanation(context, p),
+        "consulter_connaissances": lambda p: _exec_knowledge(context, p),
+        "lister_colonnes": lambda p: _exec_list_columns(context, p),
+        "trouver_colonne": lambda p: _exec_find_column(context, p),
+        "decrire": lambda p: _exec_describe(context),
+    }
+    handler = handlers.get(name) if isinstance(name, str) else None
+    if handler is None:
+        return f"Outil inconnu : {name}. Outils disponibles : {', '.join(_TOOL_NAMES)}."
     try:
         if not isinstance(params, dict):
             raise ToolInputError("params doit être un objet")
-        if name == "trouver_ecriture":
-            text = _exec_find(context, params)
-        elif name == "expliquer_enrichissement":
-            text = _exec_enrichment(context, params)
-        elif name == "filtrer":
-            text = _exec_filter(context, params)
-        elif name == "compter":
-            text = _exec_count(context, params)
-        elif name == "agreger":
-            text = _exec_aggregate(context, params)
-        elif name == "couverture":
-            text = _exec_coverage(context, params)
-        elif name == "suivi_validation":
-            text = _exec_validation(context)
-        elif name == "comparer_trimestres":
-            text = _exec_compare(context, params)
-        elif name == "expliquer_regle":
-            text = _exec_rule(context, params)
-        elif name == "decrire":
-            text = _exec_describe(context)
-        else:
-            return (
-                f"Outil inconnu : {name}. Outils disponibles : trouver_ecriture, expliquer_enrichissement, filtrer, compter, "
-                "agreger, couverture, suivi_validation, comparer_trimestres, expliquer_regle, decrire."
-            )
+        return handler(params)
     except ToolInputError as exc:
         return f"Erreur lors de l'exécution de l'outil '{name}' : {exc}"
     except Exception as exc:  # un outil ne doit jamais interrompre le tour de conversation
         logger.warning("Erreur exécution outil %s : %s", name, type(exc).__name__, exc_info=True)
         return f"Erreur lors de l'exécution de l'outil '{name}' : traitement impossible sur ce jeu de données."
-    if len(text) > _MAX_RESULT_CHARS:
-        text = text[:_MAX_RESULT_CHARS] + "\n... (résultat tronqué : affine les filtres ou réduis limit)"
-    return text
+
+
+# ---------------------------------------------------------------------------
+# Histoire d'une écriture : source, calcul du pipeline, actions des utilisateurs
+# ---------------------------------------------------------------------------
+_RESOLVED_BY_LABELS = {
+    "RULES_1": "règle (passe 1)",
+    "RULES_2": "règle (passe 2, macro seule)",
+    "Q1": "historique du trimestre précédent (Q-1)",
+    "ML": "modèle ML",
+    "AI": "arbitrage IA",
+    "PREEXISTING": "valeur du fichier source conservée",
+    "DISCARDED": "valeur écartée par une étape suivante",
+    "NONE": "aucune étape",
+}
+_SOURCE_LABELS = {
+    "RULE": "règle",
+    "Q1": "historique Q-1",
+    "ML": "modèle ML",
+    "AI_FALLBACK": "arbitrage IA",
+    "AI_UNRESOLVED": "IA sollicitée sans résultat retenu",
+    "PREEXISTING": "valeur du fichier source conservée",
+    "UNMATCHED": "aucune règle ne correspond",
+    "NONE": "aucune étape",
+}
+_AI_OUTCOME_LABELS = {
+    "accepted": "proposition retenue",
+    "rejected_incomplete": "proposition incomplète, non retenue",
+    "rejected_below_threshold": "confiance sous le seuil, non retenue",
+    "technical_failure": "échec technique de l'appel, rien de retenu",
+}
+_EVALUATION_STATUS = {"new": "à traiter", "to_follow": "proposée, en attente de décision", "accepted": "validée", "rejected": "rejetée"}
+_WORKFLOW_LABELS = {"a_traiter": "à traiter", "proposee_ccc": "proposée par le CC&C, en attente du DATR", "validee": "validée"}
+_EVENT_LABELS = {
+    "proposition_ccc": "proposition CC&C",
+    "decision_datr": "validation DATR (par le statut)",
+    "decision_ccc": "décision DATR : proposition CC&C validée",
+    "decision_app": "décision DATR : proposition de l'application conservée",
+    "decision_return": "décision DATR : renvoyée au CC&C",
+}
+_NAME_FIELDS = ("author", "datr_author", "validated_by", "actor", "actor_name", "decided_by", "decided_by_name")
+
+
+def _value(row: pd.Series, name: str) -> str:
+    return _cell(row[name]) if name in row.index and is_exposed_column(name) else ""
+
+
+def _pair(macro: object, submacro: object) -> str:
+    return f"{_cell(macro) or MISSING} / {_cell(submacro) or MISSING}"
+
+
+def _truthy(text: str) -> bool:
+    return text.strip().casefold() in {"true", "1", "oui", "yes"}
+
+
+def _pipeline_lines(context: EntriesToolContext, row: pd.Series) -> list[str]:
+    lines = ["2. Calcul du pipeline, étape par étape :"]
+    if _value(row, "rule_macro") or _value(row, COL_RULE_ID):
+        number = _rule_number(row[COL_RULE_ID]) if COL_RULE_ID in row.index else None
+        detail = f" (règle {number})" if number is not None else " (aucune règle)"
+        lines.append(f"  Règles : {_pair(_value(row, 'rule_macro'), _value(row, 'rule_sub_macro'))}{detail}")
+    if _value(row, "q1_macro") or _value(row, "q1_sub_macro"):
+        lines.append(f"  Historique Q-1 : {_pair(_value(row, 'q1_macro'), _value(row, 'q1_sub_macro'))}")
+    if _value(row, COL_SOURCE) == "ML" or "ML" in (_value(row, "macro_resolved_by"), _value(row, "submacro_resolved_by")):
+        lines.append("  Modèle ML : a fixé la catégorie (détail des facteurs : outil expliquer_prediction_ml).")
+    solicited = _value(row, "ai_solicited")
+    if solicited:
+        if _truthy(solicited):
+            outcome = _value(row, "ai_outcome")
+            proposal = _pair(_value(row, "ai_macro"), _value(row, "ai_sub_macro"))
+            lines.append(
+                f"  Arbitrage IA : sollicitée, proposition {proposal}, {_AI_OUTCOME_LABELS.get(outcome, outcome or 'issue non précisée')}"
+            )
+        else:
+            lines.append("  Arbitrage IA : non sollicitée")
+    conflicts = [name for name in ("rule_conflict", "macro_conflict", "submacro_conflict") if _truthy(_value(row, name))]
+    if conflicts:
+        lines.append(f"  Conflits entre règles : {', '.join(conflicts)}")
+    if _value(row, "workflow_macro_category"):
+        lines.append(
+            f"  Réévaluation : le calcul a donné {_pair(_value(row, 'workflow_macro_category'), _value(row, 'workflow_submacro_category'))}"
+            + (f" ({_value(row, 'preexisting_status')})" if _value(row, "preexisting_status") else "")
+        )
+    if len(lines) == 1:
+        lines.append("  aucune colonne de traçabilité par étape dans ce jeu de données.")
+    return lines
+
+
+def _result_lines(row: pd.Series) -> list[str]:
+    lines = [f"3. Résultat du pipeline : {_pair(_value(row, COL_MACRO), _value(row, COL_SUBMACRO))}"]
+    origins = [
+        f"{label} : {_RESOLVED_BY_LABELS.get(_value(row, column), _value(row, column))}"
+        for column, label in (("macro_resolved_by", "macro"), ("submacro_resolved_by", "sous-macro"))
+        if _value(row, column)
+    ]
+    if origins:
+        lines.append("  Étape qui a fixé chaque dimension : " + " ; ".join(origins))
+    source = _value(row, COL_SOURCE)
+    if source:
+        lines.append(f"  Source de catégorisation : {_SOURCE_LABELS.get(source, source)} ({source})")
+    if _value(row, "categorization_confidence"):
+        lines.append(f"  Niveau de confiance : {_value(row, 'categorization_confidence')}")
+    if _value(row, "categorization_confidence_detail"):
+        lines.append(f"  Détail : {_value(row, 'categorization_confidence_detail')}")
+    rationale = _value(row, "categorization_rationale")
+    if rationale and source in ("AI_FALLBACK", "AI_UNRESOLVED"):
+        lines.append(f"  Rationnel de l'IA : {rationale}")
+    if _truthy(_value(row, "categorization_review_required")):
+        lines.append("  Le pipeline a marqué cette écriture : revue humaine requise.")
+    return lines
+
+
+def _event_detail(detail: object, names_visible: bool) -> str:
+    if not isinstance(detail, Mapping):
+        return ""
+    parts = [
+        f"{key} : {_cell(value)}"
+        for key, value in detail.items()
+        if _cell(value) and not isinstance(value, (dict, list)) and (names_visible or key not in _NAME_FIELDS)
+    ]
+    return f" ({'; '.join(parts)})" if parts else ""
+
+
+def _actions_lines(data: Mapping[str, Any]) -> list[str]:
+    evaluation = data.get("evaluation") or {}
+    visible = bool(data.get("names_visible"))
+
+    def by(name: str) -> str:
+        return f", par {evaluation[name]}" if visible and evaluation.get(name) else ""
+
+    lines = ["4. Actions des utilisateurs :"]
+    status = evaluation.get("status")
+    lines.append(f"  Statut de l'évaluation : {_EVALUATION_STATUS.get(str(status), status or 'à traiter')}")
+    if data.get("workflow_state"):
+        lines.append(f"  Circuit de validation : {_WORKFLOW_LABELS.get(str(data['workflow_state']), data['workflow_state'])}")
+    if evaluation.get("business_macro") or evaluation.get("business_submacro"):
+        lines.append(f"  Proposition CC&C : {_pair(evaluation.get('business_macro'), evaluation.get('business_submacro'))}{by('author')}")
+        for key, label in (("comment_label", "commentaire type"), ("reason", "motif"), ("ticket_link", "ticket")):
+            if evaluation.get(key):
+                lines.append(f"    {label} : {evaluation[key]}")
+    if evaluation.get("datr_macro") or evaluation.get("datr_submacro"):
+        lines.append(f"  Proposition DATR : {_pair(evaluation.get('datr_macro'), evaluation.get('datr_submacro'))}{by('datr_author')}")
+        if evaluation.get("datr_reason"):
+            lines.append(f"    motif : {evaluation['datr_reason']}")
+    if evaluation.get("final_macro"):
+        when = f", le {evaluation['validated_at']}" if evaluation.get("validated_at") else ""
+        lines.append(
+            f"  Valeur finale validée : {_pair(evaluation.get('final_macro'), evaluation.get('final_submacro'))}{by('validated_by')}{when}"
+        )
+        if evaluation.get("final_comment"):
+            lines.append(f"    commentaire : {evaluation['final_comment']}")
+    events = [event for event in data.get("events") or [] if isinstance(event, Mapping)]
+    if events:
+        lines.append("  Chronologie :")
+        for event in events[:_MAX_RESULT_ROWS]:
+            actor = (
+                f", par {event.get('actor_name') or event.get('actor')}"
+                if visible and (event.get("actor_name") or event.get("actor"))
+                else ""
+            )
+            kind = str(event.get("kind"))
+            lines.append(
+                f"    {event.get('created_at') or 'date inconnue'} : {_EVENT_LABELS.get(kind, kind)}{actor}"
+                + _event_detail(event.get("detail"), visible)
+            )
+    elif len(lines) == 2:
+        lines.append("  Aucune action enregistrée sur cette écriture.")
+    if not visible:
+        lines.append("  Les noms des personnes ne sont visibles que pour les profils manager et administrateur.")
+    return lines
+
+
+def _exec_history(context: EntriesToolContext, params: dict) -> str:
+    if context.control_id != CATEGORIZATION_CONTROL_ID:
+        return "L'histoire de la catégorisation ne concerne qu'une exécution de manual_entries_categorization."
+    found, approximate, searched = find_entries(context.df, params.get("identifiant"), params.get("ligne"))
+    if found.empty:
+        return _not_found(context, params.get("identifiant"), params.get("ligne"), searched)
+    if len(found) > 1:
+        columns = [name for name in (COL_KEY, COL_DOCUMENT, COL_ROW, COL_MACRO, COL_SUBMACRO) if name in found.columns]
+        return f"{len(found)} écritures correspondent : précise le paramètre « ligne ».\n" + _table(
+            found[columns].head(20), total=len(found)
+        )
+    row = found.iloc[0]
+    lines = [f"Histoire de la catégorisation de l'écriture {_value(row, COL_KEY) or str(params.get('identifiant')).strip()} :"]
+    if approximate:
+        lines.append("Correspondance approchée sur l'identifiant (zéros de tête ou suffixe « .0 »).")
+    source_pair = (
+        _pair(_value(row, "Macro_Category"), _value(row, "Submacro_Category"))
+        if "Macro_Category" in row.index
+        else _pair(_value(row, "preexisting_macro_category"), _value(row, "preexisting_submacro_category"))
+    )
+    lines.append(f"1. Fichier source : {source_pair}")
+    lines.extend(_pipeline_lines(context, row))
+    lines.extend(_result_lines(row))
+    current = _pair(_value(row, COL_MACRO), _value(row, COL_SUBMACRO))
+    if context.actions is None:
+        lines.append("4. Actions des utilisateurs : non disponibles pour cette exécution.")
+        lines.append(f"Catégorie en vigueur : {current} (résultat du pipeline)")
+    else:
+        data = context.actions(row)
+        if not data.get("available"):
+            reason = data.get("reason") or "source d'évaluation absente"
+            lines.append(f"4. Actions des utilisateurs : indisponibles ({reason}).")
+            lines.append(f"Catégorie en vigueur : {current} (résultat du pipeline)")
+        else:
+            lines.extend(_actions_lines(data))
+            evaluation = data.get("evaluation") or {}
+            effective = _pair(evaluation.get("effective_macro"), evaluation.get("effective_submacro"))
+            modified = "modifiée par les utilisateurs" if evaluation.get("categories_modified") else "inchangée par les utilisateurs"
+            lines.append(f"Catégorie en vigueur : {effective} ({modified})")
+    lines.append(_perimeter(context))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Classification à la demande, avec le service d'arbitrage du pipeline
+# ---------------------------------------------------------------------------
+# Un lot d'arbitrage : la réponse reste lisible et arrive en quelques secondes. Au-delà, un traitement de fond
+# est plus adapté que la conversation.
+_MAX_PROPOSALS = 30
+_PROPOSAL_MODES = {
+    "complet": "full",
+    "sous_macro": "submacro_only",
+    "sousmacro": "submacro_only",
+    "full": "full",
+    "submacroonly": "submacro_only",
+}
+_MAX_COMMENT_CHARS = 200
+
+
+def _requested_identifiers(params: dict) -> list[tuple[object, object]]:
+    many, one = params.get("identifiants"), params.get("identifiant")
+    if many is not None:
+        if one is not None:
+            raise ToolInputError("indique soit « identifiants » (liste), soit « identifiant »")
+        if not isinstance(many, list) or not many:
+            raise ToolInputError("identifiants attend une liste non vide de clés « document|ligne »")
+        return [(item, None) for item in dict.fromkeys(str(item).strip() for item in many)]
+    if one is None:
+        raise ToolInputError("identifiant ou identifiants requis")
+    return [(one, params.get("ligne"))]
+
+
+def _facts_lines(context: EntriesToolContext, row: pd.Series) -> list[str]:
+    """Faits vérifiables qui accompagnent une proposition : ils viennent des données, pas du modèle."""
+    facts: list[str] = []
+    facts.extend(_event_code_lines(context, row))
+    number = _rule_number(row[COL_RULE_ID]) if COL_RULE_ID in row.index else None
+    if number is not None:
+        facts.append(f"Règle {number} : {_pair(_value(row, 'rule_macro'), _value(row, 'rule_sub_macro'))}")
+    if _value(row, "q1_macro") and _value(row, "q1_macro") != MISSING:
+        facts.append(f"Historique Q-1 : {_pair(_value(row, 'q1_macro'), _value(row, 'q1_sub_macro'))}")
+    if _value(row, COL_SOURCE) == "ML":
+        facts.append("Catégorie actuelle fixée par le modèle ML (facteurs : outil expliquer_prediction_ml)")
+    comment = _value(row, "Accounting_Entry_Comment")
+    if comment:
+        facts.append(f"Commentaire comptable : {comment[:_MAX_COMMENT_CHARS]}{'…' if len(comment) > _MAX_COMMENT_CHARS else ''}")
+    return facts
+
+
+def _proposal_lines(context: EntriesToolContext, row: pd.Series, proposal: Mapping[str, Any]) -> list[str]:
+    current = _pair(_value(row, COL_MACRO), _value(row, COL_SUBMACRO))
+    source = _value(row, COL_SOURCE)
+    lines = [f"Écriture {_value(row, COL_KEY)} :", f"  Catégorie actuelle : {current}" + (f" (source {source})" if source else "")]
+    rationale = _cell(proposal.get("rationale"))
+    macro, submacro = _cell(proposal.get("macro")) or MISSING, _cell(proposal.get("submacro")) or MISSING
+    if proposal.get("technical_failure"):
+        lines.append("  Aucune proposition : échec technique de l'appel au modèle. Réessaie plus tard ou catégorise à la main.")
+    elif MISSING in (macro, submacro):
+        lines.append(f"  Le modèle n'a pas trouvé de couple complet (proposition incomplète : {macro} / {submacro}).")
+        if rationale:
+            lines.append(f"  Rationnel : {rationale}")
+    else:
+        confidence = proposal.get("confidence")
+        level = (
+            f" (confiance {round(100 * float(confidence))} %)" if isinstance(confidence, (int, float)) and math.isfinite(confidence) else ""
+        )
+        lines.append(f"  Proposition : {macro} / {submacro}{level}")
+        lines.append(f"  Rationnel : {rationale or 'non fourni par le modèle'}")
+        if f"{macro} / {submacro}" != current:
+            lines.append("  Différente de la catégorie actuelle.")
+        else:
+            lines.append("  Identique à la catégorie actuelle.")
+    facts = _facts_lines(context, row)
+    if facts:
+        lines.append("  Éléments vérifiables dans les données :")
+        lines.extend(f"    - {fact}" for fact in facts)
+    return lines
+
+
+def _exec_propose(context: EntriesToolContext, params: dict) -> str:
+    if context.control_id != CATEGORIZATION_CONTROL_ID:
+        return "La classification macro / sous-macro ne concerne qu'une exécution de manual_entries_categorization."
+    if context.categorize is None:
+        return "Classification à la demande indisponible pour cette exécution (service d'arbitrage non configuré)."
+    raw_mode = params.get("mode", "complet")
+    mode = _PROPOSAL_MODES.get(_folded(raw_mode)) if isinstance(raw_mode, str) else None
+    if mode is None:
+        raise ToolInputError("mode vaut « complet » (macro et sous-macro) ou « sous_macro » (macro actuelle conservée)")
+    requested = _requested_identifiers(params)
+    if len(requested) > _MAX_PROPOSALS:
+        raise ToolInputError(
+            f"{len(requested)} écritures demandées : la classification dans la conversation porte sur au plus {_MAX_PROPOSALS} "
+            "écritures à la fois. Pour un volume plus large, il faut un traitement de fond."
+        )
+    rows: list[pd.Series] = []
+    skipped: list[str] = []
+    for identifier, line in requested:
+        found, _, _ = find_entries(context.df, identifier, line)
+        label = str(identifier).strip() + (f", ligne {line}" if line is not None and str(line).strip() else "")
+        if found.empty:
+            skipped.append(f"{label} : introuvable dans cette exécution")
+        elif len(found) > 1:
+            skipped.append(f"{label} : {len(found)} écritures correspondent, précise la ligne")
+        elif mode == "submacro_only" and _value(found.iloc[0], COL_MACRO) in ("", MISSING):
+            skipped.append(f"{label} : pas de macro à conserver, utilise le mode « complet »")
+        else:
+            rows.append(found.iloc[0])
+    lines: list[str] = []
+    if rows:
+        selection = pd.DataFrame(rows)
+        proposals = context.categorize(selection, mode)
+        if len(proposals) != len(rows):
+            raise ToolInputError("réponse de classification incomplète")
+        title = "macro et sous-macro" if mode == "full" else "sous-macro, macro actuelle conservée"
+        lines.append(f"Propositions de classification ({title}), par le service d'arbitrage IA du pipeline :")
+        for row, proposal in zip(rows, proposals, strict=True):
+            lines.extend(_proposal_lines(context, row, proposal))
+    if skipped:
+        lines.append("Non classées :")
+        lines.extend(f"  {item}" for item in skipped)
+    lines.append(
+        "Ce sont des propositions : rien n'est enregistré. Pour les appliquer, l'utilisateur passe par l'écran d'évaluation "
+        "(proposition CC&C, puis validation DATR)."
+    )
+    lines.append(_perimeter(context))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Explication d'une prédiction ML (valeurs SHAP)
+# ---------------------------------------------------------------------------
+_MAX_FACTORS = 8
+_NEGLIGIBLE_WEIGHT = 0.005  # sous l'arrondi affiché (deux décimales)
+
+
+def _signed(value: float) -> str:
+    return f"{value:+.2f}"
+
+
+def _factor_line(contribution: Any) -> str:
+    value = contribution.value if len(contribution.value) <= _MAX_EXAMPLE_CHARS else contribution.value[:_MAX_EXAMPLE_CHARS] + "…"
+    line = f"    {contribution.column} = {value or '(vide)'} : {_signed(contribution.weight)}"
+    if contribution.terms:
+        terms = ", ".join(
+            f"« {term} » {'présent' if present else 'absent'} ({_signed(weight)})" for term, weight, present in contribution.terms
+        )
+        line += f" ; termes les plus influents : {terms}"
+    return line
+
+
+def _section_lines(section: Any, first: bool) -> list[str]:
+    if first:
+        title = f"  Ce qui a pesé pour « {section.title} »"
+    else:
+        title = f"  Ce qui fait la différence ({section.title})"
+    lines = [f"{title} ({section.unit} ; valeur de base {section.base:.2f}, total {section.output:.2f}) :"]
+    contributions = [item for item in section.contributions if abs(item.weight) >= _NEGLIGIBLE_WEIGHT]
+    for contribution in contributions[:_MAX_FACTORS]:
+        lines.append(_factor_line(contribution))
+    rest = contributions[_MAX_FACTORS:]
+    if rest:
+        lines.append(f"    ... {len(rest)} autres colonnes, poids cumulé {_signed(sum(item.weight for item in rest))}")
+    silent = len(section.contributions) - len(contributions)
+    if silent:
+        lines.append(
+            f"    {silent} autre{'s' if silent > 1 else ''} colonne{'s' if silent > 1 else ''} sans influence notable sur ce calcul."
+        )
+    return lines
+
+
+def _exec_ml_explanation(context: EntriesToolContext, params: dict) -> str:
+    if context.control_id != CATEGORIZATION_CONTROL_ID:
+        return "Le modèle ML ne concerne qu'une exécution de manual_entries_categorization."
+    found, approximate, searched = find_entries(context.df, params.get("identifiant"), params.get("ligne"))
+    if found.empty:
+        return _not_found(context, params.get("identifiant"), params.get("ligne"), searched)
+    if len(found) > 1:
+        columns = [name for name in (COL_KEY, COL_DOCUMENT, COL_ROW, COL_MACRO, COL_SUBMACRO, COL_SOURCE) if name in found.columns]
+        return f"{len(found)} écritures correspondent : précise le paramètre « ligne ».\n" + _table(
+            found[columns].head(20), total=len(found)
+        )
+    row = found.iloc[0]
+    key = _value(row, COL_KEY) or str(params.get("identifiant")).strip()
+    if context.explain_ml is None:
+        return f"Explication ML indisponible pour l'écriture {key} : aucun modèle ML n'est déployé pour cette exécution."
+    data = context.explain_ml(row)
+    if not data.get("available"):
+        return f"Explication ML indisponible pour l'écriture {key} : {data.get('reason') or 'modèle non chargé'}."
+    explanation = data["explanation"]
+    lines = [f"Explication de la prédiction ML pour l'écriture {key}, modèle {data.get('model_id')} ({explanation.model_kind}) :"]
+    if approximate:
+        lines.append("Correspondance approchée sur l'identifiant (zéros de tête ou suffixe « .0 »).")
+    decided = _value(row, COL_SOURCE) == "ML" or "ML" in (_value(row, "macro_resolved_by"), _value(row, "submacro_resolved_by"))
+    if decided:
+        lines.append("Cette écriture a été catégorisée par le modèle ML dans cette exécution.")
+    else:
+        lines.append(
+            "Cette écriture n'a pas été catégorisée par le modèle ML dans cette exécution (source "
+            f"{_value(row, COL_SOURCE) or 'inconnue'}) : ce que dirait le modèle est donné à titre indicatif."
+        )
+    if data.get("imposed_macro"):
+        lines.append(f"La macro {data['imposed_macro']} était déjà fixée : le modèle n'a choisi que la sous-macro.")
+    if not explanation.candidates:
+        lines.append("Le modèle ne propose aucune catégorie pour cette écriture.")
+        return "\n".join(lines)
+    lines.append("Propositions du modèle (scores non calibrés : ce ne sont pas des probabilités) :")
+    lines.extend(
+        f"  {rank}. {item['macro']} / {item['submacro']} : score {float(item['score']):.2f}"
+        for rank, item in enumerate(explanation.candidates, 1)
+    )
+    method = (
+        "valeurs SHAP exactes calculées par LightGBM"
+        if explanation.model_kind == "LightGBM"
+        else "contributions le long du chemin de l'arbre"
+    )
+    lines.append(f"Facteurs ({method}) ; un poids positif pousse vers la catégorie, un poids négatif l'en éloigne :")
+    for position, section in enumerate(explanation.sections):
+        lines.extend(_section_lines(section, first=position == 0 or explanation.model_kind != "LightGBM"))
+    if explanation.unknown_features:
+        lines.append(
+            f"Valeurs inconnues du modèle : {', '.join(explanation.unknown_features)} (jamais vues à l'entraînement : elles pèsent peu ou pas)."
+        )
+    lines.append(
+        "Lecture : une contribution dit ce qui a pesé dans le calcul du modèle, pas la cause comptable de la catégorie. "
+        "Deux colonnes liées (par exemple compte et section) peuvent se partager le poids de façon arbitraire."
+    )
+    lines.append(_perimeter(context))
+    return "\n".join(lines)

@@ -41,6 +41,9 @@ from app.services.ai.chat_tool_service import (
 from app.services.reference_tables import SHEETS as REFERENCE_SHEETS
 logger = logging.getLogger(__name__)
 _MAX_TOOL_LOOPS = 4  # nombre max d'allers-retours outil (budget total)
+# Écritures manuelles : une question de contrôleur enchaîne souvent histoire, règle ou modèle, puis connaissance.
+_MAX_ENTRY_TOOL_LOOPS = 6
+_LOOP_WORDS = {4: "quatre", 6: "six"}
 # ---------------------------------------------------------------------------
 # System prompt — instruction RAG stricte
 # ---------------------------------------------------------------------------
@@ -262,6 +265,7 @@ class ChatService:
             tool_context.df,
             system_prompt=system_prompt,
             executor=lambda tool_call: entries_tools.execute_tool(tool_context, tool_call),
+            max_loops=_MAX_ENTRY_TOOL_LOOPS,
         )
     # ------------------------------------------------------------------
     # Private — token + LLM call
@@ -383,6 +387,7 @@ class ChatService:
         *,
         system_prompt: str | None = None,
         executor: Callable[[dict[str, Any]], str] | None = None,
+        max_loops: int = _MAX_TOOL_LOOPS,
     ) -> str:
         """Boucle d'exécution d'outils simulés.
 
@@ -395,7 +400,7 @@ class ChatService:
         if system_prompt is None:
             system_prompt = _SYSTEM_PROMPT_TEMPLATE.format(context=req.context) + _TOOL_PROMPT_EXTENSION + _ACTION_PROMPT_EXTENSION
         messages = self._build_messages(req)
-        for iteration in range(_MAX_TOOL_LOOPS):
+        for iteration in range(max_loops):
             llm_response = self._raw_llm_call(messages, system_prompt, token, model_id)
             logger.info("Tool loop iteration %d — réponse LLM reçue (%d chars)", iteration + 1, len(llm_response))
             tool_call = parse_tool_call(llm_response)
@@ -427,8 +432,8 @@ class ChatService:
                     ],
                 }
             )
-        logger.warning("Tool loop : budget de %d appels atteint", _MAX_TOOL_LOOPS)
+        logger.warning("Tool loop : budget de %d appels atteint", max_loops)
         return (
-            "La réponse n'a pas pu être finalisée dans la limite des quatre appels autorisés. "
+            f"La réponse n'a pas pu être finalisée dans la limite des {_LOOP_WORDS.get(max_loops, max_loops)} appels autorisés. "
             "Aucun décompte définitif ne peut être fourni pour cette demande."
         )

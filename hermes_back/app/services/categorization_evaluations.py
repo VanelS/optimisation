@@ -310,6 +310,36 @@ def get_evaluation(db_path: Path, root: Path, reference: Mapping | None, run_id:
         row["effective_macro"], row["effective_submacro"] = effective_categories(state, initial_macro, initial_submacro)
         row["categories_modified"] = (row["effective_macro"], row["effective_submacro"]) != (initial_macro, initial_submacro)
         return _response(reader, **_public_row(row, run_id))
+def find_occurrence(
+    db_path: Path,
+    root: Path,
+    reference: Mapping | None,
+    run_id: str,
+    *,
+    source_name: str,
+    source_sheet: str | None,
+    record_ordinal: int,
+    found: Mapping | None = None,
+) -> dict | None:
+    """Evaluation row of the admitted writing read at this source position, or None when there is none.
+
+    Same population (and therefore same effective categories) as the evaluation screen; used by the chat, which
+    only knows a writing by its position in the source file. Reads only: nothing is saved.
+    """
+    if type(record_ordinal) is not int or record_ordinal < 1 or not isinstance(source_name, str) or not source_name:
+        raise AuditQueryInputError("invalid source position")
+    with _operation(root, reference, run_id, found) as reader:
+        assert reference is not None
+        population = _population(reader, db_path, reference, run_id)
+        rows = reader.rows(
+            f"SELECT * FROM ({population}) q WHERE source_name=? AND source_sheet IS NOT DISTINCT FROM ? AND source_record_ordinal=? LIMIT 2",
+            [source_name, source_sheet, record_ordinal],
+        )
+        if len(rows) != 1:
+            return None
+        return _public_row(rows[0], run_id)
+
+
 def get_rationale(db_path: Path, root: Path, reference: Mapping | None, run_id: str, row_uid: str, found: Mapping | None = None) -> dict:
     """Return the non-sensitive pipeline rationale of one admitted writing (steps is empty on legacy publications)."""
     if not isinstance(row_uid, str) or not row_uid:

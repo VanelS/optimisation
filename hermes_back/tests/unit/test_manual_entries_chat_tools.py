@@ -275,8 +275,12 @@ def test_invalid_filter_calls_return_an_explicit_error(params):
     assert _call("filtrer", **params).startswith("Erreur lors de l'exécution de l'outil 'filtrer'")
 
 
-def test_a_column_given_with_the_wrong_case_gets_a_hint():
-    assert "colonne proche : Entity" in _call("compter", group_by="entity")
+def test_a_column_given_with_the_wrong_case_is_resolved_and_said():
+    # Avant le lot 1, la casse fausse était refusée avec un indice ; la colonne est désormais résolue et signalée.
+    answer = _call("compter", group_by="entity")
+
+    assert "Comptage par Entity" in answer
+    assert "« entity » interprétée comme « Entity »" in answer
 
 
 def test_count_by_group_reconciles_with_the_total():
@@ -687,3 +691,447 @@ def test_the_prompt_lists_the_run_and_its_exposed_columns():
     assert "RUN-Q3 (manual_entries_categorization, période 2025-09-30), 5 écritures" in description
     assert "macro_category" in description and "AlternativeKey" in description
     assert "<<<TOOL_CALL>>>" in description
+
+
+# --- lot 1 : toutes les colonnes, même mal orthographiées --------------------
+
+
+def _with_columns(**columns) -> pd.DataFrame:
+    df = _entries()
+    for name, values in columns.items():
+        df[name.replace("__", " ")] = values
+    return df
+
+
+def test_a_misspelled_column_is_resolved_and_the_substitution_is_said():
+    answer = _call("compter", filters={"macro_categroy": "Fees"})
+
+    assert "Nombre d'écritures : 2" in answer
+    assert "« macro_categroy » interprétée comme « macro_category »" in answer
+
+
+def test_a_french_business_word_designates_its_column():
+    answer = _call("compter", group_by="entité")
+
+    assert "Comptage par Entity" in answer
+    assert "« entité » interprétée comme « Entity »" in answer
+
+
+def test_an_exact_column_name_wins_over_a_longer_close_name():
+    df = _with_columns(Section__description=["desc"] * 5)
+
+    answer = _call("compter", _context(df), group_by="Section")
+
+    assert "Comptage par Section (" in answer
+    assert "interprétée" not in answer
+
+
+def test_an_ambiguous_column_is_never_guessed():
+    df = _with_columns(Correction_Status_Label=["Done"] * 5, Correction_Category=["Fix"] * 5)
+
+    answer = _call("compter", _context(df), filters={"correction": "x"})
+
+    assert answer.startswith("Erreur")
+    assert "Correction_Category" in answer and "Correction_Status_Label" in answer
+
+
+def test_two_columns_differing_only_by_case_resolve_to_the_closest_spelling():
+    df = _with_columns(Macro_Category=["Source"] * 5)
+
+    answer = _call("compter", _context(df), filters={"macro_categroy": "Fees"})
+
+    assert "Nombre d'écritures : 2" in answer
+    assert "« macro_category »" in answer and "Macro_Category" in answer
+
+
+def test_a_misspelled_operator_column_is_never_resolved():
+    answer = _call("filtrer", filters={"Operatr_Name": "Jeanne"}, columns=["Operator_Nme"])
+
+    assert answer.startswith("Erreur")
+    assert OPERATOR not in answer
+
+
+def test_find_column_lists_close_names_with_their_values():
+    answer = _call("trouver_colonne", nom="Acounting_Applicaton")
+
+    first = answer.splitlines()[1]
+    assert "Accounting_Application" in first
+    assert "SAP" in first
+    assert OPERATOR not in answer
+
+
+def test_find_column_says_operator_identity_is_not_available():
+    answer = _call("trouver_colonne", nom="operator name")
+
+    assert "identité" in answer
+    assert OPERATOR not in answer and "jope" not in answer
+
+
+def test_list_columns_groups_every_exposed_column_by_origin():
+    answer = _call("lister_colonnes")
+
+    for title in ("Identification et montants", "Enrichissement OD", "Catégorisation", "Contrôle"):
+        assert title in answer
+    assert "Activity" in answer and "BU3_BU5_ShortName" in answer and "AlternativeKey" in answer
+    assert "Operator_Name" not in answer and "_source_row" not in answer
+    assert "4 colonnes masquées" in answer  # Operator_ID, Operator_Name, Validator_ID, _source_row
+
+
+def test_list_columns_can_be_narrowed_by_a_search():
+    answer = _call("lister_colonnes", recherche="section")
+
+    assert "Section" in answer and "Section_T_NT" in answer
+    assert "Base_Ccy" not in answer
+
+
+def test_an_entry_shows_every_exposed_column_never_the_operator():
+    answer = _call("trouver_ecriture", identifiant="777|2")
+
+    assert "Activity : XXA12" in answer
+    assert "BU3_BU5_ShortName : GM" in answer
+    assert "Account_Typology : STANDARD" in answer
+    assert OPERATOR not in answer and "jope" not in answer and "vali" not in answer
+
+
+# --- lot 3 : histoire d'une écriture ----------------------------------------
+
+
+def _history_entries() -> pd.DataFrame:
+    df = _entries()
+    df["Macro_Category"] = ["Fees", "Missing", "Fees", "", "Valuation"]
+    df["Submacro_Category"] = ["Custody", "Missing", "", "", "Other"]
+    df["preexisting_macro_category"] = ["Fees", "Missing", "Fees", "Missing", "Valuation"]
+    df["preexisting_submacro_category"] = ["Custody", "Missing", "Missing", "Missing", "Other"]
+    df["rule_macro"] = ["Fees", "Missing", "Fees", "Missing", "Missing"]
+    df["rule_sub_macro"] = ["Brokerage", "Missing", "Missing", "Missing", "Missing"]
+    df["q1_macro"] = ["", "", "", "", ""]
+    df["q1_sub_macro"] = ["", "", "Missing", "", ""]
+    df["ai_solicited"] = [False, True, False, False, True]
+    df["ai_macro"] = ["", "Missing", "", "", "Valuation"]
+    df["ai_sub_macro"] = ["", "Missing", "", "", "MtM"]
+    df["ai_outcome"] = ["", "rejected_below_threshold", "", "", "accepted"]
+    df["macro_resolved_by"] = ["RULES_1", "NONE", "RULES_1", "NONE", "AI"]
+    df["submacro_resolved_by"] = ["RULES_1", "NONE", "NONE", "NONE", "AI"]
+    df["categorization_confidence"] = ["high", "low", "medium", "low", "low"]
+    df["categorization_confidence_detail"] = ["Confidence high: rule.", "", "", "", "Confidence low: A verifier."]
+    df["categorization_rationale"] = ["Matched rule 12", "", "", "", "Commentaire « MTM adj » : ajustement de valorisation."]
+    df["categorization_review_required"] = [False, False, False, False, True]
+    return df
+
+
+_ACTIONS = {
+    "available": True,
+    "names_visible": False,
+    "workflow_state": "validee",
+    "evaluation": {
+        "status": "accepted",
+        "initial_macro": "Valuation",
+        "initial_submacro": "MtM",
+        "business_macro": "Valuation",
+        "business_submacro": "Reserve",
+        "comment_label": "book 1 vs book 2",
+        "reason": "Réserve de valorisation, pas un MtM",
+        "ticket_link": "https://jira/FDI-12",
+        "datr_macro": None,
+        "datr_submacro": None,
+        "final_macro": "Valuation",
+        "final_submacro": "Reserve",
+        "final_comment": "Validé en comité",
+        "validated_at": "2025-10-03T10:00:00",
+        "effective_macro": "Valuation",
+        "effective_submacro": "Reserve",
+        "categories_modified": True,
+    },
+    "events": [
+        {
+            "kind": "proposition_ccc",
+            "actor_profile": "ccc",
+            "created_at": "2025-10-01T09:00:00",
+            "detail": {"business_submacro": "Reserve"},
+        },
+        {"kind": "decision_ccc", "actor_profile": "datr", "created_at": "2025-10-03T10:00:00", "detail": {"reason": None}},
+    ],
+}
+
+
+def _history(identifier: str, actions=None, **overrides) -> str:
+    context = _context(_history_entries(), actions=actions, **overrides)
+    return _call("historique_ecriture", context, identifiant=identifier)
+
+
+def test_the_history_tells_the_story_from_source_to_final_value():
+    answer = _history("999|4", lambda row: _ACTIONS)
+
+    order = ["Fichier source", "Calcul du pipeline", "Résultat du pipeline", "Actions des utilisateurs", "Catégorie en vigueur"]
+    positions = [answer.index(title) for title in order]
+    assert positions == sorted(positions)
+    assert "Valuation / Other" in answer  # valeur du fichier source
+    assert "Arbitrage IA : sollicitée" in answer and "proposition retenue" in answer
+    assert "ajustement de valorisation" in answer  # rationnel de l'IA
+    assert "macro : arbitrage IA" in answer
+    assert "revue humaine requise" in answer
+    assert "Proposition CC&C : Valuation / Reserve" in answer and "Réserve de valorisation" in answer and "FDI-12" in answer
+    assert "Valeur finale validée : Valuation / Reserve" in answer
+    assert "proposition CC&C" in answer and "proposition CC&C validée" in answer  # chronologie
+    assert "Catégorie en vigueur : Valuation / Reserve (modifiée par les utilisateurs)" in answer
+
+
+def test_a_rule_categorization_names_its_rule_and_the_step_that_set_each_dimension():
+    answer = _history("0004512345|12", lambda row: {"available": False, "reason": "aucune évaluation"})
+
+    assert "Règles : Fees / Brokerage (règle 12)" in answer
+    assert "macro : règle (passe 1)" in answer and "sous-macro : règle (passe 1)" in answer
+    assert "Actions des utilisateurs : indisponibles (aucune évaluation)" in answer
+    assert "Catégorie en vigueur : Fees / Brokerage (résultat du pipeline)" in answer
+
+
+def test_names_of_reviewers_are_shown_only_when_visible():
+    named = {**_ACTIONS, "names_visible": True, "evaluation": {**_ACTIONS["evaluation"], "author": "alice", "validated_by": "bob"}}
+    hidden = {**_ACTIONS, "evaluation": {**_ACTIONS["evaluation"], "author": "alice", "validated_by": "bob"}}
+
+    assert "alice" in _history("999|4", lambda row: named) and "bob" in _history("999|4", lambda row: named)
+    answer = _history("999|4", lambda row: hidden)
+    assert "alice" not in answer and "bob" not in answer
+    assert OPERATOR not in answer
+
+
+def test_history_without_action_provider_still_tells_the_pipeline_story():
+    answer = _history("888|3")
+
+    assert "Calcul du pipeline" in answer
+    assert "Actions des utilisateurs : non disponibles pour cette exécution" in answer
+    assert "Catégorie en vigueur : Missing / Missing" in answer
+
+
+def test_history_of_an_od_run_is_refused():
+    answer = _history("888|3", control_id=tools.OD_CONTROL_ID)
+
+    assert "manual_entries_categorization" in answer
+
+
+# --- lot 4 : classification à la demande, avec rationnel --------------------
+
+
+class _Categorizer:
+    """Remplace le service d'arbitrage : enregistre les appels et renvoie une proposition par ligne."""
+
+    def __init__(self, proposals=None):
+        self.calls = []
+        self.proposals = proposals
+
+    def __call__(self, rows, mode):
+        self.calls.append((list(rows["Key"]), mode))
+        if self.proposals is not None:
+            return self.proposals[: len(rows)]
+
+        def macro(row):
+            return row["macro_category"] if mode == "submacro_only" else "Fees"
+
+        return [
+            {
+                "macro": macro(row),
+                "submacro": "Brokerage",
+                "confidence": 0.82,
+                "rationale": f"Commentaire de {row['Key']}.",
+                "technical_failure": False,
+            }
+            for _, row in rows.iterrows()
+        ]
+
+
+def _propose(categorizer=None, **params) -> str:
+    context = _context(_history_entries(), categorize=categorizer)
+    return _call("proposer_categorie", context, **params)
+
+
+def test_a_proposal_comes_with_its_rationale_and_verifiable_facts():
+    categorizer = _Categorizer()
+
+    answer = _propose(categorizer, identifiant="888|3")
+
+    assert categorizer.calls == [(["888|3"], "full")]
+    assert "Catégorie actuelle : Missing / Missing" in answer
+    assert "Proposition : Fees / Brokerage (confiance 82 %)" in answer
+    assert "Rationnel : Commentaire de 888|3." in answer
+    assert "rien n'est enregistré" in answer
+
+
+def test_several_entries_are_classified_in_one_call():
+    categorizer = _Categorizer()
+
+    answer = _propose(categorizer, identifiants=["888|3", "0004512346|1"])
+
+    assert categorizer.calls == [(["888|3", "0004512346|1"], "full")]
+    assert answer.count("Proposition : Fees / Brokerage") == 2
+
+
+def test_submacro_mode_keeps_the_macro_and_skips_entries_without_one():
+    categorizer = _Categorizer()
+
+    answer = _propose(categorizer, identifiants=["777|2", "888|3"], mode="sous_macro")
+
+    assert categorizer.calls == [(["777|2"], "submacro_only")]
+    assert "Proposition : Fees / Brokerage" in answer
+    assert "888|3 : pas de macro" in answer
+
+
+def test_the_cap_is_explained_instead_of_silently_truncating(monkeypatch):
+    monkeypatch.setattr(tools, "_MAX_PROPOSALS", 1)
+    categorizer = _Categorizer()
+
+    answer = _propose(categorizer, identifiants=["888|3", "0004512346|1"])
+
+    assert categorizer.calls == []
+    assert answer.startswith("Erreur") and "au plus 1" in answer
+
+
+def test_unknown_or_ambiguous_entries_are_reported_and_the_others_classified():
+    categorizer = _Categorizer()
+
+    answer = _propose(categorizer, identifiants=["888|3", "inconnue|9"])
+
+    assert categorizer.calls == [(["888|3"], "full")]
+    assert "inconnue|9 : introuvable" in answer
+
+
+def test_a_technical_failure_is_never_shown_as_a_category():
+    failure = {
+        "macro": "Missing",
+        "submacro": "Missing",
+        "confidence": 0.0,
+        "rationale": "Technical AI arbitration failure.",
+        "technical_failure": True,
+    }
+
+    answer = _propose(_Categorizer([failure]), identifiant="888|3")
+
+    assert "échec technique" in answer and "Proposition :" not in answer
+
+
+def test_an_incomplete_proposal_is_said():
+    incomplete = {
+        "macro": "Fees",
+        "submacro": "Missing",
+        "confidence": 0.4,
+        "rationale": "Sous-macro incertaine.",
+        "technical_failure": False,
+    }
+
+    answer = _propose(_Categorizer([incomplete]), identifiant="888|3")
+
+    assert "proposition incomplète" in answer and "Sous-macro incertaine." in answer
+
+
+def test_without_categorizer_the_tool_says_it_is_unavailable():
+    assert "indisponible" in _propose(None, identifiant="888|3")
+
+
+# --- lot 5 : explication SHAP d'une catégorisation ML -----------------------
+
+
+def _explanation():
+    from app.domain.categorization_ml_explain import Contribution, Explanation, Section
+
+    terms = (("courtage", 0.6, True), ("garde", -0.2, False))
+    main = Section(
+        "Fees / Brokerage",
+        "score brut du modèle",
+        -1.0,
+        1.9,
+        (
+            Contribution("PCI", "601000", 1.5, ()),
+            Contribution("Accounting_Entry_Comment", "frais de courtage", 0.6, terms),
+            Contribution("Section", "S1", -0.2, ()),
+        ),
+    )
+    versus = Section("écart avec Fees / Custody", "écart de score brut", 0.1, 2.0, (Contribution("PCI", "601000", 1.9, ()),))
+    return Explanation(
+        "LightGBM",
+        "suggested",
+        ({"macro": "Fees", "submacro": "Brokerage", "score": 0.93}, {"macro": "Fees", "submacro": "Custody", "score": 0.05}),
+        "uncalibrated_joint",
+        ("Section",),
+        (main, versus),
+    )
+
+
+def _ml_df() -> pd.DataFrame:
+    df = _history_entries()
+    df.loc[0, "categorization_source"] = "ML"
+    return df
+
+
+def _explain(provider, identifier="0004512345|12") -> str:
+    return _call("expliquer_prediction_ml", _context(_ml_df(), explain_ml=provider), identifiant=identifier)
+
+
+def test_an_ml_categorization_is_explained_by_the_weight_of_each_column():
+    data = {
+        "available": True,
+        "model_id": "abc123def456",
+        "run_model_id": "abc123def456",
+        "imposed_macro": None,
+        "explanation": _explanation(),
+    }
+
+    answer = _explain(lambda row: data)
+
+    assert "modèle abc123def456 (LightGBM)" in answer
+    assert "catégorisée par le modèle ML" in answer
+    assert "1. Fees / Brokerage : score 0.93" in answer and "pas des probabilités" in answer
+    lines = answer.splitlines()
+    pci = next(line for line in lines if "PCI = 601000" in line and "+1.50" in line)
+    comment = next(line for line in lines if "Accounting_Entry_Comment" in line)
+    section = next(line for line in lines if "Section = S1" in line)
+    assert lines.index(pci) < lines.index(comment) < lines.index(section)
+    assert "« courtage » présent (+0.60)" in comment and "« garde » absent (-0.20)" in comment
+    assert "écart avec Fees / Custody" in answer
+    assert "valeur de base -1.00, total 1.90" in answer
+    assert "Valeurs inconnues du modèle : Section" in answer
+    assert "pas la cause comptable" in answer
+
+
+def test_an_entry_not_decided_by_ml_is_explained_as_an_indication():
+    data = {"available": True, "model_id": "abc", "run_model_id": None, "imposed_macro": None, "explanation": _explanation()}
+
+    answer = _explain(lambda row: data, identifier="777|2")
+
+    assert "pas été catégorisée par le modèle ML" in answer and "à titre indicatif" in answer
+
+
+def test_an_imposed_macro_is_said():
+    data = {"available": True, "model_id": "abc", "run_model_id": "abc", "imposed_macro": "Fees", "explanation": _explanation()}
+
+    assert "macro Fees était déjà fixée" in _explain(lambda row: data)
+
+
+def test_an_unavailable_explanation_gives_its_reason_and_no_invented_factor():
+    answer = _explain(lambda row: {"available": False, "reason": "le modèle déployé n'est pas celui de l'exécution"})
+
+    assert "n'est pas celui de l'exécution" in answer
+    assert "PCI =" not in answer
+
+
+def test_without_ml_provider_the_tool_says_no_model_is_deployed():
+    assert "aucun modèle ML" in _explain(None)
+
+
+# --- lot 7 : description des outils donnée au modèle ------------------------
+
+
+def test_the_prompt_describes_every_tool_and_routes_business_questions():
+    description = tools.tools_description(_context())
+
+    for name in tools._TOOL_NAMES:
+        assert f"**{name}**" in description, name
+    assert "noms approchés" in description  # colonnes mal orthographiées
+    assert "historique_ecriture" in description and "DATR" in description and "CC&C" in description
+    assert "consulter_connaissances" in description and "de mémoire" in description
+    assert f"au plus {tools._MAX_PROPOSALS}" in description and "rien n'est enregistré" in description
+    assert "SHAP" in description and "pas la cause" in description
+    assert "Cite la clé de l'écriture" in description
+
+
+def test_every_tool_name_in_the_description_is_dispatched():
+    for name in tools._TOOL_NAMES:
+        assert not _call(name).startswith("Outil inconnu"), name

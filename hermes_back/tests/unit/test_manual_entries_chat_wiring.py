@@ -232,6 +232,303 @@ def test_validation_follow_up_is_reported_unavailable_without_an_evaluation_sour
     assert data["available"] is False and "absente ou incomplète" in data["reason"]
 
 
+# --- actions des utilisateurs sur une écriture (lot 3) ----------------------
+
+
+_HEADER = {"execution_manifest": {"inputs": {"synthese_od": {"source_params": {"header": {"rows": 1}}}}}}
+
+
+@pytest.fixture
+def actions(store, monkeypatch):
+    frame = _frame("Fees", "Valuation")
+    frame["_source_name"] = ["synthese_od", "synthese_od"]
+    frame["_source_sheet"] = ["OD", "OD"]
+    frame["_source_row"] = [2, 3]
+    store.add(_run("run-q3", "2025-09-30", transform_metrics=_HEADER), frame)
+    store.calls = []
+    evaluation = {
+        "row_uid": "u2",
+        "status": "to_follow",
+        "business_macro": "Valuation",
+        "business_submacro": "Reserve",
+        "author": "alice",
+        "validated_by": None,
+        "operator_id": "jope",
+        "operator_name": "Jeanne Operatrice",
+        "effective_macro": "Valuation",
+        "effective_submacro": "Reserve",
+        "categories_modified": True,
+    }
+
+    def find_occurrence(db, root, reference, run_id, **position):
+        store.calls.append(position)
+        return evaluation if position["record_ordinal"] == 2 else None
+
+    events = [{"kind": "proposition_ccc", "actor": "alice", "actor_name": "Alice Martin", "actor_profile": "ccc", "detail": {}}]
+    monkeypatch.setattr(source.evaluation_source, "select_mode", lambda found, root, run_id: SimpleNamespace(reference={"kind": "ref"}))
+    monkeypatch.setattr(source.evaluations, "find_occurrence", find_occurrence)
+    monkeypatch.setattr(source.workflow_store, "list_events", lambda db, run_id, row_uid: events)
+    monkeypatch.setattr(source.workflow_store, "get_state", lambda db, run_id, row_uid: {"workflow_state": "proposee_ccc"})
+    return store
+
+
+def _actions_of(store, scope, position):
+    context = source.build_entries_tool_context(store.ctx, "run-q3", scope)
+    return context.actions(context.df.iloc[position])
+
+
+def test_an_entry_is_matched_to_its_evaluation_by_its_source_position(actions):
+    data = _actions_of(actions, MANAGER, 1)
+
+    assert actions.calls == [{"source_name": "synthese_od", "source_sheet": "OD", "record_ordinal": 2, "found": actions.runs["run-q3"]}]
+    assert data["available"] is True and data["workflow_state"] == "proposee_ccc"
+    assert data["evaluation"]["business_submacro"] == "Reserve"
+    assert data["evaluation"]["author"] == "alice" and data["events"][0]["actor_name"] == "Alice Martin"
+
+
+def test_operator_identity_never_leaves_the_evaluation(actions):
+    data = _actions_of(actions, MANAGER, 1)
+
+    assert "operator_id" not in data["evaluation"] and "operator_name" not in data["evaluation"]
+
+
+def test_a_controller_gets_the_actions_without_names(actions):
+    data = _actions_of(actions, CONTROLLER, 1)
+
+    assert data["names_visible"] is False
+    assert "author" not in data["evaluation"]
+    assert "actor" not in data["events"][0] and "actor_name" not in data["events"][0]
+
+
+def test_an_entry_outside_the_evaluation_population_is_said(actions):
+    data = _actions_of(actions, MANAGER, 0)
+
+    assert data["available"] is False and "population" in data["reason"]
+
+
+def test_actions_are_unavailable_without_a_source_position(store, monkeypatch):
+    store.add(_run("run-q3", "2025-09-30", transform_metrics=_HEADER), _frame("Fees"))
+    monkeypatch.setattr(source.evaluation_source, "select_mode", lambda found, root, run_id: SimpleNamespace(reference={"kind": "ref"}))
+
+    data = source.build_entries_tool_context(store.ctx, "run-q3", MANAGER).actions(_frame("Fees").iloc[0])
+
+    assert data["available"] is False and "position" in data["reason"]
+
+
+# --- classification à la demande (lot 4) ------------------------------------
+
+
+@pytest.fixture
+def arbitration(store, monkeypatch):
+    from app.services.ai import categorization_arbitration_service as service_module
+
+    frame = _frame("Missing", "Fees")
+    frame["rule_macro"] = ["Missing", "Fees"]
+    frame["rule_sub_macro"] = ["Missing", "Missing"]
+    frame["Accounting_Entry_Comment"] = ["FRAIS COURTAGE OCT", "DROITS DE GARDE"]
+    frame["Operator_Name"] = ["Jeanne Operatrice", "Jeanne Operatrice"]
+    rules = [{"rule_id": 1, "macro_category": "Fees", "submacro_category": "Brokerage", "conditions": []}]
+    store.add(
+        _run("run-q3", "2025-09-30", transform_metrics={"execution_manifest": {"effective_rules": rules, "rules_source": "inline"}}), frame
+    )
+    store.services = []
+
+    class FakeService:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.entries = None
+            store.services.append(self)
+
+        def arbitrate_all(self, entries, llm_model=None, mode="full", **kwargs):
+            self.entries, self.mode = entries, mode
+            return [
+                service_module.ArbitrationResult(
+                    row_id=entry["row_id"], macro_category="Fees", submacro_category="Custody", confidence=0.7, rationale="garde"
+                )
+                for entry in reversed(entries)  # l'ordre de retour ne doit pas compter
+            ]
+
+    monkeypatch.setattr(service_module, "CategorizationArbitrationService", FakeService)
+    return store
+
+
+def test_on_demand_classification_uses_the_pipeline_arbitration_with_the_run_rules(arbitration):
+    context = source.build_entries_tool_context(arbitration.ctx, "run-q3", MANAGER)
+
+    proposals = context.categorize(context.df, "full")
+
+    service = arbitration.services[0]
+    assert service.kwargs["effective_rules"] == [
+        {"rule_id": 1, "macro_category": "Fees", "submacro_category": "Brokerage", "conditions": []}
+    ]
+    assert service.mode == "full"
+    assert [entry["row_id"] for entry in service.entries] == [0, 1]
+    assert service.entries[0]["Accounting_Entry_Comment"] == "FRAIS COURTAGE OCT"
+    assert (service.entries[1]["macro_candidate"], service.entries[1]["submacro_candidate"]) == ("Fees", "Missing")
+    assert all("Operator_Name" not in entry and "Jeanne Operatrice" not in str(entry) for entry in service.entries)
+    assert [proposal["submacro"] for proposal in proposals] == ["Custody", "Custody"]
+    assert proposals[0]["rationale"] == "garde" and proposals[0]["technical_failure"] is False
+
+
+def test_submacro_completion_imposes_the_current_macro(arbitration):
+    context = source.build_entries_tool_context(arbitration.ctx, "run-q3", MANAGER)
+
+    context.categorize(context.df.iloc[[1]], "submacro_only")
+
+    entry = arbitration.services[0].entries[0]
+    assert entry["imposed_macro"] == "Fees" and "macro_candidate" not in entry
+
+
+def test_an_unavailable_knowledge_base_becomes_a_readable_tool_error(arbitration, monkeypatch):
+    from app.services.ai import categorization_arbitration_service as service_module
+
+    class Broken:
+        def __init__(self, **kwargs):
+            raise FileNotFoundError("/secret/accounting_event_glossary.json")
+
+    monkeypatch.setattr(service_module, "CategorizationArbitrationService", Broken)
+    context = source.build_entries_tool_context(arbitration.ctx, "run-q3", MANAGER)
+
+    with pytest.raises(ToolInputError, match="indisponible") as error:
+        context.categorize(context.df, "full")
+    assert "secret" not in str(error.value)
+
+
+def test_an_od_run_has_no_on_demand_classification(store):
+    store.add({**_run("run-od", "2025-09-30"), "control_id": OD_CONTROL_ID}, _frame("Fees"))
+
+    assert source.build_entries_tool_context(store.ctx, "run-od", MANAGER).categorize is None
+
+
+# --- explication SHAP d'une prédiction ML (lot 5) ---------------------------
+
+
+@pytest.fixture
+def ml(store, monkeypatch):
+    from app import config
+    from app.domain import categorization_ml_explain
+    from app.services import categorization_ml_bundle as bundle
+
+    frame = _frame("Fees", "Fees")
+    frame["PCI"] = ["601000", "601100"]
+    frame["Accounting_Entry_Comment"] = ["frais de courtage", None]
+    frame["Operator_Name"] = ["Jeanne Operatrice"] * 2
+    frame["categorization_source"] = ["ML", "ML"]
+    frame["macro_resolved_by"] = ["ML", "RULES_1"]
+    frame["submacro_resolved_by"] = ["ML", "ML"]
+    rules = [{"rule_id": 1, "macro_category": "Fees", "submacro_category": "Brokerage", "conditions": []}]
+    metrics = {"execution_manifest": {"effective_rules": rules}, "campaign_summary": {"ml": {"model_id": "abcdef123456"}}}
+    store.add(_run("run-q3", "2025-09-30", transform_metrics=metrics), frame)
+    store.loaded, store.explained = [], []
+    monkeypatch.setattr(config.settings, "categorization_ml_mode", "decide")
+    monkeypatch.setattr(config.settings, "categorization_ml_bundle_path", "/models/bundle.json")
+    monkeypatch.setattr(config.settings, "categorization_ml_bundle_sha256", "")
+    monkeypatch.setattr(config.settings, "categorization_ml_use_bundle_taxonomy", False)
+    monkeypatch.setattr(bundle, "file_sha256", lambda path: "abcdef123456" + "0" * 52)
+
+    def load_bundle(path, taxonomy, expected, *, use_bundle_taxonomy=False):
+        store.loaded.append((path, taxonomy, use_bundle_taxonomy))
+        return "modèle"
+
+    def explain(model, row, imposed_macro=None):
+        store.explained.append((model, row, imposed_macro))
+        return "explication"
+
+    monkeypatch.setattr(bundle, "load_bundle", load_bundle)
+    monkeypatch.setattr(categorization_ml_explain, "explain", explain)
+    return store
+
+
+def _explain_row(store, position):
+    context = source.build_entries_tool_context(store.ctx, "run-q3", MANAGER)
+    return context.explain_ml(context.df.iloc[position])
+
+
+def test_the_deployed_model_explains_an_entry_with_the_run_taxonomy(ml):
+    data = _explain_row(ml, 0)
+
+    assert data == {
+        "available": True,
+        "model_id": "abcdef123456",
+        "run_model_id": "abcdef123456",
+        "imposed_macro": None,
+        "explanation": "explication",
+    }
+    path, taxonomy, use_bundle = ml.loaded[0]
+    assert path == "/models/bundle.json" and use_bundle is False
+    assert taxonomy["macro_submacro_mapping"] == {"Fees": ["Brokerage"]}
+    _, features, _ = ml.explained[0]
+    assert features["PCI"] == "601000" and features["Accounting_Entry_Comment"] == "frais de courtage"
+    assert "Operator_Name" not in features
+
+
+def test_a_submacro_completed_by_ml_is_explained_with_its_imposed_macro(ml):
+    data = _explain_row(ml, 1)
+
+    assert data["imposed_macro"] == "Fees"
+    assert ml.explained[0][1]["Accounting_Entry_Comment"] == ""
+
+
+def test_a_model_that_changed_since_the_run_is_never_used(ml, monkeypatch):
+    from app.services import categorization_ml_bundle as bundle
+
+    monkeypatch.setattr(bundle, "file_sha256", lambda path: "999999999999" + "0" * 52)
+
+    data = _explain_row(ml, 0)
+
+    assert data["available"] is False and "999999999999" in data["reason"] and "abcdef123456" in data["reason"]
+    assert ml.explained == []
+
+
+def test_an_ml_entry_whose_model_was_not_recorded_is_not_explained(store, ml):
+    frame = _frame("Fees")
+    frame["categorization_source"] = ["ML"]
+    frame["categorization_confidence_detail"] = ["Confidence high: Frozen ML model unknown, uncalibrated score 0.95."]
+    store.add(_run("run-old", "2025-06-30"), frame)
+
+    context = source.build_entries_tool_context(store.ctx, "run-old", MANAGER)
+    data = context.explain_ml(context.df.iloc[0])
+
+    assert data["available"] is False and "impossible de vérifier" in data["reason"]
+    assert ml.explained == []
+
+
+def test_no_explanation_without_a_configured_model(ml, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config.settings, "categorization_ml_mode", "off")
+
+    assert _explain_row(ml, 0)["available"] is False
+
+
+# --- base de connaissances (lot 2) ------------------------------------------
+
+
+def test_the_knowledge_base_is_read_once_and_reread_when_a_file_changes(store, monkeypatch, tmp_path):
+    import json
+    import os
+
+    directory = tmp_path / "knowledge"
+    directory.mkdir()
+    glossary = directory / "accounting_event_glossary.json"
+    glossary.write_text(json.dumps({"source": "Codes.xlsx", "events": {"ORDSOU": {"label": "Ordre", "row": 1}}}), encoding="utf-8")
+    monkeypatch.setattr(source, "KNOWLEDGE_DIRECTORY", directory)
+    reads = []
+    original = source.knowledge_files.load_knowledge
+    monkeypatch.setattr(source.knowledge_files, "load_knowledge", lambda path: reads.append(path) or original(path))
+    store.add(_run("run-q3", "2025-09-30"), _frame("Fees"))
+
+    first = source.build_entries_tool_context(store.ctx, "run-q3", MANAGER).knowledge
+    second = source.build_entries_tool_context(store.ctx, "run-q3", MANAGER).knowledge
+    glossary.write_text(json.dumps({"source": "Codes.xlsx", "events": {"ORDSOU": {"label": "Ordre de souscription", "row": 1}}}))
+    os.utime(glossary, (glossary.stat().st_atime, glossary.stat().st_mtime + 10))
+    third = source.build_entries_tool_context(store.ctx, "run-q3", MANAGER).knowledge
+
+    assert first.event("ORDSOU").label == "Ordre" and second is first and len(reads) == 2
+    assert third.event("ORDSOU").label == "Ordre de souscription"
+    assert "categorization_knowledge.json" in third.missing
+
+
 # --- boucle d'outil du service de chat --------------------------------------
 
 
@@ -286,6 +583,22 @@ def test_the_section_setting_tool_loop_is_unchanged(monkeypatch):
     assert answer == "Deux sections."
     assert chat_service.ACTION_START in calls[0]["system_prompt"]
     assert "Nombre de sections : 2" in calls[1]["messages"][-1]["contents"][0]["text"]
+
+
+def test_an_entry_question_may_chain_up_to_six_tool_calls(monkeypatch):
+    call = '<<<TOOL_CALL>>>\n{"tool": "compter", "params": {}}\n<<<END_TOOL_CALL>>>'
+    service, calls = _service(monkeypatch, [call] * 5 + ["Réponse après cinq outils."])
+
+    assert service.chat_with_entry_tools(_request(), _tool_context()) == "Réponse après cinq outils."
+    assert len(calls) == 6
+
+
+def test_the_entry_tool_budget_is_said_when_exhausted(monkeypatch):
+    call = '<<<TOOL_CALL>>>\n{"tool": "compter", "params": {}}\n<<<END_TOOL_CALL>>>'
+    service, calls = _service(monkeypatch, [call] * 6)
+
+    assert "six appels" in service.chat_with_entry_tools(_request(), _tool_context())
+    assert len(calls) == 6
 
 
 def test_entry_tools_stay_offline_when_the_llm_is_disabled():
