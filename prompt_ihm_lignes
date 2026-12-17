@@ -1,14 +1,91 @@
 Tu intègres dans mon projet Hermes (le « dépôt local », celui ouvert dans cet espace de travail) le nouveau tableau des
-lignes d'exécution développé sur la branche `feat/ihm-lignes-execution` du dépôt GitHub
-`https://github.com/VanelS/optimisation` (appelé ci-dessous « la branche »). Deux commits, partis de `develop` au
-commit `1a1cfe2` :
-- `f54b76d` feat(lignes): explorateur des lignes d'une execution cote back ;
-- `8fba9fe` feat(lignes): tableau des lignes groupe, filtre par colonne et actions sur le lot.
+lignes d'exécution et la refonte de l'évaluation des catégories, développés sur la branche `feat/ihm-lignes-execution`
+du dépôt GitHub `https://github.com/VanelS/optimisation` (appelée ci-dessous « la branche »). La branche part de
+`develop` au commit `1a1cfe2d060234376580fcdc13d508abc450e7fc` (« la base »).
 
-Trois commits de plus sur la même branche (évaluation des catégories, profils CC&C et DATR) :
-- `a187444` feat(categorisation): le DATR modifie les categories comme le CC&C ;
-- `0b07016` fix(categorisation): front des evaluations aligne sur le contrat du back, selection sans limite ;
-- `3721c99` fix(lignes): popover de filtre toujours colle a son bouton.
+## 0. Ce que tu as sous la main : un zip, sans historique git
+
+J'ai téléchargé la branche au format zip depuis GitHub. Un zip GitHub ne contient QUE les fichiers : pas de dossier
+`.git`, donc ni commits, ni `git log`, ni `git show`, ni `cherry-pick`. N'essaie aucune commande git sur le contenu du
+zip. Tu travailles par comparaison de fichiers :
+
+1. Demande-moi le chemin du dossier où j'ai décompressé le zip de la branche (appelé ci-dessous `BRANCHE/`, il contient
+   `hermes_back/`, `hermes_front/` et ce fichier `prompt_ihm_lignes`).
+2. Pour savoir exactement ce que la branche a changé, il faut aussi la base. Demande-moi si j'ai le zip de la base ;
+   sinon, je peux le télécharger ici :
+   `https://github.com/VanelS/optimisation/archive/1a1cfe2d060234376580fcdc13d508abc450e7fc.zip`
+   (appelé ci-dessous `BASE/`). Avec les deux dossiers, le changement exact de chaque fichier s'obtient sans dépôt :
+   `git diff --no-index --stat BASE/hermes_front BRANCHE/hermes_front` puis, fichier par fichier,
+   `git diff --no-index BASE/<chemin> BRANCHE/<chemin>` (git sert ici d'outil de comparaison, pas de dépôt ; à défaut,
+   `diff -ru` ou WinMerge donnent la même chose).
+   Fais pareil pour `hermes_back`.
+3. Sans le zip de la base, sers-toi de la liste ci-dessous : ce sont TOUS les fichiers que la branche a ajoutés (A) ou
+   modifiés (M) depuis la base. Aucun fichier n'a été supprimé. Compare chaque fichier M de `BRANCHE/` avec le fichier
+   du même chemin dans le dépôt local, et lis-le en entier avant de décider quoi reporter.
+4. Ne copie JAMAIS un dossier entier de `BRANCHE/` par-dessus le dépôt local : le zip contient aussi tout ce que la
+   branche n'a pas touché, dans sa version à elle, qui peut être plus ancienne que la mienne.
+
+Fichiers changés par la branche (chemins relatifs à la racine) :
+
+```
+M  hermes_back/app/api/categorization_evaluations.py
+M  hermes_back/app/api/executions.py
+A  hermes_back/app/api/rows_explorer_models.py
+M  hermes_back/app/core/repository.py
+A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
+A  hermes_back/app/services/rows_explorer.py
+A  hermes_back/tests/unit/test_categorization_category_editor.py
+A  hermes_back/tests/unit/test_rows_explorer.py
+M  hermes_front/public/i18n/en/evaluations.json
+M  hermes_front/public/i18n/en/executions.json
+M  hermes_front/public/i18n/fr/evaluations.json
+M  hermes_front/public/i18n/fr/executions.json
+M  hermes_front/src/app/core/mock/mock-evaluations.ts
+M  hermes_front/src/app/core/mock/mock-executions.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/bulk-by-filter.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.spec.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.ts
+A  hermes_front/src/app/features/executions/categorization-evaluations/entry-fields.spec.ts
+A  hermes_front/src/app/features/executions/categorization-evaluations/entry-fields.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-bulk-form.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-bulk.ts
+A  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-extra-api.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-filters-bar.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.html
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.scss
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.html
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.scss
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation.model.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/full-export.ts
+A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
+M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
+M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
+M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
+A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.html
+A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.scss
+A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.ts
+A  hermes_front/src/app/features/executions/rows-explorer/column-filter.html
+A  hermes_front/src/app/features/executions/rows-explorer/column-filter.scss
+A  hermes_front/src/app/features/executions/rows-explorer/column-filter.ts
+A  hermes_front/src/app/features/executions/rows-explorer/column-picker.html
+A  hermes_front/src/app/features/executions/rows-explorer/column-picker.scss
+A  hermes_front/src/app/features/executions/rows-explorer/column-picker.ts
+A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.spec.ts
+A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.ts
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.html
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.scss
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.service.ts
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.ts
+M  hermes_front/src/app/features/executions/rows-grid/evaluation-rows.ts
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.html
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.scss
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.spec.ts
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.ts
+A  prompt_ihm_lignes
+```
 
 Respecte en entier `hermes_back/AGENTS.md` et `hermes_front/AGENTS.md` du dépôt local. En cas de conflit entre ce prompt
 et un AGENTS.md, l'AGENTS.md l'emporte et tu me le signales. Ne commite rien sans me montrer le diff ; aucun push.
@@ -31,8 +108,9 @@ back de la branche est la référence : si le dépôt local en a une autre versi
 remplacer quoi que ce soit.
 
 Avant d'écrire une ligne, fais l'inventaire et montre-le-moi :
-1. la liste des fichiers des deux commits (`git show --stat f54b76d 8fba9fe`) ;
-2. pour chacun, le fichier correspondant dans le dépôt local (même chemin, chemin voisin, ou absent) ;
+1. la liste des fichiers changés (section 0 : `git diff --no-index --stat BASE BRANCHE`, ou la liste du prompt) ;
+2. pour chacun, le fichier correspondant dans le dépôt local (même chemin, chemin voisin, ou absent), et s'il diffère
+   aussi de la base côté local (je l'ai alors modifié de mon côté : fusionne, n'écrase pas) ;
 3. les fichiers du dépôt local qui touchent à `/api/executions/{run_id}/rows` et aux dispositions
    (`app/api/executions.py`, `app/api/dispositions.py`, `app/core/repository.py` ou leurs équivalents).
 
