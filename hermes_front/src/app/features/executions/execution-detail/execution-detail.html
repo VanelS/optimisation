@@ -355,7 +355,7 @@
               (judgeRow)="openRows([$event])"
               (bulkJudge)="openRows($event)"
               (batchJudged)="onJudged()"
-              (evaluateRow)="evaluateUid.set($event)"
+              (evaluateRow)="evaluating.set($event)"
               (evaluationsChanged)="onEvaluationSaved()"
             />
           </div>
@@ -435,8 +435,16 @@
         (closed)="panelRows.set(null)"
       />
     }
-    @if (evaluateUid(); as uid) {
-      <hermes-evaluation-panel [runId]="e.run_id" [rowUid]="uid" (closed)="evaluateUid.set(null)" (saved)="onEvaluationSaved()" />
+    @if (evaluating(); as ev) {
+      <hermes-evaluation-panel
+        [runId]="e.run_id"
+        [rowUid]="ev.uid"
+        [entry]="ev.values"
+        [hasNext]="!!grid()?.nextEntry(ev.uid)"
+        (next)="evaluateNext()"
+        (closed)="evaluating.set(null)"
+        (saved)="onEvaluationSaved()"
+      />
     }
     @if (rerunOpen()) {
       <app-rerun-confirmation [runId]="e.run_id" (closed)="rerunOpen.set(false)" />

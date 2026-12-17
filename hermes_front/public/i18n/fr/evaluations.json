@@ -9,7 +9,10 @@
       "PROPOSEE_CCC": "Proposées CC&C",
       "VALIDEE": "Validées",
       "MODIFIED": "Catégories modifiées",
-      "ERROR": "Impossible de charger les compteurs."
+      "ERROR": "Impossible de charger les compteurs.",
+      "NEW": "Nouvelles",
+      "TO_FOLLOW": "À suivre",
+      "ACCEPTED": "Validées"
     },
     "LIST": {
       "CAPTION": "Évaluations de catégorisation",
@@ -26,7 +29,9 @@
       "NOT_AVAILABLE": "Aucune évaluation pour cette exécution",
       "NOT_AVAILABLE_HINT": "Les évaluations de catégorisation n’existent que pour les exécutions de catégorisation des écritures manuelles.",
       "RUN_NOT_READY": "Les évaluations ne sont pas encore ouvertes",
-      "RUN_NOT_READY_HINT": "Elles s’ouvrent une fois l’exécution réussie."
+      "RUN_NOT_READY_HINT": "Elles s’ouvrent une fois l’exécution réussie.",
+      "RECORD": "enregistrement {{n}}",
+      "NOT_EVALUATED": "Non évaluée"
     },
     "COLS": {
       "DOCUMENT": "Pièce",
@@ -40,7 +45,12 @@
       "WORKFLOW": "Workflow",
       "ENTITY": "Entité",
       "SECTION": "Section",
-      "OPERATOR": "Opérateur"
+      "OPERATOR": "Opérateur",
+      "SOURCE": "Source",
+      "KEY": "Clé",
+      "AUTOMATIC": "Proposition automatique",
+      "EFFECTIVE": "Couple effectif",
+      "LAST_SAVE": "Dernier enregistrement"
     },
     "FIELDS": {
       "MACRO": "Macro-catégorie",
@@ -65,8 +75,8 @@
     },
     "ORIGINS": {
       "AI": "IA",
-      "RULE": "Règle",
-      "Q1": "Q1",
+      "RULE": "Règles",
+      "Q1": "Comparaison Q-1",
       "ML": "ML",
       "PREEXISTING": "Préexistante",
       "NONE": "Aucune"
@@ -101,14 +111,14 @@
     },
     "BULK": {
       "SELECTION": "Lignes sélectionnées",
-      "SELECTED": "{{count}} / {{max}} sélectionnées",
+      "SELECTED": "{{count}} ligne(s) sélectionnée(s)",
       "CLEAR": "Vider la sélection",
       "EDIT_SELECTION": "Modifier la sélection",
       "HIDE_FORM": "Masquer",
       "MODE": "Action",
       "MODE_CCC": "Proposition CC&C",
       "MODE_DATR": "Décision DATR",
-      "CCC_HINT": "Seuls les champs renseignés changent. Le statut passe à « À suivre » ; les lignes acceptées sont exclues.",
+      "CCC_HINT": "Le couple macro / sous-macro est appliqué à chaque ligne ; motif, commentaire et lien restent ceux de chaque ligne s'ils sont laissés vides. Le statut passe à « À suivre » ; les lignes déjà validées sont exclues.",
       "UNCHANGED": "— Inchangé —",
       "DECISION": "Décision",
       "APPLY": "Appliquer",
@@ -116,11 +126,18 @@
       "FROZEN_SKIPPED": "{{count}} lignes acceptées seront exclues",
       "NOTHING_ELIGIBLE": "Aucune ligne sélectionnée ne permet cette action.",
       "DONE": "{{count}} lignes mises à jour, {{skipped}} exclues",
-      "CONFLICT": "{{count}} lignes ont changé entre-temps. Actualisez la liste et réessayez.",
+      "CONFLICT": "{{count}} lignes ont changé entre-temps ({{done}} déjà écrites). Actualisez la liste et réessayez.",
       "LIMIT": "{{max}} lignes au plus peuvent être sélectionnées",
       "CLOSED": "L’analyse est clôturée : les modifications en masse sont désactivées.",
       "NO_PROFILE": "Le profil CC&C ou DATR est nécessaire pour modifier des lignes.",
-      "TOO_MANY": "Sélectionnez 100 lignes au plus, ou appliquez à toutes les lignes correspondantes."
+      "TOO_MANY": "Sélectionnez 100 lignes au plus, ou appliquez à toutes les lignes correspondantes.",
+      "ALL_FILTERED": "Les {{count}} lignes filtrées sont sélectionnées",
+      "PAGE_ONLY": "Ne garder que les lignes cochées",
+      "SELECT_ALL_FILTERED": "Sélectionner les {{count}} lignes qui correspondent aux filtres",
+      "ANALYSE_ALL": "Analyser les {{count}} lignes",
+      "PROGRESS": "{{done}} / {{total}} lignes écrites…",
+      "PARTIAL": "Arrêt après {{done}} lignes sur {{total}} : les suivantes n'ont pas été modifiées. Actualisez puis relancez sur le reste.",
+      "CHOOSE": "Choisir…"
     },
     "BY_FILTER": {
       "OPEN": "Appliquer aux {{count}}",
@@ -132,7 +149,8 @@
       "CONFIRM_REQUIRED": "Cochez la confirmation avant d’appliquer.",
       "JOB_ACTIVE": "Un autre traitement en masse est déjà en cours sur cette exécution. Sa progression s’affiche ci-dessous.",
       "TOTAL_CHANGED": "Les lignes ont changé entre-temps : {{count}} correspondent désormais. Vérifiez puis appliquez à nouveau.",
-      "CLOSE_RUNNING": "Fermer (le traitement continue)"
+      "CLOSE_RUNNING": "Fermer (le traitement continue)",
+      "COLUMN_SCOPE": "· {{count}} filtre(s) de colonne en plus"
     },
     "JOB": {
       "QUEUED": "En file d’attente",
@@ -240,7 +258,15 @@
       "KEEP_EDITING": "Continuer",
       "NOT_FOUND": "Cette ligne n’existe plus.",
       "LOAD_ERROR": "Impossible de charger cette ligne.",
-      "FORBIDDEN": "Votre profil ne permet pas cette modification."
+      "FORBIDDEN": "Votre profil ne permet pas cette modification.",
+      "ENTRY_FROM_LINES": "Ouvrez la ligne depuis le tableau « Lignes › Catégorisation » pour voir le montant, le compte, l'event code et le commentaire de l'écriture.",
+      "ALL_COLUMNS": "Toutes les colonnes ({{count}} de plus)",
+      "RATIONALE": "Justification",
+      "MACRO_BY": "Macro trouvée par",
+      "SUBMACRO_BY": "Sous-macro trouvée par",
+      "FINAL_COMMENT": "Commentaire définitif",
+      "SAVE_NEXT": "Enregistrer et passer à la suivante",
+      "NEXT": "Entrée suivante"
     },
     "CONFLICT": {
       "LEAD": "{{name}} a enregistré cette ligne avant vous (version {{version}}). Comparez avant d’enregistrer.",
@@ -278,7 +304,8 @@
       "IMPORT_XLSX_ONLY": "Seuls les classeurs .xlsx sont acceptés.",
       "IMPORT_EMPTY": "Le fichier est vide.",
       "IMPORT_TOO_LARGE": "Le fichier dépasse 64 Mio.",
-      "ANALYSIS_CLOSED": "L’analyse est clôturée : les modifications sont refusées."
+      "ANALYSIS_CLOSED": "L’analyse est clôturée : les modifications sont refusées.",
+      "MACRO_REQUIRED": "Choisissez la macro-catégorie."
     }
   }
 }

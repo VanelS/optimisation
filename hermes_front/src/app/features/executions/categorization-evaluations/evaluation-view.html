@@ -18,7 +18,7 @@
           <hermes-icon name="file-sheet" [size]="14" />
           {{ (exporting() ? 'EVALUATIONS.EXPORT.EXPORTING' : 'EVALUATIONS.EXPORT.EXCEL') | translate }}
         </button>
-        <hermes-full-export [runId]="runId()" [filters]="filters()" />
+        <hermes-full-export [runId]="runId()" [filters]="filters()" [myOperatorId]="myOperatorId()" />
         @if (canEdit()) {
           <button type="button" class="btn btn-sm" (click)="openDialog('import')">
             <hermes-icon name="upload" [size]="14" />
@@ -82,8 +82,8 @@
     <div class="toolbar">
       <hermes-evaluation-filters
         [filters]="filters()"
-        [operators]="operators()?.items ?? []"
-        [myLinesAvailable]="!!operators()?.current_operator_id"
+        [operators]="operators()"
+        [myLinesAvailable]="!!myOperatorId()"
         (filtersChange)="setFilters($event)"
       />
       <span class="spacer"></span>
@@ -98,14 +98,22 @@
 
     @if (selectedCount()) {
       <hermes-evaluation-bulk
+        class="inset-bar"
         [runId]="runId()"
         [selected]="selectedRows()"
         [actor]="actor()"
         [taxonomy]="taxonomy()"
         [comments]="comments()"
         [analysisClosed]="closed()"
+        [allFiltered]="allFiltered()"
+        [filteredTotal]="total()"
+        [offerAll]="offerAll()"
         (cleared)="clearSelection()"
         (applied)="onBulkApplied()"
+        (written)="refresh()"
+        (selectAll)="selectAllFiltered()"
+        (pageOnly)="allFiltered.set(false)"
+        (byFilter)="openDialog('bulk-filter')"
       />
     }
 
@@ -129,83 +137,75 @@
               <th scope="col" class="sel">
                 <input
                   type="checkbox"
-                  [checked]="pageAllSelected()"
-                  [indeterminate]="pageSomeSelected()"
+                  [checked]="allFiltered() || pageAllSelected()"
+                  [indeterminate]="!allFiltered() && pageSomeSelected()"
                   [attr.aria-label]="'EVALUATIONS.LIST.SELECT_PAGE' | translate"
                   (change)="togglePage()"
                 />
               </th>
-              <th scope="col">{{ 'EVALUATIONS.COLS.DOCUMENT' | translate }}</th>
-              <th scope="col">{{ 'EVALUATIONS.COLS.ACCOUNT' | translate }}</th>
-              <th scope="col" class="num">{{ 'EVALUATIONS.COLS.AMOUNT' | translate }}</th>
-              <th scope="col">{{ 'EVALUATIONS.COLS.LABEL' | translate }}</th>
-              <th scope="col">{{ 'EVALUATIONS.COLS.CATEGORY' | translate }}</th>
-              <th scope="col">{{ 'EVALUATIONS.COLS.ORIGIN' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.SOURCE' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.KEY' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.AUTOMATIC' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.EFFECTIVE' | translate }}</th>
               <th scope="col">{{ 'EVALUATIONS.COLS.STATUS' | translate }}</th>
-              <th scope="col">{{ 'EVALUATIONS.COLS.WORKFLOW' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.OPERATOR' | translate }}</th>
+              <th scope="col">{{ 'EVALUATIONS.COLS.LAST_SAVE' | translate }}</th>
               <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
             </tr>
           </thead>
           <tbody>
             @for (r of rows(); track r.row_uid) {
-              <tr [class.selected]="isSelected(r.row_uid)">
+              <tr [class.selected]="allFiltered() || isSelected(r.row_uid)">
                 <td class="sel">
                   <input
                     type="checkbox"
-                    [checked]="isSelected(r.row_uid)"
-                    [attr.aria-label]="'EVALUATIONS.LIST.SELECT_ROW' | translate: { doc: r.document_nb ?? r.row_uid }"
+                    [checked]="allFiltered() || isSelected(r.row_uid)"
+                    [attr.aria-label]="'EVALUATIONS.LIST.SELECT_ROW' | translate: { doc: r.entry_key ?? r.row_uid }"
                     (change)="toggleRow(r)"
                   />
                 </td>
                 <td>
-                  <span class="mono">{{ r.document_nb ?? '—' }}</span>
-                  <span class="sub">{{ r.posting_date | hDate }}</span>
+                  <span>{{ r.source_name | formatSource }}</span>
+                  <span class="sub nowrap">
+                    @if (r.source_sheet) {
+                      {{ r.source_sheet }} ·
+                    }
+                    {{ 'EVALUATIONS.LIST.RECORD' | translate: { n: r.source_record_ordinal ?? '—' } }}
+                  </span>
                 </td>
-                <td>
-                  <span class="mono">{{ r.account ?? '—' }}</span>
-                  @if (r.account_label) {
-                    <span class="sub ellipsis" [title]="r.account_label">{{ r.account_label }}</span>
+                <td class="mono ellipsis" [title]="r.entry_key ?? ''">{{ r.entry_key ?? '—' }}</td>
+                <td class="category">
+                  <span>{{ pair(r.initial_macro, r.initial_submacro) }}</span>
+                  @if (origin(r); as o) {
+                    <span class="chip mono origin">{{ 'EVALUATIONS.ORIGINS.' + o | translate }}</span>
                   }
                 </td>
-                <td class="num mono">
-                  {{ r.amount | hNumber }}
-                  @if (r.currency) {
-                    <span class="sub">{{ r.currency }}</span>
-                  }
-                </td>
-                <td class="label ellipsis" [title]="r.label ?? ''">{{ r.label ?? '—' }}</td>
                 <td class="category">
                   <span>
                     @if (r.categories_modified) {
-                      <span class="modified" [title]="'EVALUATIONS.LIST.MODIFIED_FROM' | translate: { initial: initialCategory(r) }">
+                      <span class="modified" [title]="'EVALUATIONS.LIST.MODIFIED_FROM' | translate: { initial: pair(r.initial_macro, r.initial_submacro) }">
                         <hermes-icon name="edit" [size]="11" />
-                        <span class="sr-only">{{ 'EVALUATIONS.LIST.MODIFIED_FROM' | translate: { initial: initialCategory(r) } }}</span>
+                        <span class="sr-only">{{ 'EVALUATIONS.LIST.MODIFIED_FROM' | translate: { initial: pair(r.initial_macro, r.initial_submacro) } }}</span>
                       </span>
                     }
-                    {{ category(r) }}
+                    {{ pair(r.effective_macro, r.effective_submacro) }}
                   </span>
-                </td>
-                <td>
-                  @if (r.origin) {
-                    <span class="chip mono">{{ 'EVALUATIONS.ORIGINS.' + r.origin | translate }}</span>
-                  } @else {
-                    <span class="muted">—</span>
-                  }
                 </td>
                 <td>
                   <span class="chip {{ statusChip[r.status] }}">{{ 'EVALUATIONS.STATUS.' + r.status.toUpperCase() | translate }}</span>
                 </td>
+                <td class="ellipsis" [title]="r.operator_name ?? r.operator_id ?? ''">{{ r.operator_name ?? r.operator_id ?? '—' }}</td>
                 <td>
-                  <span class="chip {{ workflowChip[r.workflow_state] }}">{{ 'EVALUATIONS.WORKFLOW.' + r.workflow_state.toUpperCase() | translate }}</span>
-                  @if (r.proposed_by_name && r.workflow_state === 'proposee_ccc') {
-                    <span class="sub">{{ r.proposed_by_name }}</span>
-                  } @else if (r.decided_by_name && r.workflow_state === 'validee') {
-                    <span class="sub">{{ r.decided_by_name }}</span>
+                  @if (r.updated_at) {
+                    <span>{{ r.author ?? '—' }}</span>
+                    <span class="sub">{{ r.updated_at | hDateTime }} · v{{ r.version }}</span>
+                  } @else {
+                    <span class="muted">{{ 'EVALUATIONS.LIST.NOT_EVALUATED' | translate }}</span>
                   }
                 </td>
                 <td class="act">
                   <button type="button" class="btn btn-sm" (click)="openRow.set(r.row_uid)">
-                    {{ 'EVALUATIONS.LIST.ANALYSE' | translate }}
+                    {{ 'EVALUATIONS.LIST.ANALYSE' | translate }}<hermes-icon name="arrow-right" [size]="12" />
                   </button>
                 </td>
               </tr>
@@ -232,7 +232,14 @@
 </section>
 
 @if (openRow(); as uid) {
-  <hermes-evaluation-panel [runId]="runId()" [rowUid]="uid" (closed)="openRow.set(null)" (saved)="onPanelSaved()" />
+  <hermes-evaluation-panel
+    [runId]="runId()"
+    [rowUid]="uid"
+    [hasNext]="!!nextUid()"
+    (next)="openRow.set(nextUid())"
+    (closed)="openRow.set(null)"
+    (saved)="onPanelSaved()"
+  />
 }
 
 @switch (dialog()) {
@@ -240,6 +247,7 @@
     <hermes-bulk-by-filter
       [runId]="runId()"
       [filters]="filters()"
+      [myOperatorId]="myOperatorId()"
       [total]="total()"
       [actor]="actor()"
       [taxonomy]="taxonomy()"

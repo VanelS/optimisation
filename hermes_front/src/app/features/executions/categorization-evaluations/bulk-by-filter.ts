@@ -1,5 +1,16 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription, switchMap, takeWhile, timer } from 'rxjs';
@@ -8,7 +19,7 @@ import { Json } from '../../../core/models';
 import { ToastService } from '../../../core/toast.service';
 import { httpErrorDetail, httpErrorObject, httpStatus } from '../../../execution-audit/audit-utils';
 import { IconComponent } from '../../../shared/icon.component';
-import { Actor, activeFilterCount, isJobActive, jobPercent } from './categorization-evaluation-logic';
+import { Actor, activeFilterCount, canEditCategories, filtersToWire, isJobActive, jobPercent } from './categorization-evaluation-logic';
 import { BulkAction, EvaluationBulkForm } from './evaluation-bulk-form';
 import {
   BulkJob,
@@ -28,19 +39,17 @@ type Message = { key: string; params?: Record<string, unknown> };
 /** Applies a CC&C proposal or a DATR decision to every row matching the filters, as a server job. */
 @Component({
   selector: 'hermes-bulk-by-filter',
-  imports: [TranslatePipe, IconComponent, EvaluationBulkForm, CdkTrapFocus],
+  imports: [TranslatePipe, IconComponent, EvaluationBulkForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="overlay" aria-hidden="true" (click)="close()"></div>
-    <section
+    <!-- Native modal: in the top layer, so a glass card around the table cannot clip or offset it. -->
+    <dialog
+      #dialog
       class="modal"
-      role="dialog"
-      aria-modal="true"
       aria-labelledby="bbf-title"
       aria-describedby="bbf-scope"
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="close()"
+      (cancel)="$event.preventDefault(); close()"
+      (click)="$event.target === dialog && close()"
     >
       <header class="modal-head">
         <div>
@@ -56,6 +65,9 @@ type Message = { key: string; params?: Record<string, unknown> };
         <p id="bbf-scope" class="scope">
           <hermes-icon name="filter" [size]="14" />
           {{ 'EVALUATIONS.BY_FILTER.SCOPE' | translate: { count: expectedTotal(), filters: filterCount() } }}
+          @if (columnFilterCount()) {
+            {{ 'EVALUATIONS.BY_FILTER.COLUMN_SCOPE' | translate: { count: columnFilterCount() } }}
+          }
         </p>
 
         @if (job(); as j) {
@@ -86,7 +98,7 @@ type Message = { key: string; params?: Record<string, unknown> };
         } @else {
           <hermes-evaluation-bulk-form
             idPrefix="bbf"
-            [canCcc]="actor().isCcc"
+            [canCcc]="canEdit()"
             [canDatr]="actor().isDatr"
             [taxonomy]="taxonomy()"
             [comments]="comments()"
@@ -115,11 +127,23 @@ type Message = { key: string; params?: Record<string, unknown> };
           {{ (running() ? 'EVALUATIONS.BY_FILTER.CLOSE_RUNNING' : 'COMMON.CLOSE') | translate }}
         </button>
       </footer>
-    </section>
+    </dialog>
   `,
   styles: `
     .modal {
       width: min(680px, calc(100vw - 32px));
+      padding: 0;
+      border: none;
+      margin: 0;
+      color: var(--text);
+      overflow: hidden;
+    }
+    .modal:not([open]) {
+      display: none;
+    }
+    .modal::backdrop {
+      background: rgba(26, 19, 38, 0.32);
+      backdrop-filter: blur(2px);
     }
     .scope {
       display: flex;
@@ -184,6 +208,10 @@ export class BulkByFilter {
   readonly actor = input.required<Actor>();
   readonly taxonomy = input<TaxonomyMacro[] | null>(null);
   readonly comments = input<CommentOption[]>([]);
+  /** Operator the back matched to the user, sent for « my lines ». */
+  readonly myOperatorId = input<string | null>(null);
+  /** Text filters of the lines table columns ({column: text}), applied on top of the filters. */
+  readonly columnFilters = input<Record<string, string> | null>(null);
   readonly closed = output<void>();
   readonly completed = output<void>();
 
@@ -194,10 +222,17 @@ export class BulkByFilter {
   /** Count returned by a `total_changed` conflict; replaces the list total for the retry. */
   private readonly serverTotal = signal<number | null>(null);
   private poll?: Subscription;
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+
+  constructor() {
+    afterNextRender(() => this.dialog().nativeElement.showModal());
+  }
 
   protected readonly expectedTotal = computed(() => this.serverTotal() ?? this.total());
   protected readonly needsConfirm = computed(() => this.expectedTotal() > CONFIRM_THRESHOLD);
   protected readonly filterCount = computed(() => activeFilterCount(this.filters()));
+  protected readonly columnFilterCount = computed(() => Object.keys(this.columnFilters() ?? {}).length);
+  protected readonly canEdit = computed(() => canEditCategories(this.actor()));
   protected readonly running = computed(() => !!this.job() && isJobActive(this.job()!.status));
   protected readonly percent = computed(() => (this.job() ? jobPercent(this.job()!) : 0));
 
@@ -205,12 +240,15 @@ export class BulkByFilter {
     if (this.needsConfirm() && !this.confirmed()) return this.error.set({ key: 'EVALUATIONS.BY_FILTER.CONFIRM_REQUIRED' });
     this.error.set(null);
     this.busy.set(true);
-    const base = { filters: this.filters(), expected_total: this.expectedTotal() };
+    const base = {
+      filters: filtersToWire(this.filters(), this.myOperatorId(), this.columnFilters()),
+      expected_count: this.expectedTotal(),
+    };
     const req =
       action.kind === 'ccc'
         ? this.api.startCategorizationBulkByFilter<BulkJob>(this.runId(), {
             ...base,
-            changes: action.changes,
+            ...action.fields,
           } satisfies EvaluationBulkByFilterRequest as unknown as Json)
         : this.api.startCategorizationDecisionByFilter<BulkJob>(this.runId(), {
             ...base,
@@ -224,14 +262,18 @@ export class BulkByFilter {
       },
       error: (e) => {
         this.busy.set(false);
-        const detail = httpErrorObject<{ code?: string; job?: BulkJob; total?: number }>(e);
-        if (httpStatus(e) === 409 && detail?.code === 'categorization_bulk_job_active' && detail.job) {
+        const detail = httpErrorObject<{ code?: string; job_id?: string; actual?: number }>(e);
+        if (httpStatus(e) === 409 && detail?.code === 'categorization_bulk_job_active' && detail.job_id) {
+          // Another bulk job of this run is still writing: follow it instead of starting a second one.
           this.error.set({ key: 'EVALUATIONS.BY_FILTER.JOB_ACTIVE' });
-          this.track(detail.job);
-        } else if (httpStatus(e) === 409 && detail?.code === 'categorization_bulk.total_changed') {
-          this.serverTotal.set(detail.total ?? null);
+          this.api.getCategorizationBulkJob<BulkJob>(this.runId(), detail.job_id).subscribe({
+            next: (job) => this.track(job),
+            error: () => this.error.set({ key: 'EVALUATIONS.JOB.POLL_ERROR' }),
+          });
+        } else if (httpStatus(e) === 409 && detail?.code === 'categorization_bulk_selection_changed') {
+          this.serverTotal.set(detail.actual ?? null);
           this.confirmed.set(false);
-          this.error.set({ key: 'EVALUATIONS.BY_FILTER.TOTAL_CHANGED', params: { count: detail.total } });
+          this.error.set({ key: 'EVALUATIONS.BY_FILTER.TOTAL_CHANGED', params: { count: detail.actual } });
         } else if (httpStatus(e) === 409) {
           this.error.set({ key: 'EVALUATIONS.ERRORS.ANALYSIS_CLOSED' });
         } else {

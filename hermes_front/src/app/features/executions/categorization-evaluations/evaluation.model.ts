@@ -45,38 +45,38 @@ export interface EvaluationState {
   validated_at: string | null;
 }
 
+/**
+ * One evaluation as the back returns it (EvaluationRow of app/api/categorization_evaluation_models.py).
+ * It carries provenance and categories, not the accounting entry: amount, account, comment… come from
+ * the processed file (`/processed-rows`), which the lines table passes to the analysis panel.
+ */
 export interface EvaluationRow extends EvaluationState {
   run_id: string;
   row_uid: string;
-  // Manual entry context
-  document_nb: string | null;
-  posting_date: string | null;
-  account: string | null;
-  account_label: string | null;
-  section: string | null;
-  entity: string | null;
-  amount: number | null;
-  currency: string | null;
-  label: string | null;
-  operator_id: string | null;
-  // Application output (what the run computed)
+  source_name?: string | null;
+  source_sheet?: string | null;
+  source_record_ordinal?: number | null;
+  source_physical_line?: number | null;
+  business_key_hash?: string | null;
+  /** Origin of the application macro / sub-macro (AI, RULE, PROPAGATION_RULES, Q1, ML…). */
+  macro_origin?: string | null;
+  submacro_origin?: string | null;
+  operator_id?: string | null;
+  operator_name?: string | null;
   initial_macro: string | null;
   initial_submacro: string | null;
-  origin: EvaluationOrigin | null;
-  /** 0 while the row has never been saved. */
-  version: number;
-  author: string | null;
-  updated_at: string | null;
   effective_macro: string | null;
   effective_submacro: string | null;
+  comment_label?: string | null;
   categories_modified: boolean;
-  // Workflow (beside the versioned evaluation)
-  workflow_state: WorkflowState;
-  decision: 'ccc' | 'app' | null;
-  proposed_by: string | null;
-  proposed_by_name: string | null;
-  decided_by_name: string | null;
-  decided_at: string | null;
+  /** 0 while the row has never been saved. */
+  version: number;
+  author?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  ccc_author_email?: string | null;
+  entry_key?: string | null;
+  application_rationale?: string | null;
 }
 
 export interface EvaluationPage {
@@ -84,16 +84,28 @@ export interface EvaluationPage {
   total: number;
   limit: number;
   offset: number;
-  items: EvaluationRow[];
+  rows: EvaluationRow[];
 }
 
+/** Run-wide counts; the rate is null while no row has been evaluated. */
 export interface EvaluationSummary {
   run_id: string;
   total: number;
-  evaluated: number;
-  categories_modified: number;
-  by_status: Record<EvaluationStatus, number>;
-  by_workflow: Record<WorkflowState, number>;
+  counts: Record<EvaluationStatus, number>;
+  evaluated_count: number;
+  modified_evaluated_count: number;
+  modified_rate: number | null;
+}
+
+/** GET /{row_uid}/workflow: where the row stands between CC&C and DATR. */
+export interface WorkflowRow {
+  run_id: string;
+  row_uid: string;
+  workflow_state: WorkflowState;
+  decision: 'ccc' | 'app' | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  author_name: string | null;
 }
 
 export interface EvaluationFilters {
@@ -112,16 +124,18 @@ export const EMPTY_FILTERS: EvaluationFilters = {
   my_lines: false,
 };
 
+/** An operator of the filter list (`count` when the back gives it). */
 export interface OperatorOption {
   id: string;
   label: string;
-  count: number;
+  count?: number;
 }
 
+/** GET /operators as the back returns it. */
 export interface EvaluationOperators {
-  items: OperatorOption[];
-  /** Operator id of the signed-in user in this run, null when they booked no entry. */
-  current_operator_id: string | null;
+  operators: { operator_id: string; operator_name: string | null }[];
+  /** Operator id of the signed-in user in this run, null when no reliable match exists. */
+  my_operator_id: string | null;
 }
 
 export interface CommentOption {
@@ -132,18 +146,18 @@ export interface CommentOption {
 export interface TaxonomyMacro {
   macro: string;
   submacros: string[];
+  dynamic_submacro?: boolean;
 }
 
+/** GET /{row_uid}/application-proposal: what the application proposed, read from the processed file. */
 export interface ApplicationProposal {
-  row_uid: string;
-  macro: string | null;
-  submacro: string | null;
-  origin: EvaluationOrigin | null;
-  source: string | null;
-  confidence: 'high' | 'medium' | 'low' | null;
-  rule_id: number | null;
+  entry_key: string | null;
   rationale: string | null;
-  confidence_detail: string | null;
+  macro_category: string | null;
+  submacro_category: string | null;
+  macro_resolved_by: string | null;
+  submacro_resolved_by: string | null;
+  available: boolean;
 }
 
 export interface AnalysisState {
@@ -177,44 +191,60 @@ export interface DatrChanges {
   ticket_link?: string | null;
 }
 
-export type EvaluationPatch =
-  | ({ profile: 'ccc'; expected_version: number } & CccChanges)
-  | ({ profile: 'datr'; expected_version: number } & DatrChanges);
+/** PATCH body: flat fields, `as_profile` names the role the change is written as. */
+export type EvaluationPatch = { expected_version: number; as_profile: ActingProfile } & CccChanges & DatrChanges;
 
 export type WorkflowDecision = 'ccc' | 'app' | 'return';
 
-export interface EvaluationBulkRequest {
-  profile: 'ccc';
+/** The filters as the back's bulk-by-filter bodies take them (origins as one comma list). */
+export interface WireFilters {
+  status: EvaluationStatus | null;
+  categories_modified: boolean | null;
+  origins: string | null;
+  operator_id: string | null;
+  column_filters?: Record<string, string> | null;
+}
+
+/** CC&C fields of a bulk write: the pair is required, blank optional fields keep each row's value. */
+export interface CccBulkFields {
+  business_macro: string;
+  business_submacro: string;
+  reason?: string;
+  comment_code?: string;
+  ticket_link?: string;
+}
+
+export interface EvaluationBulkRequest extends CccBulkFields {
   targets: { row_uid: string; expected_version: number }[];
-  changes: CccChanges;
 }
 
 export interface EvaluationBulkResponse {
-  updated: number;
-  items: EvaluationRow[];
+  run_id: string;
+  rows: EvaluationRow[];
 }
 
 export interface WorkflowBulkDecisionRequest {
-  row_uids: string[];
+  targets: { row_uid: string }[];
   decision: WorkflowDecision;
   reason: string | null;
 }
 
 export interface WorkflowDecisionResult {
-  decided: string[];
+  run_id: string;
+  row_uids: string[];
+  decision: WorkflowDecision;
 }
 
-export interface EvaluationBulkByFilterRequest {
-  filters: EvaluationFilters;
-  changes: CccChanges;
-  expected_total: number;
+export interface EvaluationBulkByFilterRequest extends CccBulkFields {
+  filters: WireFilters;
+  expected_count: number;
 }
 
 export interface WorkflowDecisionByFilterRequest {
-  filters: EvaluationFilters;
+  filters: WireFilters;
   decision: WorkflowDecision;
   reason: string | null;
-  expected_total: number;
+  expected_count: number;
 }
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
@@ -229,7 +259,7 @@ export interface BulkJob {
   skipped: number;
   error_code: string | null;
   error_detail: Record<string, unknown> | null;
-  author: string;
+  author?: string;
   created_at: string;
   started_at: string | null;
   updated_at: string;
@@ -243,7 +273,7 @@ export interface ExportJob {
   total: number;
   processed: number;
   error_code: string | null;
-  author: string;
+  author?: string;
   created_at: string;
   started_at: string | null;
   updated_at: string;
@@ -281,12 +311,22 @@ export interface EvaluationImportCommit {
   updated: number;
 }
 
-/** GET /processed-rows (consumed by the rows grid): processed columns plus evaluation fields. */
+/** One processed row: the entry's values, plus its evaluation when it is linked to one. */
+export interface ProcessedRow {
+  values: Record<string, string | number | boolean | null>;
+  row_uid: string | null;
+  version: number | null;
+  status: EvaluationStatus | null;
+  categories_modified: boolean | null;
+  linked: boolean;
+}
+
+/** GET /processed-rows (the lines table): processed columns plus evaluation fields. */
 export interface ProcessedRowsPage {
   run_id: string;
   columns: string[];
   total: number;
   limit: number;
   offset: number;
-  rows: (Record<string, unknown> & { row_uid: string })[];
+  rows: ProcessedRow[];
 }

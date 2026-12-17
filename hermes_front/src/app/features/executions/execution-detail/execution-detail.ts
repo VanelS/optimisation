@@ -37,6 +37,7 @@ import { DispositionPanel } from '../../disposition/disposition-panel';
 import { EvaluationPanel } from '../categorization-evaluations/evaluation-panel';
 import { EvaluationView } from '../categorization-evaluations/evaluation-view';
 import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
+import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
 
@@ -113,7 +114,8 @@ export class ExecutionDetail {
   protected readonly rules = signal<Load<RuleSummary[]>>({ data: null, error: false });
 
   protected readonly panelRows = signal<JudgedRow[] | null>(null);
-  protected readonly evaluateUid = signal<string | null>(null);
+  /** Row of the lines table open in the analysis panel, with its entry values. */
+  protected readonly evaluating = signal<EvaluateRequest | null>(null);
   protected readonly rerunOpen = signal(false);
   protected readonly rowsMode = signal<'judged' | 'evaluation'>('judged');
   protected readonly focusKo = signal(0);
@@ -121,7 +123,7 @@ export class ExecutionDetail {
   protected readonly rulesOpen = signal(false);
   protected readonly rowsOpen = signal(false);
   protected readonly focusRule = signal('');
-  private readonly grid = viewChild(RowsGrid);
+  protected readonly grid = viewChild(RowsGrid);
 
   protected readonly controlId = computed(() => this.exec()?.control_id ?? '');
   protected readonly isCategorization = computed(() => this.controlId() === CATEGORIZATION);
@@ -165,7 +167,7 @@ export class ExecutionDetail {
     this.artifacts.set({ data: null, error: false });
     this.rules.set({ data: null, error: false });
     this.panelRows.set(null);
-    this.evaluateUid.set(null);
+    this.evaluating.set(null);
     this.rerunOpen.set(false);
     this.rowsMode.set('judged');
     this.rulesOpen.set(false);
@@ -257,6 +259,12 @@ export class ExecutionDetail {
   protected onJudged(): void {
     this.grid()?.clearSelection();
     this.grid()?.reload();
+  }
+
+  /** « Next entry » of the analysis panel: the following row of the lines table page. */
+  protected evaluateNext(): void {
+    const current = this.evaluating();
+    this.evaluating.set(current ? this.grid()?.nextEntry(current.uid) ?? null : null);
   }
 
   protected onEvaluationSaved(): void {

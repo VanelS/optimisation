@@ -283,7 +283,11 @@
       "DECIDE_HINT_app": "Keep the categories computed by the application",
       "DECIDE_HINT_return": "Send the proposal back to CC&C for review",
       "DECIDE_MAX": "Select at most {{max}} rows to decide",
-      "DECIDE_CONFLICT": "{{count}} selected rows cannot take this decision (state changed). Nothing was recorded."
+      "DECIDE_CONFLICT": "{{count}} selected rows cannot take this decision (state changed). Nothing was recorded.",
+      "FILTERS_COMBINE": "Origins combine with OR on the macro and the sub-macro; the other filters combine with AND.",
+      "MATCHING": "row(s) match the filters",
+      "ANALYSE_FILTERED": "Analyse the {{count}} filtered rows",
+      "NOT_LINKED": "No evaluation"
     },
     "RERUN_FORM": {
       "EYEBROW": "Rerun",

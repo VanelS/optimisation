@@ -1,17 +1,30 @@
-import { isAnalysisClosed, operatorList, pageColumns, rowValues } from './evaluation-rows';
+import { ProcessedRow } from '../categorization-evaluations/evaluation.model';
+import { bulkTarget, isAnalysisClosed, pageColumns, rowValues } from './evaluation-rows';
+
+const row = (overrides: Partial<ProcessedRow> = {}): ProcessedRow => ({
+  values: { Entity: 'NX000' },
+  row_uid: 'u1',
+  version: 2,
+  status: 'to_follow',
+  categories_modified: true,
+  linked: true,
+  ...overrides,
+});
 
 describe('evaluation-rows readers', () => {
-  it('reads nested or flat row values and derives columns', () => {
-    expect(rowValues({ row_uid: 'u', values: { a: 1 } })).toEqual({ a: 1 });
-    expect(rowValues({ row_uid: 'u', a: 1, b: 2 })).toEqual({ a: 1, b: 2 });
-    expect(pageColumns({ total: 1, items: [{ row_uid: 'u', a: 1 }] })).toEqual(['a']);
-    expect(pageColumns({ total: 1, columns: ['x'], rows: [] })).toEqual(['x']);
+  it('reads the processed values and derives the columns', () => {
+    expect(rowValues(row())).toEqual({ Entity: 'NX000' });
+    expect(pageColumns({ run_id: 'r', total: 1, limit: 100, offset: 0, columns: [], rows: [row()] })).toEqual(['Entity']);
+    expect(pageColumns({ run_id: 'r', total: 0, limit: 100, offset: 0, columns: ['x'], rows: [] })).toEqual(['x']);
   });
 
-  it('accepts operators as a list or wrapped, and the closed analysis variants', () => {
-    expect(operatorList([{ id: 'o1' }]).map((o) => o.id)).toEqual(['o1']);
-    expect(operatorList({ operators: [{ id: 'o2' }, { nope: 1 }] }).map((o) => o.id)).toEqual(['o2']);
-    expect(operatorList(null)).toEqual([]);
+  it('selects only rows linked to an evaluation', () => {
+    expect(bulkTarget(row())).toEqual({ row_uid: 'u1', version: 2, status: 'to_follow' });
+    expect(bulkTarget(row({ linked: false }))).toBeNull();
+    expect(bulkTarget(row({ row_uid: null }))).toBeNull();
+  });
+
+  it('reads the closed analysis', () => {
     expect(isAnalysisClosed({ status: 'cloturee' })).toBe(true);
     expect(isAnalysisClosed({ status: 'ouverte' })).toBe(false);
     expect(isAnalysisClosed(null)).toBe(false);

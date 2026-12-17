@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { BulkCccForm, REASON_MAX, bulkCccChanges, validateBulkCcc } from './categorization-evaluation-logic';
-import { CccChanges, CommentOption, TaxonomyMacro, WorkflowDecision } from './evaluation.model';
+import { BulkCccForm, REASON_MAX, bulkCccFields, validateBulkCcc } from './categorization-evaluation-logic';
+import { CccBulkFields, CommentOption, TaxonomyMacro, WorkflowDecision } from './evaluation.model';
 import { TaxonomyFields } from './taxonomy-fields';
 
 export type BulkAction =
-  | { kind: 'ccc'; changes: CccChanges }
+  | { kind: 'ccc'; fields: CccBulkFields }
   | { kind: 'decision'; decision: WorkflowDecision; reason: string | null };
 
 const DECISIONS: WorkflowDecision[] = ['ccc', 'app', 'return'];
 
-/** CC&C proposes categories in bulk; DATR decides. Shared by the selection bar and bulk-by-filter. */
+/** Categories in bulk (CC&C and DATR), and the DATR decisions. Shared by the selection bar and bulk-by-filter. */
 @Component({
   selector: 'hermes-evaluation-bulk-form',
   imports: [TranslatePipe, TaxonomyFields],
@@ -34,7 +34,7 @@ const DECISIONS: WorkflowDecision[] = ['ccc', 'app', 'return'];
         [taxonomy]="taxonomy()"
         [(macro)]="form.macro"
         [(submacro)]="form.submacro"
-        emptyLabel="EVALUATIONS.BULK.UNCHANGED"
+        emptyLabel="EVALUATIONS.BULK.CHOOSE"
         [macroError]="shownErrors().macro"
         [submacroError]="shownErrors().submacro"
         [disabled]="busy()"
@@ -113,9 +113,6 @@ const DECISIONS: WorkflowDecision[] = ['ccc', 'app', 'return'];
       </div>
     }
 
-    @if (tried() && cccErrors().form && mode() === 'ccc') {
-      <p class="field-error">{{ 'EVALUATIONS.ERRORS.' + cccErrors().form | translate }}</p>
-    }
     <div class="actions">
       <ng-content />
       <span class="spacer"></span>
@@ -231,8 +228,9 @@ export class EvaluationBulkForm {
   protected submit(): void {
     this.tried.set(true);
     if (this.mode() === 'ccc') {
-      if (Object.keys(this.cccErrors()).length) return;
-      this.submitted.emit({ kind: 'ccc', changes: bulkCccChanges(this.values()) });
+      const fields = bulkCccFields(this.values());
+      if (Object.keys(this.cccErrors()).length || !fields) return;
+      this.submitted.emit({ kind: 'ccc', fields });
     } else {
       if (this.decisionReasonTooLong()) return;
       this.submitted.emit({ kind: 'decision', decision: this.decision(), reason: this.decisionReason().trim() || null });

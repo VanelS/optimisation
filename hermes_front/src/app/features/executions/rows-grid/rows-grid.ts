@@ -14,38 +14,48 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
-import { Subscription } from 'rxjs';
+import { Subscription, catchError, of } from 'rxjs';
 import { Api } from '../../../core/api';
 import { JudgedRow } from '../../../core/models';
-import { ToastService } from '../../../core/toast.service';
-import { AuthService } from '../../../services/auth.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
 import { TopScrollDirective } from '../../../shared/top-scroll.directive';
+import { BulkByFilter } from '../categorization-evaluations/bulk-by-filter';
+import { filtersToParams, operatorOptions } from '../categorization-evaluations/categorization-evaluation-logic';
+import { injectActor } from '../categorization-evaluations/evaluation-actor';
+import { BulkTarget, EvaluationBulk } from '../categorization-evaluations/evaluation-bulk';
+import { EvaluationFiltersBar } from '../categorization-evaluations/evaluation-filters-bar';
+import {
+  AnalysisState,
+  CommentOption,
+  EMPTY_FILTERS,
+  EvaluationFilters,
+  EvaluationOperators,
+  STATUS_CHIP,
+  TaxonomyMacro,
+} from '../categorization-evaluations/evaluation.model';
 import { RowsExplorer } from '../rows-explorer/rows-explorer';
 import {
-  EVALUATION_ORIGINS,
-  GRID_DECISIONS,
-  MAX_DECISION_ROWS,
-  OperatorOption,
+  EvaluateRequest,
+  ProcessedRow,
   ProcessedRowsPage,
+  bulkTarget,
   isAnalysisClosed,
-  operatorList,
   pageColumns,
   pageRows,
   rowValues,
 } from './evaluation-rows';
-import type { WorkflowDecision } from '../categorization-evaluations/evaluation.model';
 
 export const EVAL_PAGE_SIZE = 100;
-type EvalQuery = Record<string, string | number | boolean | null | readonly string[]>;
 
 /**
- * Lines of a run. Judged mode is the rows explorer (every column, server-side filters, batch actions);
- * evaluation mode lists the categorization rows with their workflow decisions.
+ * Lines of a run. Judged mode is the rows explorer (every column, server-side filters, batch actions).
+ * Categorization mode lists the processed rows with the filters, the selection (a page, ticked rows or
+ * every filtered row) and the bulk actions of the categorization evaluation, for CC&C and DATR alike.
  */
 @Component({
   selector: 'hermes-rows-grid',
@@ -58,6 +68,9 @@ type EvalQuery = Record<string, string | number | boolean | null | readonly stri
     EmptyStateComponent,
     TopScrollDirective,
     RowsExplorer,
+    EvaluationFiltersBar,
+    EvaluationBulk,
+    BulkByFilter,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.compact]': 'isManualEntries()' },
@@ -66,8 +79,6 @@ type EvalQuery = Record<string, string | number | boolean | null | readonly stri
 })
 export class RowsGrid {
   private readonly api = inject(Api);
-  private readonly toast = inject(ToastService);
-  protected readonly auth = inject(AuthService);
 
   readonly runId = input.required<string>();
   readonly isManualEntries = input(false);
@@ -81,61 +92,89 @@ export class RowsGrid {
   readonly bulkJudge = output<JudgedRow[]>();
   /** Every row still to judge under the explorer's filters received one decision. */
   readonly batchJudged = output<void>();
-  readonly evaluateRow = output<string>();
+  readonly evaluateRow = output<EvaluateRequest>();
   readonly evaluationsChanged = output<void>();
 
   private readonly explorer = viewChild(RowsExplorer);
-  protected readonly origins = EVALUATION_ORIGINS;
-  protected readonly decisions = GRID_DECISIONS;
-  protected readonly maxDecisionRows = MAX_DECISION_ROWS;
+  protected readonly actor = injectActor();
+  protected readonly statusChip = STATUS_CHIP;
 
-  // ---- evaluation mode ----
-  /** Back to the first page when the host switches mode. */
-  protected readonly pageIndex = linkedSignal(() => (this.evaluationMode(), 0));
+  // ---- categorization mode ----
+  protected readonly filters = signal<EvaluationFilters>(EMPTY_FILTERS);
+  /** Back to the first page when the filters or the mode change. */
+  protected readonly pageIndex = linkedSignal(() => (this.evaluationMode(), this.filters(), 0));
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   private readonly reloadTick = signal(0);
   private sub?: Subscription;
+
   protected readonly evalPage = signal<ProcessedRowsPage | null>(null);
   protected readonly evalRows = computed(() => pageRows(this.evalPage()));
   protected readonly evalColumns = computed(() => pageColumns(this.evalPage()));
-  protected readonly operators = signal<OperatorOption[]>([]);
-  protected readonly analysisClosed = signal(false);
-  protected readonly originFilter = signal<string[]>([]);
-  protected readonly operatorFilter = signal('');
-  protected readonly myLines = signal(false);
-  protected readonly modifiedOnly = signal(false);
-  protected readonly evalSelection = signal(new Set<string>());
-  protected readonly deciding = signal(false);
   protected readonly rowValues = rowValues;
-
   protected readonly pageSize = signal(EVAL_PAGE_SIZE);
   protected readonly total = computed(() => this.evalPage()?.total ?? 0);
   protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
 
-  protected readonly allEvalSelected = computed(
-    () => this.evalRows().length > 0 && this.evalRows().every((r) => this.evalSelection().has(r.row_uid)),
+  // Lookups of the evaluation: they degrade gracefully, the table stays usable without them.
+  private readonly operatorsRes = rxResource({
+    params: () => (this.evaluationMode() ? this.runId() : undefined),
+    stream: ({ params }) =>
+      this.api
+        .getCategorizationEvaluationOperators<EvaluationOperators>(params)
+        .pipe(catchError(() => of<EvaluationOperators>({ operators: [], my_operator_id: null }))),
+  });
+  private readonly analysisRes = rxResource({
+    params: () => (this.evaluationMode() ? { runId: this.runId(), tick: this.reloadTick() } : undefined),
+    stream: ({ params }) => this.api.getCategorizationAnalysis<AnalysisState>(params.runId).pipe(catchError(() => of(null))),
+  });
+  private readonly taxonomyRes = rxResource({
+    params: () => (this.evaluationMode() ? this.runId() : undefined),
+    stream: ({ params }) => this.api.getCategorizationTaxonomy<TaxonomyMacro>(params).pipe(catchError(() => of(null))),
+  });
+  private readonly commentsRes = rxResource({
+    params: () => (this.evaluationMode() ? this.runId() : undefined),
+    stream: ({ params }) =>
+      this.api.getCategorizationEvaluationComments<CommentOption>(params).pipe(catchError(() => of([]))),
+  });
+  private readonly operatorsWire = computed(() => (this.operatorsRes.hasValue() ? this.operatorsRes.value() : null));
+  protected readonly operators = computed(() => operatorOptions(this.operatorsWire()));
+  protected readonly myOperatorId = computed(() => this.operatorsWire()?.my_operator_id ?? null);
+  protected readonly analysisClosed = computed(() =>
+    isAnalysisClosed(this.analysisRes.hasValue() ? this.analysisRes.value() : null),
   );
+  protected readonly taxonomy = computed(() => (this.taxonomyRes.hasValue() ? this.taxonomyRes.value() : null));
+  protected readonly comments = computed(() => (this.commentsRes.hasValue() ? this.commentsRes.value() : []));
+
+  // ---- selection: ticked rows (kept across pages) or every filtered row ----
+  private readonly selection = signal<ReadonlyMap<string, BulkTarget>>(new Map());
+  protected readonly allFiltered = signal(false);
+  protected readonly byFilterOpen = signal(false);
+  private readonly pageTargets = computed(() => this.evalRows().flatMap((r) => bulkTarget(r) ?? []));
+  protected readonly selectedRows = computed<BulkTarget[]>(() => {
+    const fresh = new Map(this.pageTargets().map((t) => [t.row_uid, t]));
+    return [...this.selection().values()].map((t) => fresh.get(t.row_uid) ?? t);
+  });
+  protected readonly selectedCount = computed(() => (this.allFiltered() ? this.total() : this.selection().size));
+  protected readonly pageAllSelected = computed(
+    () => this.pageTargets().length > 0 && this.pageTargets().every((t) => this.selection().has(t.row_uid)),
+  );
+  protected readonly pageSomeSelected = computed(
+    () => !this.pageAllSelected() && this.pageTargets().some((t) => this.selection().has(t.row_uid)),
+  );
+  protected readonly offerAll = computed(() => this.pageAllSelected() && this.total() > this.selection().size);
 
   constructor() {
     effect(() => {
       if (!this.evaluationMode()) return;
       const runId = this.runId();
-      const params: EvalQuery = {
-        origins: this.originFilter(),
-        operator_id: this.operatorFilter() || null,
-        my_lines: this.myLines() || null,
-        categories_modified: this.modifiedOnly() || null,
+      const params = {
+        ...filtersToParams(this.filters(), this.myOperatorId()),
         limit: EVAL_PAGE_SIZE,
         offset: this.pageIndex() * EVAL_PAGE_SIZE,
       };
       this.reloadTick();
       untracked(() => this.fetch(runId, params));
-    });
-    effect(() => {
-      if (!this.evaluationMode()) return;
-      const runId = this.runId();
-      untracked(() => this.loadEvaluationContext(runId));
     });
     inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe());
   }
@@ -147,10 +186,19 @@ export class RowsGrid {
 
   clearSelection(): void {
     this.explorer()?.clearSelection();
-    this.evalSelection.set(new Set());
+    this.allFiltered.set(false);
+    this.selection.set(new Map());
   }
 
-  private fetch(runId: string, params: EvalQuery): void {
+  /** The row after `uid` on the current page (« next entry » of the analysis panel). */
+  nextEntry(uid: string): EvaluateRequest | null {
+    const rows = this.evalRows();
+    const i = rows.findIndex((r) => r.row_uid === uid);
+    const next = i < 0 ? undefined : rows.slice(i + 1).find((r) => !!bulkTarget(r));
+    return next?.row_uid ? { uid: next.row_uid, values: rowValues(next) } : null;
+  }
+
+  private fetch(runId: string, params: Record<string, string | number | null>): void {
     this.sub?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
@@ -166,80 +214,54 @@ export class RowsGrid {
     });
   }
 
-  private loadEvaluationContext(runId: string): void {
-    this.api.getCategorizationEvaluationOperators(runId).subscribe({
-      next: (o) => this.operators.set(operatorList(o)),
-      error: () => this.operators.set([]),
-    });
-    this.api.getCategorizationAnalysis(runId).subscribe({
-      next: (a) => this.analysisClosed.set(isAnalysisClosed(a)),
-      error: () => this.analysisClosed.set(false),
-    });
+  // ---- filters / paging ----
+  protected setFilters(f: EvaluationFilters): void {
+    this.clearSelection();
+    this.filters.set(f);
   }
 
-  // ---- filters / paging ----
-  protected toggleOrigin(o: string): void {
-    this.originFilter.update((list) => (list.includes(o) ? list.filter((x) => x !== o) : [...list, o]));
-    this.pageIndex.set(0);
-  }
-  protected setOperator(id: string): void {
-    this.operatorFilter.set(id);
-    this.pageIndex.set(0);
-  }
-  protected setMyLines(v: boolean): void {
-    this.myLines.set(v);
-    this.pageIndex.set(0);
-  }
-  protected setModified(v: boolean): void {
-    this.modifiedOnly.set(v);
-    this.pageIndex.set(0);
-  }
   protected goTo(index: number): void {
     this.pageIndex.set(Math.min(Math.max(0, index), this.pageCount() - 1));
   }
 
-  // ---- evaluation selection / decisions ----
-  protected toggleEval(uid: string): void {
-    this.evalSelection.update((s) => {
-      const next = new Set(s);
-      if (!next.delete(uid)) next.add(uid);
-      return next;
-    });
-  }
-  protected toggleEvalPage(): void {
-    const select = !this.allEvalSelected();
-    this.evalSelection.update((s) => {
-      const next = new Set(s);
-      for (const r of this.evalRows()) {
-        if (select) next.add(r.row_uid);
-        else next.delete(r.row_uid);
-      }
-      return next;
-    });
-  }
-  protected decide(decision: WorkflowDecision): void {
-    const rowUids = [...this.evalSelection()];
-    if (!rowUids.length || rowUids.length > MAX_DECISION_ROWS || this.deciding()) return;
-    this.deciding.set(true);
-    this.api.decideCategorizationRows(this.runId(), { row_uids: rowUids, decision, reason: null }).subscribe({
-      next: () => {
-        this.deciding.set(false);
-        this.toast.success('EXECUTIONS.GRID.DECIDED', { count: rowUids.length });
-        this.evalSelection.set(new Set());
-        this.reload();
-        this.evaluationsChanged.emit();
-      },
-      error: (e: HttpErrorResponse) => {
-        this.deciding.set(false);
-        const blocked = (e.error?.detail as { row_uids?: unknown } | undefined)?.row_uids;
-        if (e.status === 409 && Array.isArray(blocked))
-          this.toast.error('EXECUTIONS.GRID.DECIDE_CONFLICT', { count: blocked.length });
-        else this.toast.error(e.status === 409 ? 'EXECUTIONS.GRID.ANALYSIS_CLOSED' : 'EXECUTIONS.GRID.DECIDE_ERROR');
-      },
-    });
+  // ---- selection ----
+  protected isSelected(r: ProcessedRow): boolean {
+    return this.allFiltered() || (!!r.row_uid && this.selection().has(r.row_uid));
   }
 
-  protected operatorLabel(o: OperatorOption): string {
-    return o.label || o.name || o.email || o.id;
+  protected toggleRow(r: ProcessedRow): void {
+    const target = bulkTarget(r);
+    if (!target) return;
+    this.allFiltered.set(false);
+    const next = new Map(this.selection());
+    if (!next.delete(target.row_uid)) next.set(target.row_uid, target);
+    this.selection.set(next);
+  }
+
+  protected togglePage(): void {
+    this.allFiltered.set(false);
+    const select = !this.pageAllSelected();
+    const next = new Map(this.selection());
+    for (const t of this.pageTargets()) {
+      if (select) next.set(t.row_uid, t);
+      else next.delete(t.row_uid);
+    }
+    this.selection.set(next);
+  }
+
+  protected onBulkDone(): void {
+    this.clearSelection();
+    this.byFilterOpen.set(false);
+    this.reload();
+    this.evaluationsChanged.emit();
+  }
+
+  protected onWritten(): void {
+    this.reload();
+    this.evaluationsChanged.emit();
+  }
+
+  protected evaluate(r: ProcessedRow): void {
+    if (r.row_uid && r.linked) this.evaluateRow.emit({ uid: r.row_uid, values: rowValues(r) });
   }
 }

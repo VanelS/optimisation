@@ -9,7 +9,10 @@
       "PROPOSEE_CCC": "Proposed by CC&C",
       "VALIDEE": "Validated",
       "MODIFIED": "Categories modified",
-      "ERROR": "Could not load the counts."
+      "ERROR": "Could not load the counts.",
+      "NEW": "New",
+      "TO_FOLLOW": "To follow",
+      "ACCEPTED": "Validated"
     },
     "LIST": {
       "CAPTION": "Categorization evaluations",
@@ -26,7 +29,9 @@
       "NOT_AVAILABLE": "No evaluations for this run",
       "NOT_AVAILABLE_HINT": "Categorization evaluations exist only for manual entries categorization runs.",
       "RUN_NOT_READY": "Evaluations are not open yet",
-      "RUN_NOT_READY_HINT": "They open once the run has succeeded."
+      "RUN_NOT_READY_HINT": "They open once the run has succeeded.",
+      "RECORD": "record {{n}}",
+      "NOT_EVALUATED": "Not evaluated"
     },
     "COLS": {
       "DOCUMENT": "Document",
@@ -40,7 +45,12 @@
       "WORKFLOW": "Workflow",
       "ENTITY": "Entity",
       "SECTION": "Section",
-      "OPERATOR": "Operator"
+      "OPERATOR": "Operator",
+      "SOURCE": "Source",
+      "KEY": "Key",
+      "AUTOMATIC": "Automatic proposal",
+      "EFFECTIVE": "Effective pair",
+      "LAST_SAVE": "Last save"
     },
     "FIELDS": {
       "MACRO": "Macro category",
@@ -65,8 +75,8 @@
     },
     "ORIGINS": {
       "AI": "AI",
-      "RULE": "Rule",
-      "Q1": "Q1",
+      "RULE": "Rules",
+      "Q1": "Q-1 comparison",
       "ML": "ML",
       "PREEXISTING": "Pre-existing",
       "NONE": "None"
@@ -101,14 +111,14 @@
     },
     "BULK": {
       "SELECTION": "Selected rows",
-      "SELECTED": "{{count}} / {{max}} selected",
+      "SELECTED": "{{count}} row(s) selected",
       "CLEAR": "Clear selection",
       "EDIT_SELECTION": "Edit selection",
       "HIDE_FORM": "Hide",
       "MODE": "Action",
       "MODE_CCC": "CC&C proposal",
       "MODE_DATR": "DATR decision",
-      "CCC_HINT": "Only the fields you fill are changed. The status becomes “To follow”; accepted rows are left out.",
+      "CCC_HINT": "The macro / sub-macro pair is set on every row; reason, comment and link keep each row's value when left blank. The status becomes « To follow »; rows already validated are left out.",
       "UNCHANGED": "— Unchanged —",
       "DECISION": "Decision",
       "APPLY": "Apply",
@@ -116,11 +126,18 @@
       "FROZEN_SKIPPED": "{{count}} accepted rows will be left out",
       "NOTHING_ELIGIBLE": "None of the selected rows can take this action.",
       "DONE": "{{count}} rows updated, {{skipped}} left out",
-      "CONFLICT": "{{count}} rows changed meanwhile. Refresh the list and try again.",
+      "CONFLICT": "{{count}} rows changed meanwhile ({{done}} already written). Refresh the list and try again.",
       "LIMIT": "At most {{max}} rows can be selected",
       "CLOSED": "The analysis is closed: bulk changes are disabled.",
       "NO_PROFILE": "You need the CC&C or DATR profile to edit rows.",
-      "TOO_MANY": "Select at most 100 rows, or apply to every matching row."
+      "TOO_MANY": "Select at most 100 rows, or apply to every matching row.",
+      "ALL_FILTERED": "All {{count}} filtered rows are selected",
+      "PAGE_ONLY": "Keep only the ticked rows",
+      "SELECT_ALL_FILTERED": "Select all {{count}} rows matching the filters",
+      "ANALYSE_ALL": "Analyse the {{count}} rows",
+      "PROGRESS": "{{done}} / {{total}} rows written…",
+      "PARTIAL": "Stopped after {{done}} of {{total}} rows: the next ones were not changed. Refresh, then run again on the rest.",
+      "CHOOSE": "Choose…"
     },
     "BY_FILTER": {
       "OPEN": "Apply to all {{count}}",
@@ -132,7 +149,8 @@
       "CONFIRM_REQUIRED": "Tick the confirmation before applying.",
       "JOB_ACTIVE": "Another bulk job is already running on this run. Its progress is shown below.",
       "TOTAL_CHANGED": "The rows changed meanwhile: {{count}} now match. Check and apply again.",
-      "CLOSE_RUNNING": "Close (the job keeps running)"
+      "CLOSE_RUNNING": "Close (the job keeps running)",
+      "COLUMN_SCOPE": "· plus {{count}} column filter(s)"
     },
     "JOB": {
       "QUEUED": "Queued",
@@ -240,7 +258,15 @@
       "KEEP_EDITING": "Keep editing",
       "NOT_FOUND": "This row no longer exists.",
       "LOAD_ERROR": "Could not load this row.",
-      "FORBIDDEN": "Your profile does not allow this change."
+      "FORBIDDEN": "Your profile does not allow this change.",
+      "ENTRY_FROM_LINES": "Open the row from the « Lines › Categorization » table to see the entry's amount, account, event code and comment.",
+      "ALL_COLUMNS": "Every column ({{count}} more)",
+      "RATIONALE": "Rationale",
+      "MACRO_BY": "Macro found by",
+      "SUBMACRO_BY": "Sub-macro found by",
+      "FINAL_COMMENT": "Final comment",
+      "SAVE_NEXT": "Save and go to the next one",
+      "NEXT": "Next entry"
     },
     "CONFLICT": {
       "LEAD": "{{name}} saved this row first (version {{version}}). Compare before saving.",
@@ -278,7 +304,8 @@
       "IMPORT_XLSX_ONLY": "Only .xlsx workbooks are accepted.",
       "IMPORT_EMPTY": "The file is empty.",
       "IMPORT_TOO_LARGE": "The file exceeds 64 MiB.",
-      "ANALYSIS_CLOSED": "The analysis is closed: changes are refused."
+      "ANALYSIS_CLOSED": "The analysis is closed: changes are refused.",
+      "MACRO_REQUIRED": "Choose the macro category."
     }
   }
 }

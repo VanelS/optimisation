@@ -147,3 +147,26 @@
     grid-column: auto;
   }
 }
+
+.all-columns {
+  margin-top: 8px;
+}
+.all-columns summary {
+  cursor: pointer;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--violet-800);
+}
+.all-columns summary:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.ellipsis {
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -13,13 +13,15 @@ import { SpinnerComponent } from '../../../shared/spinner.component';
 import { BulkByFilter } from './bulk-by-filter';
 import {
   canCloseAnalysis,
+  canEditCategories,
   canReopenAnalysis,
-  effectiveCategories,
   filtersToParams,
+  operatorOptions,
+  originOf,
   validateReopenReason,
 } from './categorization-evaluation-logic';
 import { injectActor } from './evaluation-actor';
-import { EvaluationBulk, MAX_BULK_TARGETS } from './evaluation-bulk';
+import { BulkTarget, EvaluationBulk } from './evaluation-bulk';
 import { EvaluationFiltersBar } from './evaluation-filters-bar';
 import { EvaluationImport } from './evaluation-import';
 import { EvaluationPanel } from './evaluation-panel';
@@ -34,7 +36,6 @@ import {
   EvaluationSummary,
   STATUS_CHIP,
   TaxonomyMacro,
-  WORKFLOW_CHIP,
 } from './evaluation.model';
 import { FullExport } from './full-export';
 
@@ -69,14 +70,14 @@ export class EvaluationView {
 
   protected readonly actor = injectActor();
   protected readonly pageSize = PAGE_SIZE;
-  protected readonly maxSelection = MAX_BULK_TARGETS;
   protected readonly statusChip = STATUS_CHIP;
-  protected readonly workflowChip = WORKFLOW_CHIP;
 
   protected readonly filters = signal<EvaluationFilters>(EMPTY_FILTERS);
   protected readonly offset = linkedSignal({ source: this.filters, computation: () => 0 });
-  /** Selection kept across pages (row_uid → row as last seen), capped at MAX_BULK_TARGETS. */
-  private readonly selection = signal<ReadonlyMap<string, EvaluationRow>>(new Map());
+  /** Ticked rows, kept across pages (row_uid → what a bulk write needs). No cap: writes go in slices. */
+  private readonly selection = signal<ReadonlyMap<string, BulkTarget>>(new Map());
+  /** Every row of the filters is selected (bulk-by-filter), not only the ticked ones. */
+  protected readonly allFiltered = signal(false);
 
   protected readonly openRow = signal<string | null>(null);
   protected readonly dialog = signal<'bulk-filter' | 'import' | 'close' | 'reopen' | null>(null);
@@ -88,10 +89,10 @@ export class EvaluationView {
 
   // ---------- Server state ----------
   protected readonly list = rxResource({
-    params: () => ({ runId: this.runId(), filters: this.filters(), offset: this.offset() }),
+    params: () => ({ runId: this.runId(), filters: this.filters(), offset: this.offset(), mine: this.myOperatorId() }),
     stream: ({ params }) =>
       this.api.listCategorizationEvaluations<EvaluationPage>(params.runId, {
-        ...filtersToParams(params.filters),
+        ...filtersToParams(params.filters, params.mine),
         limit: PAGE_SIZE,
         offset: params.offset,
       }),
@@ -110,7 +111,7 @@ export class EvaluationView {
     stream: ({ params }) =>
       this.api
         .getCategorizationEvaluationOperators<EvaluationOperators>(params)
-        .pipe(catchError(() => of<EvaluationOperators>({ items: [], current_operator_id: null }))),
+        .pipe(catchError(() => of<EvaluationOperators>({ operators: [], my_operator_id: null }))),
   });
   private readonly taxonomyRes = rxResource({
     params: () => this.runId(),
@@ -128,7 +129,7 @@ export class EvaluationView {
     source: () => (this.list.hasValue() ? this.list.value() : undefined),
     computation: (next, prev) => next ?? prev?.value ?? null,
   });
-  protected readonly rows = computed(() => this.page()?.items ?? []);
+  protected readonly rows = computed(() => this.page()?.rows ?? []);
   protected readonly total = computed(() => this.page()?.total ?? 0);
   protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / PAGE_SIZE)));
   protected readonly pageIndex = computed(() => Math.floor(this.offset() / PAGE_SIZE) + 1);
@@ -136,10 +137,10 @@ export class EvaluationView {
     const s = this.summary.hasValue() ? this.summary.value() : null;
     return [
       { key: 'TOTAL', value: s?.total, icon: 'list', tone: 'violet' },
-      { key: 'A_TRAITER', value: s?.by_workflow.a_traiter, icon: 'clock', tone: 'neutral' },
-      { key: 'PROPOSEE_CCC', value: s?.by_workflow.proposee_ccc, icon: 'send', tone: 'info' },
-      { key: 'VALIDEE', value: s?.by_workflow.validee, icon: 'check-circle', tone: 'ok' },
-      { key: 'MODIFIED', value: s?.categories_modified, icon: 'edit', tone: 'warn' },
+      { key: 'NEW', value: s?.counts.new, icon: 'clock', tone: 'neutral' },
+      { key: 'TO_FOLLOW', value: s?.counts.to_follow, icon: 'send', tone: 'info' },
+      { key: 'ACCEPTED', value: s?.counts.accepted, icon: 'check-circle', tone: 'ok' },
+      { key: 'MODIFIED', value: s?.modified_evaluated_count, icon: 'edit', tone: 'warn' },
     ] as const;
   });
 
@@ -147,10 +148,10 @@ export class EvaluationView {
   protected readonly closed = computed(() => this.analysis()?.status === 'cloturee');
   protected readonly canClose = computed(() => canCloseAnalysis(this.analysis(), this.actor()));
   protected readonly canReopen = computed(() => canReopenAnalysis(this.analysis(), this.actor()));
-  protected readonly canEdit = computed(
-    () => !this.closed() && !!this.analysis() && (this.actor().isCcc || this.actor().isDatr),
-  );
-  protected readonly operators = computed(() => (this.operatorsRes.hasValue() ? this.operatorsRes.value() : null));
+  protected readonly canEdit = computed(() => !this.closed() && !!this.analysis() && canEditCategories(this.actor()));
+  private readonly operatorsWire = computed(() => (this.operatorsRes.hasValue() ? this.operatorsRes.value() : null));
+  protected readonly operators = computed(() => operatorOptions(this.operatorsWire()));
+  protected readonly myOperatorId = computed(() => this.operatorsWire()?.my_operator_id ?? null);
   protected readonly taxonomy = computed(() => (this.taxonomyRes.hasValue() ? this.taxonomyRes.value() : null));
   protected readonly comments = computed(() => (this.commentsRes.hasValue() ? this.commentsRes.value() : []));
 
@@ -162,11 +163,15 @@ export class EvaluationView {
   protected readonly listError = computed(() => (this.list.error() && !this.unavailable() ? 'EVALUATIONS.LIST.ERROR' : null));
 
   /** Selected rows, refreshed from the current page so bulk calls carry current versions. */
-  protected readonly selectedRows = computed(() => {
+  protected readonly selectedRows = computed<BulkTarget[]>(() => {
     const fresh = new Map(this.rows().map((r) => [r.row_uid, r]));
-    return [...this.selection().values()].map((r) => fresh.get(r.row_uid) ?? r);
+    return [...this.selection().values()].map((t) => {
+      const r = fresh.get(t.row_uid);
+      return r ? { row_uid: r.row_uid, version: r.version, status: r.status } : t;
+    });
   });
-  protected readonly selectedCount = computed(() => this.selection().size);
+  protected readonly selectedCount = computed(() => (this.allFiltered() ? this.total() : this.selection().size));
+  protected readonly offerAll = computed(() => this.pageAllSelected() && this.total() > this.selection().size);
   protected readonly pageAllSelected = computed(
     () => this.rows().length > 0 && this.rows().every((r) => this.selection().has(r.row_uid)),
   );
@@ -176,7 +181,7 @@ export class EvaluationView {
 
   // ---------- Filters & paging ----------
   protected setFilters(f: EvaluationFilters): void {
-    this.selection.set(new Map());
+    this.clearSelection();
     this.filters.set(f);
   }
 
@@ -190,32 +195,41 @@ export class EvaluationView {
   }
 
   protected toggleRow(row: EvaluationRow): void {
+    this.allFiltered.set(false);
     const next = new Map(this.selection());
     if (next.has(row.row_uid)) next.delete(row.row_uid);
-    else if (next.size >= MAX_BULK_TARGETS) return this.toast.error('EVALUATIONS.BULK.LIMIT', { max: MAX_BULK_TARGETS });
-    else next.set(row.row_uid, row);
+    else next.set(row.row_uid, { row_uid: row.row_uid, version: row.version, status: row.status });
     this.selection.set(next);
   }
 
   protected togglePage(): void {
+    this.allFiltered.set(false);
     const next = new Map(this.selection());
-    if (this.pageAllSelected()) {
-      for (const r of this.rows()) next.delete(r.row_uid);
-    } else {
-      for (const r of this.rows()) {
-        if (next.size >= MAX_BULK_TARGETS) {
-          this.toast.error('EVALUATIONS.BULK.LIMIT', { max: MAX_BULK_TARGETS });
-          break;
-        }
-        next.set(r.row_uid, r);
-      }
+    const select = !this.pageAllSelected();
+    for (const r of this.rows()) {
+      if (select) next.set(r.row_uid, { row_uid: r.row_uid, version: r.version, status: r.status });
+      else next.delete(r.row_uid);
     }
     this.selection.set(next);
   }
 
   protected clearSelection(): void {
+    this.allFiltered.set(false);
     this.selection.set(new Map());
   }
+
+  /** « Select the N filtered rows »: the pages are not loaded, the server job takes the filters. */
+  protected selectAllFiltered(): void {
+    this.allFiltered.set(true);
+  }
+
+  // ---------- Analysis panel ----------
+  /** Next row of the page after the open one (« next entry »), null at the end of the page. */
+  protected readonly nextUid = computed(() => {
+    const rows = this.rows();
+    const i = rows.findIndex((r) => r.row_uid === this.openRow());
+    return i >= 0 && i + 1 < rows.length ? rows[i + 1].row_uid : null;
+  });
 
   // ---------- Refresh after writes ----------
   protected refresh(): void {
@@ -225,6 +239,7 @@ export class EvaluationView {
 
   protected onBulkApplied(): void {
     this.clearSelection();
+    this.dialog.set(null);
     this.refresh();
   }
 
@@ -241,7 +256,7 @@ export class EvaluationView {
   protected exportExcel(): void {
     const runId = this.runId();
     this.exporting.set(true);
-    this.api.exportCategorizationEvaluations(runId, filtersToParams(this.filters())).subscribe({
+    this.api.exportCategorizationEvaluations(runId, filtersToParams(this.filters(), this.myOperatorId())).subscribe({
       next: (blob) => {
         this.exporting.set(false);
         saveBlob(blob, `categorization-evaluations-${runId}.xlsx`);
@@ -303,14 +318,11 @@ export class EvaluationView {
   }
 
   // ---------- Display helpers ----------
-  protected category(row: EvaluationRow): string {
-    const [macro, sub] = row.effective_macro
-      ? [row.effective_macro, row.effective_submacro]
-      : effectiveCategories(row, row.initial_macro, row.initial_submacro);
-    return [macro, sub].filter(Boolean).join(' › ') || '—';
+  protected pair(macro: string | null | undefined, submacro: string | null | undefined): string {
+    return [macro, submacro].filter(Boolean).join(' › ') || '—';
   }
 
-  protected initialCategory(row: EvaluationRow): string {
-    return [row.initial_macro, row.initial_submacro].filter(Boolean).join(' › ') || '—';
+  protected origin(row: EvaluationRow): string | null {
+    return originOf(row.macro_origin);
   }
 }

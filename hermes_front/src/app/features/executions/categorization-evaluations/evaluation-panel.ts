@@ -22,6 +22,7 @@ import {
   validateDraft,
   workflowRights,
 } from './categorization-evaluation-logic';
+import { EvaluationExtraApi } from './evaluation-extra-api';
 import { injectActor } from './evaluation-actor';
 import {
   ActingProfile,
@@ -36,11 +37,14 @@ import {
   WorkflowBulkDecisionRequest,
   WorkflowDecision,
   WorkflowDecisionResult,
+  WorkflowRow,
 } from './evaluation.model';
+import { EntryField, entryFields } from './entry-fields';
 import { TaxonomyFields } from './taxonomy-fields';
 
 interface PanelData {
   row: EvaluationRow;
+  workflow: WorkflowRow | null;
   proposal: ApplicationProposal | null;
   comments: CommentOption[];
   taxonomy: TaxonomyMacro[] | null;
@@ -62,12 +66,20 @@ interface Conflict {
 })
 export class EvaluationPanel {
   private readonly api = inject(Api);
+  private readonly extra = inject(EvaluationExtraApi);
   private readonly toast = inject(ToastService);
 
   readonly runId = input.required<string>();
   readonly rowUid = input.required<string>();
+  /** The entry's values from the processed file, when the lines table opened the panel. */
+  readonly entry = input<Record<string, unknown> | null>(null);
+  /** A next entry exists in the list the panel was opened from. */
+  readonly hasNext = input(false);
   readonly closed = output<void>();
   readonly saved = output<void>();
+  /** « Next entry »: the host opens the following row of its page. */
+  readonly next = output<void>();
+  private andNext = false;
 
   protected readonly actor = injectActor();
   protected readonly statusChip = STATUS_CHIP;
@@ -79,6 +91,7 @@ export class EvaluationPanel {
     stream: ({ params: { runId, rowUid } }) =>
       forkJoin({
         row: this.api.getCategorizationEvaluation<EvaluationRow>(runId, rowUid),
+        workflow: this.extra.workflow(runId, rowUid).pipe(catchError(() => of(null))),
         proposal: this.api
           .getCategorizationApplicationProposal<ApplicationProposal>(runId, rowUid)
           .pipe(catchError(() => of(null))),
@@ -95,6 +108,11 @@ export class EvaluationPanel {
 
   /** Row as last read or saved: the base of the draft and of `expected_version`. */
   protected readonly row = linkedSignal(() => this.data()?.row ?? null);
+  protected readonly workflow = linkedSignal(() => this.data()?.workflow ?? null);
+  /** The entry: the most useful fields first, every other column behind a disclosure. */
+  protected readonly fields = computed(() => entryFields(this.entry()));
+  protected readonly mainFields = computed<EntryField[]>(() => this.fields().filter((f) => f.main));
+  protected readonly otherFields = computed<EntryField[]>(() => this.fields().filter((f) => !f.main));
   protected readonly analysisClosed = computed(() => this.data()?.analysis?.status === 'cloturee');
   protected readonly profile = linkedSignal<ActingProfile>(() => (this.actor().isCcc ? 'ccc' : 'datr'));
   protected readonly draft = linkedSignal<{ row: EvaluationRow | null; profile: ActingProfile }, EvaluationDraft | null>({
@@ -104,7 +122,7 @@ export class EvaluationPanel {
 
   protected readonly rights = computed(() => {
     const row = this.row();
-    return row ? workflowRights(row, this.actor(), this.analysisClosed()) : null;
+    return row ? workflowRights(row, this.workflow()?.workflow_state ?? null, this.actor(), this.analysisClosed()) : null;
   });
   protected readonly editable = computed(() => {
     const r = this.rights();
@@ -132,10 +150,6 @@ export class EvaluationPanel {
   protected readonly datrStatuses = computed<EvaluationStatus[]>(() =>
     this.row()?.status === 'to_follow' ? ['new', 'to_follow', 'accepted'] : ['new', 'accepted'],
   );
-  protected readonly ownProposal = computed(() => {
-    const row = this.row();
-    return !!row && row.workflow_state === 'proposee_ccc' && !!row.proposed_by && row.proposed_by === this.actor().id;
-  });
 
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
@@ -183,6 +197,8 @@ export class EvaluationPanel {
         this.row.set(saved);
         this.toast.success('EVALUATIONS.PANEL.SAVED');
         this.saved.emit();
+        this.reloadWorkflow();
+        if (this.andNext) this.goNext();
       },
       error: (e) => {
         const detail = httpErrorObject<{ code?: string }>(e);
@@ -191,6 +207,7 @@ export class EvaluationPanel {
           return;
         }
         this.saving.set(false);
+        this.andNext = false;
         this.saveError.set(this.messageFor(e));
       },
     });
@@ -232,6 +249,23 @@ export class EvaluationPanel {
   }
 
   // ---------- Workflow decision ----------
+  /** « Next entry »: saves the draft first when there is one, then moves on. */
+  protected saveAndNext(): void {
+    if (this.dirty()) {
+      this.andNext = true;
+      this.save();
+    } else this.goNext();
+  }
+
+  private goNext(): void {
+    this.andNext = false;
+    this.next.emit();
+  }
+
+  private reloadWorkflow(): void {
+    this.extra.workflow(this.runId(), this.rowUid()).subscribe({ next: (w) => this.workflow.set(w), error: () => undefined });
+  }
+
   protected decide(decision: WorkflowDecision): void {
     const row = this.row();
     if (!row || this.deciding() || this.dirty()) return;
@@ -239,7 +273,7 @@ export class EvaluationPanel {
     this.deciding.set(decision);
     this.decisionError.set(null);
     const body: WorkflowBulkDecisionRequest = {
-      row_uids: [row.row_uid],
+      targets: [{ row_uid: row.row_uid }],
       decision,
       reason: this.decisionReason().trim() || null,
     };
@@ -260,6 +294,7 @@ export class EvaluationPanel {
         this.deciding.set(null);
         this.decisionReason.set('');
         this.row.set(latest);
+        this.reloadWorkflow();
         this.toast.success('EVALUATIONS.PANEL.DECIDED');
         this.saved.emit();
       },
@@ -286,7 +321,12 @@ export class EvaluationPanel {
     return httpErrorDetail(e) ?? 'COMMON.SAVE_ERROR';
   }
 
-  protected pair(macro: string | null, submacro: string | null): string {
+  /** Codes (accounts, event codes, keys) read better in mono; amounts and text do not. */
+  protected isCode(value: unknown): boolean {
+    return typeof value === 'string' && /^[A-Z0-9_|.-]{3,}$/.test(value);
+  }
+
+  protected pair(macro: string | null | undefined, submacro: string | null | undefined): string {
     return [macro, submacro].filter(Boolean).join(' › ') || '—';
   }
 }

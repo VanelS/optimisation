@@ -283,7 +283,11 @@
       "DECIDE_HINT_app": "Conserver les catégories calculées par l’application",
       "DECIDE_HINT_return": "Renvoyer la proposition au CC&C pour revue",
       "DECIDE_MAX": "Sélectionnez au plus {{max}} lignes pour décider",
-      "DECIDE_CONFLICT": "{{count}} lignes sélectionnées ne peuvent pas recevoir cette décision (état modifié). Rien n’a été enregistré."
+      "DECIDE_CONFLICT": "{{count}} lignes sélectionnées ne peuvent pas recevoir cette décision (état modifié). Rien n’a été enregistré.",
+      "FILTERS_COMBINE": "Les origines se combinent par OU sur la macro et la sous-macro ; les autres filtres se combinent par ET.",
+      "MATCHING": "ligne(s) correspondent aux filtres",
+      "ANALYSE_FILTERED": "Analyser les {{count}} lignes filtrées",
+      "NOT_LINKED": "Sans évaluation"
     },
     "RERUN_FORM": {
       "EYEBROW": "Relance",

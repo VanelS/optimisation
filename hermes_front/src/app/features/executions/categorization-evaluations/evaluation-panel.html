@@ -13,7 +13,7 @@
       <p class="eyebrow">{{ 'EVALUATIONS.PANEL.EYEBROW' | translate }}</p>
       <h2 id="evp-title">
         @if (row(); as r) {
-          <span class="mono">{{ r.document_nb ?? r.row_uid }}</span>
+          <span class="mono">{{ r.entry_key ?? r.row_uid }}</span>
         } @else {
           {{ 'EVALUATIONS.PANEL.TITLE' | translate }}
         }
@@ -40,66 +40,82 @@
       @let d = draft()!;
       @let rg = rights()!;
 
-      <!-- Entry context -->
+      <!-- The entry: values of the processed file when the lines table opened the panel -->
       <section aria-labelledby="evp-entry">
         <h3 id="evp-entry" class="subhead">{{ 'EVALUATIONS.PANEL.ENTRY' | translate }}</h3>
         <dl class="kv grid">
-          <dt>{{ 'EVALUATIONS.COLS.DATE' | translate }}</dt>
-          <dd>{{ r.posting_date | hDate }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.AMOUNT' | translate }}</dt>
-          <dd class="mono">{{ r.amount | hNumber }} {{ r.currency }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.ACCOUNT' | translate }}</dt>
-          <dd><span class="mono">{{ r.account ?? '—' }}</span> {{ r.account_label }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.ENTITY' | translate }}</dt>
-          <dd class="mono">{{ r.entity ?? '—' }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.SECTION' | translate }}</dt>
-          <dd class="mono">{{ r.section ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.COLS.SOURCE' | translate }}</dt>
+          <dd>
+            {{ r.source_name | formatSource }}@if (r.source_sheet) { · {{ r.source_sheet }} }
+            <span class="muted small">· {{ 'EVALUATIONS.LIST.RECORD' | translate: { n: r.source_record_ordinal ?? '—' } }}</span>
+          </dd>
           <dt>{{ 'EVALUATIONS.COLS.OPERATOR' | translate }}</dt>
-          <dd class="mono">{{ r.operator_id ?? '—' }}</dd>
-          <dt class="wide">{{ 'EVALUATIONS.COLS.LABEL' | translate }}</dt>
-          <dd class="wide">{{ r.label ?? '—' }}</dd>
+          <dd>{{ r.operator_name ?? r.operator_id ?? '—' }}</dd>
+          @for (f of mainFields(); track f.name) {
+            <dt [title]="f.name">{{ f.name | formatLabel }}</dt>
+            <dd [class.mono]="isCode(f.value)">{{ f.value | formatCell }}</dd>
+          }
         </dl>
-      </section>
-
-      <!-- Application proposal (what the run computed) -->
-      <section aria-labelledby="evp-app" class="block">
-        <h3 id="evp-app" class="subhead">{{ 'EVALUATIONS.PANEL.APPLICATION' | translate }}</h3>
-        @if (data()?.proposal; as p) {
-          <p class="pair">{{ pair(p.macro, p.submacro) }}</p>
-          <div class="chips">
-            @if (p.origin) {
-              <span class="chip mono">{{ 'EVALUATIONS.ORIGINS.' + p.origin | translate }}</span>
-            }
-            @if (p.confidence) {
-              <span class="chip" [class.chip-ok]="p.confidence === 'high'" [class.chip-warn]="p.confidence === 'medium'" [class.chip-ko]="p.confidence === 'low'">
-                {{ 'EVALUATIONS.CONFIDENCE.' + p.confidence.toUpperCase() | translate }}
-              </span>
-            }
-            @if (p.rule_id !== null) {
-              <span class="chip mono">{{ 'EVALUATIONS.PANEL.RULE' | translate: { id: p.rule_id } }}</span>
-            }
-            @if (p.source) {
-              <span class="chip mono">{{ p.source }}</span>
-            }
-          </div>
-          @if (p.rationale) {
-            <p class="rationale">{{ p.rationale }}</p>
-          }
-          @if (p.confidence_detail) {
-            <p class="muted small">{{ p.confidence_detail }}</p>
-          }
-        } @else {
-          <p class="pair">{{ pair(r.initial_macro, r.initial_submacro) }}</p>
-          <p class="muted small">{{ 'EVALUATIONS.PANEL.NO_PROPOSAL' | translate }}</p>
+        @if (!fields().length) {
+          <p class="muted small">{{ 'EVALUATIONS.PANEL.ENTRY_FROM_LINES' | translate }}</p>
+        } @else if (otherFields().length) {
+          <details class="all-columns">
+            <summary>{{ 'EVALUATIONS.PANEL.ALL_COLUMNS' | translate: { count: otherFields().length } }}</summary>
+            <dl class="kv grid">
+              @for (f of otherFields(); track f.name) {
+                <dt [title]="f.name">{{ f.name | formatLabel }}</dt>
+                <dd>{{ f.value | formatCell }}</dd>
+              }
+            </dl>
+          </details>
         }
       </section>
 
-      <!-- Current state -->
+      <!-- Hermès proposal (what the run computed) -->
+      <section aria-labelledby="evp-app" class="block">
+        <h3 id="evp-app" class="subhead">{{ 'EVALUATIONS.PANEL.APPLICATION' | translate }}</h3>
+        @let p = data()?.proposal;
+        <dl class="kv">
+          <dt>{{ 'EVALUATIONS.FIELDS.MACRO' | translate }}</dt>
+          <dd class="strong">{{ (p?.available ? p?.macro_category : null) ?? r.initial_macro ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.FIELDS.SUBMACRO' | translate }}</dt>
+          <dd class="strong">{{ (p?.available ? p?.submacro_category : null) ?? r.initial_submacro ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.PANEL.RATIONALE' | translate }}</dt>
+          <dd>{{ p?.rationale ?? r.application_rationale ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.PANEL.MACRO_BY' | translate }}</dt>
+          <dd>{{ p?.macro_resolved_by ?? r.macro_origin ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.PANEL.SUBMACRO_BY' | translate }}</dt>
+          <dd>{{ p?.submacro_resolved_by ?? r.submacro_origin ?? '—' }}</dd>
+        </dl>
+      </section>
+
+      <!-- CC&C proposal -->
+      <section aria-labelledby="evp-ccc" class="block">
+        <h3 id="evp-ccc" class="subhead">{{ 'EVALUATIONS.PANEL.CCC_BOX' | translate }}</h3>
+        <dl class="kv">
+          <dt>{{ 'EVALUATIONS.FIELDS.MACRO' | translate }}</dt>
+          <dd>{{ r.business_macro ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.FIELDS.SUBMACRO' | translate }}</dt>
+          <dd>{{ r.business_submacro ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.FIELDS.REASON' | translate }}</dt>
+          <dd>{{ r.reason ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.FIELDS.COMMENT' | translate }}</dt>
+          <dd>{{ r.comment_label ?? r.comment_code ?? '—' }}</dd>
+          <dt>{{ 'EVALUATIONS.FIELDS.TICKET' | translate }}</dt>
+          <dd><span class="ellipsis" [title]="r.ticket_link ?? ''">{{ r.ticket_link ?? '—' }}</span></dd>
+          <dt>{{ 'EVALUATIONS.PANEL.PROPOSED_BY' | translate }}</dt>
+          <dd>{{ r.ccc_author_email ?? '—' }}</dd>
+        </dl>
+      </section>
+
+      <!-- State, DATR box and final values -->
       <section aria-labelledby="evp-state" class="block">
         <h3 id="evp-state" class="subhead">{{ 'EVALUATIONS.PANEL.STATE' | translate }}</h3>
         <div class="chips">
           <span class="chip {{ statusChip[r.status] }}">{{ 'EVALUATIONS.STATUS.' + r.status.toUpperCase() | translate }}</span>
-          <span class="chip {{ workflowChip[r.workflow_state] }}">{{ 'EVALUATIONS.WORKFLOW.' + r.workflow_state.toUpperCase() | translate }}</span>
+          @if (workflow(); as w) {
+            <span class="chip {{ workflowChip[w.workflow_state] }}">{{ 'EVALUATIONS.WORKFLOW.' + w.workflow_state.toUpperCase() | translate }}</span>
+          }
           @if (r.categories_modified) {
             <span class="chip chip-warn">{{ 'EVALUATIONS.PANEL.MODIFIED' | translate }}</span>
           }
@@ -108,10 +124,6 @@
         <dl class="kv">
           <dt>{{ 'EVALUATIONS.PANEL.EFFECTIVE' | translate }}</dt>
           <dd class="strong">{{ pair(r.effective_macro, r.effective_submacro) }}</dd>
-          @if (r.business_macro || r.business_submacro) {
-            <dt>{{ 'EVALUATIONS.PANEL.CCC_BOX' | translate }}</dt>
-            <dd>{{ pair(r.business_macro, r.business_submacro) }}</dd>
-          }
           @if (r.datr_macro || r.datr_submacro) {
             <dt>{{ 'EVALUATIONS.PANEL.DATR_BOX' | translate }}</dt>
             <dd>
@@ -121,25 +133,23 @@
               }
             </dd>
           }
-          @if (r.final_macro) {
-            <dt>{{ 'EVALUATIONS.PANEL.FINAL' | translate }}</dt>
-            <dd>
-              {{ pair(r.final_macro, r.final_submacro) }}
-              @if (r.validated_by) {
-                <span class="muted small">· {{ r.validated_by }} · {{ r.validated_at | hDateTime }}</span>
-              }
-            </dd>
+          <dt>{{ 'EVALUATIONS.PANEL.FINAL' | translate }}</dt>
+          <dd>
+            {{ pair(r.final_macro, r.final_submacro) }}
+            @if (r.validated_by) {
+              <span class="muted small">· {{ r.validated_by }} · {{ r.validated_at | hDateTime }}</span>
+            }
+          </dd>
+          @if (r.final_comment) {
+            <dt>{{ 'EVALUATIONS.PANEL.FINAL_COMMENT' | translate }}</dt>
+            <dd>{{ r.final_comment }}</dd>
           }
-          @if (r.proposed_by_name) {
-            <dt>{{ 'EVALUATIONS.PANEL.PROPOSED_BY' | translate }}</dt>
-            <dd>{{ r.proposed_by_name }}</dd>
-          }
-          @if (r.decided_by_name) {
+          @if (workflow()?.decided_by_name; as who) {
             <dt>{{ 'EVALUATIONS.PANEL.DECIDED_BY' | translate }}</dt>
             <dd>
-              {{ r.decided_by_name }} · {{ r.decided_at | hDateTime }}
-              @if (r.decision) {
-                <span class="chip">{{ 'EVALUATIONS.DECISIONS.' + r.decision.toUpperCase() | translate }}</span>
+              {{ who }} · {{ workflow()!.decided_at | hDateTime }}
+              @if (workflow()!.decision; as dec) {
+                <span class="chip">{{ 'EVALUATIONS.DECISIONS.' + dec.toUpperCase() | translate }}</span>
               }
             </dd>
           }
@@ -336,8 +346,6 @@
                 </button>
               }
             </div>
-          } @else if (ownProposal()) {
-            <p class="muted small">{{ 'EVALUATIONS.PANEL.OWN_PROPOSAL' | translate }}</p>
           } @else {
             <p class="muted small">{{ 'EVALUATIONS.PANEL.NO_DECISION' | translate }}</p>
           }
@@ -361,8 +369,14 @@
       <span class="spacer"></span>
       <button type="button" class="btn" [disabled]="saving()" (click)="requestClose()">{{ 'COMMON.CLOSE' | translate }}</button>
       @if (editable()) {
-        <button type="button" class="btn btn-primary" [disabled]="saving() || !dirty() || !!conflict()" (click)="save()">
+        <button type="button" class="btn" [class.btn-primary]="!hasNext()" [disabled]="saving() || !dirty() || !!conflict()" (click)="save()">
           {{ (saving() ? 'EVALUATIONS.PANEL.SAVING' : 'COMMON.SAVE') | translate }}
+        </button>
+      }
+      @if (hasNext()) {
+        <button type="button" class="btn btn-primary" [disabled]="saving() || !!conflict()" (click)="saveAndNext()">
+          {{ (dirty() ? 'EVALUATIONS.PANEL.SAVE_NEXT' : 'EVALUATIONS.PANEL.NEXT') | translate }}
+          <hermes-icon name="arrow-right" [size]="14" />
         </button>
       }
     }
