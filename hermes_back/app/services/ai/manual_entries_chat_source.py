@@ -98,6 +98,7 @@ _EVALUATION_FIELDS = (
     "datr_submacro",
     "datr_reason",
     "datr_comment_code",
+    "datr_ticket_link",
     "datr_updated_at",
     "final_macro",
     "final_submacro",

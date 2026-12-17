@@ -212,13 +212,13 @@ export class EvaluationPanel {
     const d = this.draft();
     if (!r) return null;
     if (this.profile() === 'datr' && this.dirty() && d) return this.fromDraft(d);
-    if (!r.datr_macro && !r.datr_submacro && !r.datr_reason && !r.datr_comment_code) return null;
+    if (!r.datr_macro && !r.datr_submacro && !r.datr_reason && !r.datr_comment_code && !r.datr_ticket_link) return null;
     return {
       macro: r.datr_macro,
       submacro: r.datr_submacro,
       reason: r.datr_reason,
       comment: this.commentLabel(r.datr_comment_code),
-      ticket: r.ticket_link ?? null,
+      ticket: r.datr_ticket_link ?? null,
       by: r.datr_author,
       at: r.datr_updated_at,
       pending: false,
@@ -231,14 +231,12 @@ export class EvaluationPanel {
     if (this.profile() === 'ccc' && this.dirty() && d) return this.fromDraft(d);
     const last = latestCccProposal(this.history());
     const author = [last?.name, r.ccc_author_email].filter(Boolean);
-    // The ticket link is one field shared with DATR: shown here only when CC&C actually proposed something.
-    const proposed = !!(r.business_macro || r.business_submacro || r.reason || r.comment_code || last);
     return {
       macro: r.business_macro,
       submacro: r.business_submacro,
       reason: r.reason,
       comment: r.comment_label ?? this.commentLabel(r.comment_code),
-      ticket: proposed ? (r.ticket_link ?? null) : null,
+      ticket: r.ticket_link ?? null,
       by: author.length === 2 && author[0] !== author[1] ? `${author[0]} (${author[1]})` : (author[0] ?? null),
       at: last?.at ?? null,
       pending: false,

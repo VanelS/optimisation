@@ -2074,8 +2074,9 @@ def _actions_lines(data: Mapping[str, Any]) -> list[str]:
                 lines.append(f"    {label} : {evaluation[key]}")
     if evaluation.get("datr_macro") or evaluation.get("datr_submacro"):
         lines.append(f"  Proposition DATR : {_pair(evaluation.get('datr_macro'), evaluation.get('datr_submacro'))}{by('datr_author')}")
-        if evaluation.get("datr_reason"):
-            lines.append(f"    motif : {evaluation['datr_reason']}")
+        for key, label in (("datr_reason", "motif"), ("datr_ticket_link", "ticket")):
+            if evaluation.get(key):
+                lines.append(f"    {label} : {evaluation[key]}")
     if evaluation.get("final_macro"):
         when = f", le {evaluation['validated_at']}" if evaluation.get("validated_at") else ""
         lines.append(

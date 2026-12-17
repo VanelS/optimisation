@@ -158,6 +158,12 @@ describe('draftFromRow', () => {
     const edited = row({ datr_macro: 'Recharges', datr_submacro: 'Intercompany' });
     expect(draftFromRow(edited, 'datr')).toMatchObject({ macro: 'Recharges', submacro: 'Intercompany' });
   });
+  it('gives each profile its own KURE ticket', () => {
+    const r = row({ ticket_link: 'KURE-1', datr_ticket_link: 'KURE-2' });
+    expect(draftFromRow(r, 'ccc').ticket_link).toBe('KURE-1');
+    expect(draftFromRow(r, 'datr').ticket_link).toBe('KURE-2');
+    expect(draftFromRow(row({ ticket_link: 'KURE-1' }), 'datr').ticket_link).toBe('');
+  });
 });
 
 describe('validateDraft', () => {

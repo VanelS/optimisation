@@ -92,6 +92,7 @@ function toWire(r: MockRow): EvaluationRow {
     datr_author: r.datr_author,
     datr_updated_at: r.datr_updated_at,
     ticket_link: r.ticket_link,
+    datr_ticket_link: r.datr_ticket_link ?? null,
     final_macro: r.final_macro,
     final_submacro: r.final_submacro,
     final_comment: r.final_comment,
@@ -284,6 +285,7 @@ function buildRows(runId: string, count: number): MockRow[] {
       datr_author: null,
       datr_updated_at: null,
       ticket_link: null,
+      datr_ticket_link: null,
       final_macro: null,
       final_submacro: null,
       final_comment: null,
@@ -429,7 +431,8 @@ function applyDatr(row: MockRow, patch: DatrChanges): void {
     throw new Invalid('Changing the macro requires an explicit submacro');
   if (macro === null && submacro !== null) throw new Invalid('A submacro requires a macro');
   const reason = 'reason' in patch ? norm(patch.reason, 'reason', 2000, true) : row.datr_reason;
-  const link = 'ticket_link' in patch ? ticket(patch.ticket_link) : row.ticket_link;
+  // merge_datr: DATR's ticket has its own field and never overwrites the CC&C one.
+  const link = 'ticket_link' in patch ? ticket(patch.ticket_link) : (row.datr_ticket_link ?? null);
   const stamp = now();
   if (status === 'accepted') {
     if (macro === null || submacro === null) throw new Invalid('accepted requires a macro and a submacro');
@@ -447,7 +450,7 @@ function applyDatr(row: MockRow, patch: DatrChanges): void {
   }
   Object.assign(row, {
     status,
-    ticket_link: link,
+    datr_ticket_link: link,
     datr_macro: macro,
     datr_submacro: submacro,
     datr_reason: reason,

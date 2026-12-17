@@ -28,13 +28,20 @@ zip. Tu travailles par comparaison de fichiers :
 Fichiers changés par la branche (chemins relatifs à la racine) :
 
 ```
+M  hermes_back/AGENTS.md
+M  hermes_back/app/api/categorization_evaluation_models.py
 M  hermes_back/app/api/categorization_evaluations.py
 M  hermes_back/app/api/executions.py
 A  hermes_back/app/api/rows_explorer_models.py
+M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
+M  hermes_back/app/domain/categorization_evaluations.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
+M  hermes_back/app/services/ai/manual_entries_chat_source.py
+M  hermes_back/app/services/ai/manual_entries_chat_tools.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
+A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
@@ -84,7 +91,6 @@ M  hermes_front/src/app/features/executions/rows-grid/rows-grid.html
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.scss
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.spec.ts
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.ts
-A  prompt_ihm_lignes
 ```
 
 Respecte en entier `hermes_back/AGENTS.md` et `hermes_front/AGENTS.md` du dépôt local. En cas de conflit entre ce prompt
@@ -248,9 +254,28 @@ Elle reprend la disposition de mon application actuelle : boîte de dialogue nat
 - **Validation DATR** : deux boutons, « Valider la proposition Hermès / DATR » (`app`) et « Valider la proposition
   CC&C » (`ccc`, grisé sans proposition CC&C), chacun affichant le couple qu'il rendra définitif. Une saisie non
   enregistrée est enregistrée d'abord, puis la décision part. « Renvoyer à CC&C » demande un commentaire.
-- Le lien ticket KURE est UN champ partagé entre CC&C et DATR dans le back : une saisie DATR remplace celle du
-  CC&C. Le bloc CC&C ne l'affiche que si le CC&C a réellement proposé quelque chose. Ne crée pas de second champ sans
-  mon accord (il faudrait une migration).
+- Chaque profil a son propre lien ticket KURE : `ticket_link` pour le CC&C, `datr_ticket_link` pour le DATR. Le
+  front envoie toujours `ticket_link` dans le PATCH ; avec `as_profile: "datr"`, le back le range dans
+  `datr_ticket_link` et ne touche plus au ticket du CC&C. Le front lit `datr_ticket_link` (champ facultatif : absent,
+  le bloc DATR affiche « — »).
+
+### Ticket KURE du DATR : migration à reporter dans MON back (validée par moi le 2026-12-17)
+
+Sur la branche, c'est la migration 51 de `app/core/migrations/runner.py` (fichier protégé, validation tracée dans
+`hermes_back/AGENTS.md`). Dans mon back :
+1. Ajoute en FIN de `MIGRATIONS` un tuple avec le PROCHAIN numéro libre de MON registre (ne reprends pas 51 s'il
+   est pris, ne renumérote et ne modifie jamais une migration existante) :
+   `ALTER TABLE categorization_evaluations ADD COLUMN datr_ticket_link TEXT;`. Montre-moi le diff de `runner.py`
+   et attends mon accord avant de l'écrire : c'est un fichier protégé.
+2. `app/domain/categorization_evaluations.py` : `"datr_ticket_link"` en FIN de `EXTENDED_FIELDS` (les requêtes du
+   store en dérivent leurs colonnes) ; dans `merge_datr`, `ticket_link` du patch va dans
+   `state["datr_ticket_link"]` (et plus dans `state["ticket_link"]`). `merge_ccc` ne change pas.
+3. `app/api/categorization_evaluation_models.py` : `datr_ticket_link: str | None = None` dans `EvaluationRow`
+   (le modèle interdit les champs inconnus : sans cette ligne, les réponses échouent).
+4. Assistant : `datr_ticket_link` dans la liste de `manual_entries_chat_source.py` et ligne « ticket » sous la
+   proposition DATR dans `manual_entries_chat_tools.py`.
+5. Test : reprends `tests/unit/test_categorization_datr_ticket.py` (montre-le d'abord en échec, puis vert).
+Les tickets saisis par le DATR AVANT la migration restent dans `ticket_link` : ne les déplace pas sans mon accord.
 
 Règle métier demandée : le DATR fait tout ce que fait le CC&C (modifier le couple macro / sous-macro, en ligne, par
 lot, par lot filtré, par import) et, en plus, valide la proposition CC&C et clôture l'analyse. Sur la branche, `/bulk`,

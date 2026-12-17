@@ -171,7 +171,7 @@ export function draftFromRow(row: EvaluationRow, profile: ActingProfile): Evalua
     submacro: text(row.datr_submacro) ?? row.initial_submacro ?? '',
     reason: row.datr_reason ?? '',
     comment_code: row.datr_comment_code ?? '',
-    ticket_link: row.ticket_link ?? '',
+    ticket_link: row.datr_ticket_link ?? '',
   };
 }
 

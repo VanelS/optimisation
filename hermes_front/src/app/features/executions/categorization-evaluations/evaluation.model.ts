@@ -37,6 +37,9 @@ export interface EvaluationState {
   datr_comment_code: string | null;
   datr_author: string | null;
   datr_updated_at: string | null;
+  /** DATR's own KURE ticket (migration 51); absent from a back that predates it. */
+  datr_ticket_link?: string | null;
+  /** The CC&C proposal's KURE ticket. */
   ticket_link: string | null;
   final_macro: string | null;
   final_submacro: string | null;
