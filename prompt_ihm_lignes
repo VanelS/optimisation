@@ -5,6 +5,11 @@ commit `1a1cfe2` :
 - `f54b76d` feat(lignes): explorateur des lignes d'une execution cote back ;
 - `8fba9fe` feat(lignes): tableau des lignes groupe, filtre par colonne et actions sur le lot.
 
+Trois commits de plus sur la même branche (évaluation des catégories, profils CC&C et DATR) :
+- `a187444` feat(categorisation): le DATR modifie les categories comme le CC&C ;
+- `0b07016` fix(categorisation): front des evaluations aligne sur le contrat du back, selection sans limite ;
+- `3721c99` fix(lignes): popover de filtre toujours colle a son bouton.
+
 Respecte en entier `hermes_back/AGENTS.md` et `hermes_front/AGENTS.md` du dépôt local. En cas de conflit entre ce prompt
 et un AGENTS.md, l'AGENTS.md l'emporte et tu me le signales. Ne commite rien sans me montrer le diff ; aucun push.
 
@@ -128,6 +133,32 @@ Points d'adaptation à vérifier dans le back local, et à me signaler s'ils dif
 6. **Dates Excel** : une colonne dont le nom évoque une date et qui ne contient que des entiers 20000–80000 est
    convertie (`DATE '1899-12-30' + n`). Vérifie sur `Accounting_Date` d'un vrai run.
 
+## 3 bis. Évaluation des catégories (écritures manuelles) : le front attend le contrat du back
+
+Le front de la branche pour « Lignes › Catégorisation », « Évaluation des catégories » et la fenêtre d'analyse
+a été réaligné sur le contrat du back de la branche (`app/api/categorization_evaluations.py`,
+`app/api/categorization_evaluation_models.py`). Avant ce réalignement, le front de `develop` appelait un
+contrat reconstitué qui ne correspondait pas au back. Comme je garde MON back pour les écritures manuelles,
+vérifie route par route que mon back répond exactement ce que le front attend, et montre-moi chaque écart avant
+de toucher à quoi que ce soit :
+
+| Appel | Le front envoie | Le front lit |
+|---|---|---|
+| `GET …/categorization-evaluations` | `status`, `categories_modified` (`true`/`false`), `origins` (UNE liste `AI,RULE,Q1,ML` séparée par des virgules), `operator_id`, `limit`, `offset` ; jamais `my_lines` (« mes lignes » est envoyé comme `operator_id` = `my_operator_id`) | `{run_id,total,limit,offset,rows: EvaluationRow[]}` |
+| `GET …/processed-rows` | mêmes filtres | `{columns, total, rows: [{values, row_uid, version, status, categories_modified, linked}]}` |
+| `GET …/operators` | — | `{operators: [{operator_id, operator_name}], my_operator_id}` |
+| `GET …/summary` | — | `{total, counts: {new,accepted,rejected,to_follow}, evaluated_count, modified_evaluated_count, modified_rate}` |
+| `GET …/{row_uid}`, `GET …/{row_uid}/workflow`, `GET …/{row_uid}/application-proposal` | — | `EvaluationRow`, `{workflow_state, decision, decided_by_name, decided_at, author_name}`, `{entry_key, rationale, macro_category, submacro_category, macro_resolved_by, submacro_resolved_by, available}` |
+| `PATCH …/{row_uid}` | `{expected_version, as_profile: "ccc"|"datr", …champs plats}` | `EvaluationRow` |
+| `POST …/bulk` (≤ 100 cibles, le front découpe en tranches) | `{targets: [{row_uid, expected_version}], business_macro, business_submacro, reason?, comment_code?, ticket_link?}` | `{run_id, rows}` |
+| `POST …/decisions/bulk` (≤ 100) | `{targets: [{row_uid}], decision: ccc|app|return, reason}` | `{run_id, row_uids, decision}` |
+| `POST …/bulk-by-filter`, `POST …/decisions/bulk-by-filter` | `{filters: {status, categories_modified, origins, operator_id, column_filters?}, expected_count, …}` | `BulkJob` (202) ; 409 `{code: "categorization_bulk_selection_changed", expected, actual}` ou `{code: "categorization_bulk_job_active", job_id}` |
+
+Règle métier demandée : le DATR fait tout ce que fait le CC&C (modifier le couple macro / sous-macro, en ligne, par
+lot, par lot filtré, par import) et, en plus, valide la proposition CC&C et clôture l'analyse. Sur la branche, `/bulk`,
+`/bulk-by-filter` et l'import acceptent donc CC&C OU DATR (`_require_category_editor`). Si mon back réserve encore ces
+routes au CC&C, propose-moi la même modification, avec son test.
+
 ## 4. Vérifications (montre-moi chaque sortie)
 
 Back :
@@ -139,7 +170,9 @@ Back :
 Front :
 1. `npx ngc -p tsconfig.app.json --noEmit` et `npx ng test --watch=false`.
 2. En mode `mock: true` : bloc « Lignes » d'un run `manual_entries_categorization`, filtre sur Entité puis sur le
-   montant, tri, choix des colonnes, « Juger le lot » ; bloc « Artefacts » (Excel et CSV en vue, le reste replié).
+   montant, tri, choix des colonnes, « Juger le lot » ; bloc « Artefacts » (Excel et CSV en vue, le reste replié) ;
+   « Lignes › Catégorisation » : filtre d'origine, « Sélectionner les N lignes filtrées », « Analyser les N lignes »,
+   « Évaluer » sur une ligne puis « Entrée suivante » ; « Évaluation des catégories » : mêmes gestes, en CC&C et en DATR.
 3. Contre le back local : les mêmes gestes sur un vrai run d'écritures manuelles, un run `od_data_generation` et un
    run `section_setting`.
 
@@ -149,6 +182,8 @@ Front :
 - La colonne de référence de lien contient parfois des identifiants de personne (décalage de colonne probable à
   l'extraction).
 - Toute colonne encore affichée en nombre alors que c'est une date.
+- Sur mes captures, la table d'évaluation affiche « Non renseigné » pour toutes les propositions : vérifie sur un vrai
+  run que `initial_macro` / `effective_macro` sont bien remplis par mon back.
 
 ## 6. Rendu attendu
 
