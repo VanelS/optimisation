@@ -437,19 +437,26 @@ export class RowsExplorer {
     requestAnimationFrame(() => this.place());
   }
 
-  /** Under its button, left edges aligned, kept inside the window; above it when there is no room below. */
+  /**
+   * Under its button, left edges aligned, kept inside the window. Above it when only that side has room;
+   * when neither has, on the roomier side, shortened (it scrolls inside): it never covers its own button.
+   */
   private place(): void {
     const el = this.popEl()?.nativeElement;
     const anchor = this.anchor;
     if (!el || !anchor || !el.matches(':popover-open')) return;
+    el.style.maxHeight = '';
     const r = anchor.getBoundingClientRect();
     const w = el.offsetWidth;
     const h = el.offsetHeight;
+    const below = window.innerHeight - r.bottom - 6 - POP_MARGIN;
+    const above = r.top - 6 - POP_MARGIN;
+    const under = h <= below || (h > above && below >= above);
+    if (h > (under ? below : above)) el.style.maxHeight = `${Math.max(160, under ? below : above)}px`;
+    const height = Math.min(h, under ? below : above);
     const left = Math.min(Math.max(POP_MARGIN, r.left - 8), window.innerWidth - w - POP_MARGIN);
-    let top = r.bottom + 6;
-    if (top + h > window.innerHeight - POP_MARGIN) top = Math.max(POP_MARGIN, r.top - h - 6);
     el.style.left = `${Math.max(POP_MARGIN, left)}px`;
-    el.style.top = `${top}px`;
+    el.style.top = `${under ? r.bottom + 6 : Math.max(POP_MARGIN, r.top - 6 - height)}px`;
   }
 
   protected onPopToggle(event: Event): void {

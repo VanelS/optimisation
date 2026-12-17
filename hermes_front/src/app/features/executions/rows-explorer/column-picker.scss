@@ -122,12 +122,17 @@
   font-size: var(--text-sm);
   color: var(--muted);
 }
+/* Stays reachable when a short window makes the popover scroll. */
 .cp-foot {
+  position: sticky;
+  bottom: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-top: 10px;
+  margin: 0 -12px -12px;
+  padding: 10px 12px 12px;
   border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 .cp-remember {
   margin-left: auto;
