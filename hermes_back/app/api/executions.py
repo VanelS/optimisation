@@ -8,17 +8,31 @@ les workers sont justement en train d'écrire.
 
 import copy
 import io
+import json
 import logging
+import os
+import tempfile
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
+from ulid import ULID
 
 from app.api import categorization_evaluations
 from app.api.deps import AppContext, context
+from app.api.rows_explorer_models import (
+    ExplorerColumn,
+    ExplorerJudgeRequest,
+    ExplorerJudgeResponse,
+    ExplorerPageResponse,
+    ExplorerRow,
+    ExplorerValuesResponse,
+)
 from app.api.schemas import (
     ArtifactEntry,
     AuditDataResponse,
@@ -66,7 +80,7 @@ from app.schemas.ai import (
     ChatContextServiceBreakdown,
     ChatContextSummary,
 )
-from app.services import audit_queries, row_audit_detail
+from app.services import audit_queries, row_audit_detail, rows_explorer
 from app.services.audit_availability import audit_available
 from app.services.auth.security import get_current_user
 from app.services.execution_manifest import prepare_replay_params, verify_execution_capture
@@ -571,6 +585,252 @@ def list_rows(
         offset=page.offset,
         rows=[JudgedRow.model_validate(row) for row in page.rows],
     )
+
+
+def _explorer_query(
+    parquet: Path, row_status: str | None, rule_name: str | None, filters: str | None, sort: str | None, desc: bool, columns: str | None
+) -> rows_explorer.ExplorerQuery:
+    """Paramètres de l'explorateur, vérifiés contre le catalogue de l'exécution (422 sinon)."""
+    catalog = rows_explorer.catalog_for(parquet)
+    chosen: list[str] | None = None
+    if columns is not None and columns.strip():
+        try:
+            parsed = json.loads(columns)
+        except ValueError:
+            raise rows_explorer.ExplorerInputError("columns : liste JSON attendue") from None
+        if not isinstance(parsed, list) or not all(isinstance(name, str) for name in parsed):
+            raise rows_explorer.ExplorerInputError("columns : liste JSON de noms attendue")
+        chosen = parsed
+    return rows_explorer.ExplorerQuery(
+        status=row_status or None,
+        rule_name=rule_name or None,
+        filters=tuple(rows_explorer.parse_filters(filters, catalog)),
+        sort=sort or None,
+        desc=desc,
+        columns=chosen,
+    )
+
+
+@contextmanager
+def _explorer_errors():
+    try:
+        yield
+    except rows_explorer.ExplorerInputError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+
+
+@router.get("/{run_id}/rows-explorer", response_model=ExplorerPageResponse, status_code=status.HTTP_200_OK)
+def explore_rows(
+    run_id: str,
+    ctx: Context,
+    row_status: Annotated[str | None, Query(alias="status")] = None,
+    rule_name: Annotated[str | None, Query(alias="rule_name")] = None,
+    filters: Annotated[str | None, Query(description="Liste JSON de filtres {column, op, values|value|min|max}")] = None,
+    sort: Annotated[str | None, Query()] = None,
+    desc: Annotated[bool, Query()] = False,
+    columns: Annotated[str | None, Query(description="Liste JSON des colonnes à renvoyer ; défaut : colonnes visibles")] = None,
+    judgeable: Annotated[bool, Query(description="Seulement les lignes encore à juger (compte du lot)")] = False,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    scope: Scope = Depends(get_scope),
+) -> ExplorerPageResponse:
+    """Toutes les colonnes des lignes jugées, filtrées et triées côté serveur (tableau des lignes).
+
+    Complète `GET /rows` sans le remplacer : mêmes champs de jugement par ligne, plus les valeurs des colonnes
+    demandées, le catalogue des colonnes (groupe, nature, visibilité par défaut) et deux totaux, filtré et complet.
+    """
+    found, directory = _run_context(ctx, run_id, scope)
+    reference = f"{found['control_id']}@{found['control_version']}"
+    try:
+        version = control_store.read_control(ctx.controls_root, reference)
+    except control_store.ControlNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    identity_columns = list(version.params.process_control.identity_columns)
+    parquet = _processed_parquet(directory)
+    with _explorer_errors():
+        query = replace(_explorer_query(parquet, row_status, rule_name, filters, sort, desc, columns), judgeable=judgeable)
+        result = rows_explorer.page(
+            parquet, _current_dispositions(ctx, str(found["control_id"])), identity_columns, query, limit=limit, offset=offset
+        )
+    return ExplorerPageResponse(
+        run_id=run_id,
+        control_id=str(found["control_id"]),
+        control_version=str(found["control_version"]),
+        identity_columns=identity_columns,
+        columns=[
+            ExplorerColumn(name=column.name, group=column.group, kind=column.kind, default_visible=column.default_visible)
+            for column in result["columns"]
+        ],
+        selected=result["selected"],
+        total=result["total"],
+        total_all=result["total_all"],
+        limit=limit,
+        offset=offset,
+        rows=[ExplorerRow.model_validate(row) for row in result["rows"]],
+    )
+
+
+@router.get("/{run_id}/rows-explorer/values", response_model=ExplorerValuesResponse, status_code=status.HTTP_200_OK)
+def explore_values(
+    run_id: str,
+    ctx: Context,
+    column: Annotated[str, Query(min_length=1)],
+    row_status: Annotated[str | None, Query(alias="status")] = None,
+    rule_name: Annotated[str | None, Query(alias="rule_name")] = None,
+    filters: Annotated[str | None, Query()] = None,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    scope: Scope = Depends(get_scope),
+) -> ExplorerValuesResponse:
+    """Valeurs les plus fréquentes d'une colonne sous les autres filtres actifs (liste à cocher d'un filtre)."""
+    found, directory = _run_context(ctx, run_id, scope)
+    parquet = _processed_parquet(directory)
+    with _explorer_errors():
+        query = _explorer_query(parquet, row_status, rule_name, filters, None, False, None)
+        result = rows_explorer.values(
+            parquet, _current_dispositions(ctx, str(found["control_id"])), query, column, search=search, limit=limit
+        )
+    return ExplorerValuesResponse.model_validate(result)
+
+
+@router.get("/{run_id}/rows-explorer/export", status_code=status.HTTP_200_OK)
+def export_explored_rows(
+    run_id: str,
+    ctx: Context,
+    user: Annotated[dict, Depends(get_current_user)],
+    row_status: Annotated[str | None, Query(alias="status")] = None,
+    rule_name: Annotated[str | None, Query(alias="rule_name")] = None,
+    filters: Annotated[str | None, Query()] = None,
+    sort: Annotated[str | None, Query()] = None,
+    desc: Annotated[bool, Query()] = False,
+    columns: Annotated[str | None, Query()] = None,
+    scope: Scope = Depends(get_scope),
+) -> FileResponse:
+    """Lignes filtrées au format CSV (UTF-8 avec BOM, séparateur « ; »), tracé dans le suivi du contrôle."""
+    found, directory = _run_context(ctx, run_id, scope)
+    parquet = _processed_parquet(directory)
+    handle, name = tempfile.mkstemp(prefix="hermes_rows_", suffix=".csv")
+    os.close(handle)
+    target = Path(name)
+    try:
+        with _explorer_errors():
+            query = _explorer_query(parquet, row_status, rule_name, filters, sort, desc, columns)
+            count = rows_explorer.export_csv(parquet, _current_dispositions(ctx, str(found["control_id"])), query, target)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=str(found["control_id"]),
+        action_type="rows_exported",
+        description="Lignes filtrées exportées",
+        result="succeeded",
+        user=user,
+        operation_id=f"{run_id}:rows_exported:{ULID()}",
+        run_id=run_id,
+        control_version=str(found["control_version"]),
+        metadata={"rows": count, "filters": len(query.filters), "status": query.status, "rule_name": query.rule_name},
+    )
+    conn.commit()
+    filename = f"{found['control_id']}_{run_id}_lignes.csv"
+    return FileResponse(target, filename=filename, media_type="text/csv", background=BackgroundTask(target.unlink, missing_ok=True))
+
+
+MAX_BATCH_JUDGMENTS = 50_000
+
+
+def _occurrence_service(ctx: AppContext) -> Any:
+    from app.services.occurrence_service import OccurrenceService
+
+    return OccurrenceService(ctx.db_path, ctx.controls_root, ctx.untracked_dir)
+
+
+@router.post("/{run_id}/rows-explorer/judge", response_model=ExplorerJudgeResponse, status_code=status.HTTP_200_OK)
+def judge_explored_rows(
+    run_id: str,
+    payload: ExplorerJudgeRequest,
+    ctx: Context,
+    user: Annotated[dict, Depends(get_current_user)],
+    scope: Scope = Depends(get_scope),
+) -> ExplorerJudgeResponse:
+    """Juge en une fois toutes les lignes filtrées encore à juger (mêmes règles que le jugement d'une ligne).
+
+    Une transaction pour le lot, UN recalcul de l'occurrence (il relit le parquet complet : une fois par ligne,
+    un lot de milliers de lignes prendrait des heures) et UN événement de suivi qui porte le motif et le nombre ;
+    chaque disposition garde son auteur, son motif et sa date dans la table des dispositions.
+    """
+    found, directory = _run_context(ctx, run_id, scope)
+    control_id = str(found["control_id"])
+    parquet = _processed_parquet(directory)
+    with _explorer_errors():
+        query = _explorer_query(parquet, payload.status, payload.rule_name, json.dumps(payload.filters), None, False, None)
+        keys = rows_explorer.judgeable_keys(parquet, _current_dispositions(ctx, control_id), query)
+    if len(keys) != payload.expected_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"le lot a changé : {len(keys)} lignes à juger au lieu de {payload.expected_count}. Recompter avant de juger.",
+        )
+    if len(keys) > MAX_BATCH_JUDGMENTS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"lot trop grand : {len(keys)} lignes, au plus {MAX_BATCH_JUDGMENTS}. Affiner les filtres.",
+        )
+    occurrences = _occurrence_service(ctx)
+    period_key = None
+    if found.get("occurrence_id"):
+        occurrence = occurrences.get_occurrence(found["occurrence_id"])
+        if occurrence:
+            period_key = occurrence.get("period_key")
+    if not period_key and found.get("control_date"):
+        period_key = str(found["control_date"])[:7]
+    valid_from, valid_until = occurrences.compute_disposition_validity(control_id, period_key)
+    created, conflicts = repository.create_dispositions(
+        ctx.db_path,
+        [
+            repository.NewDisposition(
+                disposition_id=str(ULID()),
+                control_id=control_id,
+                identity_key=identity_key,
+                rule_name=rule_name,
+                judgment=payload.judgment,
+                reason=payload.reason,
+                author=payload.author,
+                control_version=str(found["control_version"]),
+                run_id=run_id,
+                valid_from_period=valid_from,
+                valid_until_period=valid_until,
+                reason_category=payload.reason_category,
+            )
+            for identity_key, rule_name in keys
+        ],
+    )
+    if found.get("occurrence_id"):
+        occurrences.refresh(found["occurrence_id"])
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=control_id,
+        action_type="dispositions_batch_created",
+        description="Dispositions créées par lot",
+        result="succeeded",
+        user=user,
+        operation_id=f"{run_id}:dispositions_batch:{ULID()}",
+        run_id=run_id,
+        control_version=str(found["control_version"]),
+        metadata={
+            "created": created,
+            "conflicts": conflicts,
+            "judgment": payload.judgment,
+            "reason": payload.reason,
+            "reason_category": payload.reason_category,
+            "status": query.status,
+            "rule_name": query.rule_name,
+            "filters": payload.filters,
+        },
+    )
+    conn.commit()
+    return ExplorerJudgeResponse(created=created, conflicts=conflicts)
 
 
 @router.get("/{run_id}/rules-summary", response_model=list[RuleSummary], status_code=status.HTTP_200_OK)
