@@ -1,0 +1,616 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  --band-h: 26px;
+  --check-w: 38px;
+}
+
+/* ---------- bars above the table ---------- */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.count {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.count strong {
+  font: 600 var(--text-base) / 1 var(--font-brand);
+  color: var(--ink);
+}
+.lot {
+  display: inline-flex;
+  gap: 8px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Opens the column picker; also names the group switches that follow it. */
+.picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: 600 11px / 1 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background var(--d-fast),
+    color var(--d-fast);
+}
+.picker-btn:hover,
+.picker-btn[aria-expanded='true'] {
+  background: var(--violet-50);
+  color: var(--violet-800);
+}
+.picker-btn:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.picker-btn .n {
+  letter-spacing: 0;
+}
+.groups {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.group-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--muted);
+  font: 500 var(--text-xs) / 1 var(--font-body);
+  cursor: pointer;
+  transition:
+    background var(--d-fast),
+    border-color var(--d-fast),
+    color var(--d-fast);
+}
+.group-pill:hover {
+  border-color: var(--violet-300);
+  color: var(--violet-800);
+}
+.group-pill:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.group-pill .tick {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-mid);
+  color: transparent;
+  transition: all var(--d-fast);
+}
+.group-pill.on {
+  border-color: var(--violet-300);
+  background: var(--violet-50);
+  color: var(--violet-800);
+}
+.group-pill.on .tick {
+  border-color: transparent;
+  background: var(--violet-700);
+  color: #fff;
+}
+.group-pill.part .tick {
+  background: var(--violet-300);
+}
+.n {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.group-pill.on .n {
+  color: var(--violet-600);
+}
+
+/* Active filters: each chip reopens its filter; the cross removes it. */
+.filters {
+  gap: 6px;
+}
+.fchip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 380px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--violet-50);
+  border: 1px solid var(--violet-100);
+  color: var(--violet-800);
+  font-size: var(--text-xs);
+  animation: chip-in var(--d-fast) var(--ease-out) both;
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.fchip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: none;
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fchip-body strong {
+  flex: none;
+  font-weight: 600;
+}
+.fchip-body .truncate {
+  color: var(--text);
+}
+.fchip-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  border: none;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+  background: none;
+  color: var(--violet-700);
+  cursor: pointer;
+}
+.fchip-body:hover,
+.fchip-x:hover {
+  background: var(--violet-100);
+}
+.fchip-body:focus-visible,
+.fchip-x:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: -2px;
+}
+
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--violet-50);
+  border: 1px solid var(--violet-100);
+  font-size: var(--text-sm);
+  color: var(--violet-800);
+  animation: fade-in 0.2s both;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+
+/* ---------- table ---------- */
+.grid {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+}
+/* Both scrollbars stay on screen and the header stays put: the table is its own scroll area. */
+.scroller {
+  overflow: auto;
+  max-height: min(70vh, 780px);
+  overscroll-behavior: contain;
+}
+.table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+}
+.table th,
+.table td {
+  white-space: nowrap;
+}
+.table td {
+  padding: 7px 12px;
+  max-width: 300px;
+  transition: background var(--d-fast);
+}
+.table thead th {
+  position: sticky;
+  z-index: 2;
+  background: var(--surface-alt);
+}
+.bands th {
+  top: 0;
+  height: var(--band-h);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--violet-800);
+  background: var(--violet-50);
+}
+.bands th.key {
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+.heads th {
+  top: var(--band-h);
+  padding: 6px 6px 6px 12px;
+  box-shadow: inset 0 -1px 0 var(--border-mid);
+  border-bottom: none;
+}
+.group-start {
+  border-left: 1px solid var(--border);
+}
+
+/* Header cell: sort button + filter button. */
+.th {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.k-number .th {
+  justify-content: flex-end;
+}
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  min-width: 0;
+  padding: 2px 4px 2px 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sort:hover {
+  color: var(--violet-800);
+}
+.sort:focus-visible,
+.funnel:focus-visible,
+.key-btn:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 1px;
+}
+.sort-icon {
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--d-fast);
+}
+th:hover .sort-icon {
+  opacity: 0.45;
+}
+th[aria-sort='ascending'],
+th[aria-sort='descending'] {
+  color: var(--violet-800);
+}
+th[aria-sort='ascending'] .sort-icon,
+th[aria-sort='descending'] .sort-icon {
+  opacity: 1;
+}
+.funnel {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--d-fast),
+    background var(--d-fast),
+    color var(--d-fast);
+}
+th:hover .funnel,
+.funnel:focus-visible {
+  opacity: 1;
+}
+.funnel:hover {
+  background: var(--violet-100);
+  color: var(--violet-800);
+}
+.funnel.on {
+  opacity: 1;
+  background: var(--violet-700);
+  color: #fff;
+}
+
+/* Sticky check + key columns: the row stays identified while the table scrolls sideways. */
+.check {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: var(--check-w);
+  min-width: var(--check-w);
+  padding-right: 0;
+}
+.key {
+  position: sticky;
+  left: var(--check-w);
+  z-index: 1;
+  box-shadow: inset -1px 0 0 var(--border);
+}
+/* Above the other header cells, which are sticky too (top) and come later in the DOM. */
+.table thead th.check,
+.table thead th.key {
+  z-index: 3;
+}
+tbody td.check,
+tbody td.key {
+  background: var(--surface);
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--violet-700);
+}
+
+tbody tr {
+  cursor: pointer;
+}
+tbody tr:hover td {
+  background: var(--row-hover);
+}
+tbody tr.selected td {
+  background: var(--violet-50);
+}
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.key-btn {
+  font: 500 var(--text-sm) / 1.2 var(--font-mono);
+  color: var(--violet-800);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.k-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.k-number .neg {
+  color: var(--ink);
+}
+.nil {
+  color: var(--border-mid);
+}
+.todo {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+td .truncate {
+  display: block;
+  max-width: 280px;
+}
+.tag {
+  display: inline-block;
+  max-width: 220px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--violet-50);
+  color: var(--violet-800);
+  font: 500 var(--text-xs) / 22px var(--font-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.tag.line {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--violet-100);
+  color: var(--violet-800);
+}
+.tag.soft {
+  background: var(--neutral-bg);
+  color: var(--body);
+}
+.flag {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.flag.yes {
+  color: var(--text);
+  font-weight: 500;
+}
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.meter-track {
+  width: 56px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--neutral-bg);
+  overflow: hidden;
+}
+.meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad-brand);
+}
+.meter.low .meter-fill {
+  background: var(--warn);
+}
+.meter-val {
+  min-width: 34px;
+  font-size: var(--text-xs);
+  color: var(--body);
+}
+
+/* Reloading: the table stays in place, dimmed, under a thin progress line. */
+.grid.busy tbody {
+  opacity: 0.5;
+  transition: opacity var(--d-fast);
+}
+.progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  overflow: hidden;
+  z-index: 5;
+}
+.progress::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 32%;
+  background: var(--grad-brand);
+  animation: progress 1s var(--ease-out) infinite;
+}
+@keyframes progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+.skeleton td {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--border);
+  cursor: default;
+}
+.sk {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--neutral-bg) 0%, var(--violet-50) 50%, var(--neutral-bg) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  border: 1px dashed var(--border-mid);
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-align: center;
+}
+.none strong {
+  color: var(--ink);
+  font: 600 var(--text-base) var(--font-brand);
+}
+.none p {
+  margin: 0 0 6px;
+  font-size: var(--text-sm);
+}
+
+/* ---------- pager ---------- */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+.page-size select.input {
+  width: auto;
+  height: 30px;
+  padding: 0 8px;
+}
+.page-of {
+  min-width: 110px;
+  text-align: center;
+}
+.tight {
+  margin-left: -9px;
+}
+
+/* ---------- popover (top layer) ---------- */
+.pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  border: 1px solid var(--glass-brd);
+  border-radius: var(--radius-lg);
+  background: var(--glass-strong);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px var(--border-soft);
+  color: var(--text);
+}
+.pop:popover-open {
+  animation: pop-in 0.16s var(--ease-out);
+}
+.pop::backdrop {
+  background: transparent;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk,
+  .progress::after,
+  .spin {
+    animation: none;
+  }
+  .pop:popover-open,
+  .fchip {
+    animation: none;
+  }
+}

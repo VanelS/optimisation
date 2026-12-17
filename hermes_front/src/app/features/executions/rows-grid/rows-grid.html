@@ -1,134 +1,12 @@
 @if (!evaluationMode()) {
-  <div class="toolbar">
-    <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.GRID.STATUS_FILTER' | translate">
-      @for (s of statuses; track s) {
-        <button type="button" [class.active]="status() === s" [attr.aria-pressed]="status() === s" (click)="setStatus(s)">
-          {{ (s ? 'STATUS.' + s.toUpperCase() : 'COMMON.ALL') | translate }}
-        </button>
-      }
-    </div>
-    @if (ruleNames().length) {
-      <label class="rule-filter">
-        <span class="sr-only">{{ 'EXECUTIONS.GRID.RULE_FILTER' | translate }}</span>
-        <select class="input" [value]="rule()" (change)="setRule($any($event.target).value)">
-          <option value="">{{ 'EXECUTIONS.GRID.ALL_RULES' | translate }}</option>
-          @for (r of ruleNames(); track r) {
-            <option [value]="r" [selected]="r === rule()">{{ r }}</option>
-          }
-        </select>
-      </label>
-    }
-    <span class="spacer"></span>
-    <span class="small muted">{{ 'COMMON.ROWS' | translate: { count: (total() | hNumber) } }}</span>
-  </div>
-
-  @if (selection().size) {
-    <div class="selection-bar" role="region" [attr.aria-label]="'EXECUTIONS.GRID.SELECTION' | translate">
-      <strong>{{ 'EXECUTIONS.GRID.SELECTED' | translate: { count: selection().size } }}</strong>
-      <button type="button" class="link-btn small" (click)="clearSelection()">{{ 'EXECUTIONS.GRID.CLEAR_SELECTION' | translate }}</button>
-      <span class="spacer"></span>
-      <button type="button" class="btn btn-primary btn-sm" (click)="judgeSelection()">
-        <hermes-icon name="check-circle" [size]="14" />
-        {{ 'EXECUTIONS.GRID.JUDGE_SELECTION' | translate }}
-      </button>
-    </div>
-  }
-
-  @if (error()) {
-    <div class="panel-error row" role="alert">
-      <hermes-icon name="alert-circle" [size]="16" />
-      <span>{{ error()! | translate }}</span>
-      <span class="spacer"></span>
-      <button type="button" class="btn btn-sm" (click)="reload()">{{ 'COMMON.RETRY' | translate }}</button>
-    </div>
-  } @else if (!page() && loading()) {
-    <app-spinner [overlay]="true" />
-  } @else if (page() && !rows().length) {
-    <hermes-empty-state icon="check-circle" title="EXECUTIONS.GRID.EMPTY_TITLE" message="EXECUTIONS.GRID.EMPTY" />
-  } @else if (page()) {
-    <ng-container *ngTemplateOutlet="pagerTpl" />
-    <div class="table-wrap" hermesTopScroll [class.busy]="loading()">
-      <table class="table">
-        <thead>
-          <tr>
-            <th scope="col" class="check">
-              <input
-                type="checkbox"
-                [checked]="allPageSelected()"
-                [indeterminate]="somePageSelected()"
-                [disabled]="!pageJudgeable().length"
-                (change)="togglePage()"
-                [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate"
-              />
-            </th>
-            @for (c of identityColumns(); track c) {
-              <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('id:' + c)">
-                <button type="button" class="sort" (click)="toggleSort('id:' + c)">{{ c | formatLabel }}</button>
-              </th>
-            }
-            @if (!isManualEntries()) {
-              <th scope="col">{{ 'EXECUTIONS.GRID.SOURCE' | translate }}</th>
-            }
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('status')">
-              <button type="button" class="sort" (click)="toggleSort('status')">{{ 'EXECUTIONS.GRID.STATUS' | translate }}</button>
-            </th>
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('rule')">
-              <button type="button" class="sort" (click)="toggleSort('rule')">{{ 'EXECUTIONS.GRID.RULE' | translate }}</button>
-            </th>
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('detail')">
-              <button type="button" class="sort" (click)="toggleSort('detail')">{{ 'EXECUTIONS.GRID.DETAIL' | translate }}</button>
-            </th>
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('disposition')">
-              <button type="button" class="sort" (click)="toggleSort('disposition')">{{ 'EXECUTIONS.GRID.DISPOSITION' | translate }}</button>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of rows(); track $index) {
-            <tr class="clickable" [class.selected]="isSelected(r)" (click)="judgeRow.emit(r)">
-              <td class="check" (click)="$event.stopPropagation()">
-                <input
-                  type="checkbox"
-                  [checked]="isSelected(r)"
-                  [disabled]="!judgeable(r)"
-                  (change)="toggleRow(r)"
-                  [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.identity_key }"
-                />
-              </td>
-              @for (c of identityColumns(); track c; let first = $first) {
-                <td class="mono">
-                  @if (first) {
-                    <button type="button" class="link-btn mono" (click)="$event.stopPropagation(); judgeRow.emit(r)">
-                      {{ r.identity[c] | formatCell }}
-                    </button>
-                  } @else {
-                    {{ r.identity[c] | formatCell }}
-                  }
-                </td>
-              }
-              @if (!isManualEntries()) {
-                <td class="small muted nowrap">
-                  {{ r.source.name | formatSource }}@if (r.source.sheet) { · {{ r.source.sheet }} }@if (r.source.row) { · {{ r.source.row }} }
-                </td>
-              }
-              <td><hermes-status-badge [status]="r.control_status || 'pending'" /></td>
-              <td class="mono small">{{ r.control_rule || '—' }}</td>
-              <td class="detail"><span class="truncate" [title]="r.control_detail ?? ''">{{ r.control_detail || '—' }}</span></td>
-              <td>
-                @if (r.disposition; as d) {
-                  <span class="chip" [class]="judgmentChip(d.judgment)" [title]="(d.author ?? '') + ' · ' + (d.date | hDate)">
-                    {{ 'DISPOSITION.J_' + d.judgment.toUpperCase() | translate }}
-                  </span>
-                } @else if (r.control_status !== 'ok') {
-                  <span class="muted small">{{ 'EXECUTIONS.GRID.NOT_JUDGED' | translate }}</span>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
+  <hermes-rows-explorer
+    [runId]="runId()"
+    [focusKo]="focusKo()"
+    [focusRule]="focusRule()"
+    (judgeRow)="judgeRow.emit($event)"
+    (bulkJudge)="bulkJudge.emit($event)"
+    (batchJudged)="batchJudged.emit()"
+  />
 } @else {
   <div class="toolbar">
     <div class="pill-group" role="group" [attr.aria-label]="'EXECUTIONS.GRID.ORIGINS' | translate">
@@ -233,9 +111,8 @@
       </table>
     </div>
   }
+  <ng-container *ngTemplateOutlet="pagerTpl" />
 }
-
-<ng-container *ngTemplateOutlet="pagerTpl" />
 
 <ng-template #pagerTpl>
   @if (total() > pageSize()) {

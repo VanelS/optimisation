@@ -1,0 +1,51 @@
+<div class="cp">
+  <header class="cp-head">
+    <hermes-icon name="layers" [size]="14" />
+    <strong>{{ 'EXECUTIONS.EXPLORER.COLUMNS' | translate }}</strong>
+    <span class="cp-count">{{ 'EXECUTIONS.EXPLORER.COLUMNS_COUNT' | translate: { shown: shownCount(), total: columns().length } }}</span>
+  </header>
+
+  <label class="cp-search">
+    <hermes-icon name="search" [size]="14" />
+    <span class="sr-only">{{ 'EXECUTIONS.EXPLORER.COLUMNS_SEARCH' | translate }}</span>
+    <input
+      class="input"
+      type="search"
+      autofocus
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+      [placeholder]="'EXECUTIONS.EXPLORER.COLUMNS_SEARCH' | translate"
+    />
+  </label>
+
+  <div class="cp-list">
+    @for (g of groups(); track g.group) {
+      @let state = groupState(g);
+      <section class="cp-group" [attr.aria-label]="'EXECUTIONS.EXPLORER.GROUP.' + g.group | translate">
+        <label class="cp-group-head">
+          <input type="checkbox" [checked]="state === 'all'" [indeterminate]="state === 'some'" (change)="toggleGroup(g)" />
+          <span class="cp-group-name">{{ 'EXECUTIONS.EXPLORER.GROUP.' + g.group | translate }}</span>
+          <span class="cp-group-count">{{ g.shown }}/{{ g.columns.length }}</span>
+        </label>
+        @for (c of g.matches; track c.name) {
+          <label class="cp-col" [class.pinned]="c.name === pinned()">
+            <input type="checkbox" [checked]="visible(c)" [disabled]="c.name === pinned()" (change)="toggleColumn(c)" />
+            <span class="cp-col-label truncate">{{ label(c.name) }}</span>
+            @if (label(c.name) !== c.name) {
+              <span class="cp-col-tech truncate">{{ c.name }}</span>
+            }
+          </label>
+        }
+      </section>
+    } @empty {
+      <p class="cp-none">{{ 'EXECUTIONS.EXPLORER.COLUMNS_NONE' | translate }}</p>
+    }
+  </div>
+
+  <footer class="cp-foot">
+    <button type="button" class="btn btn-sm btn-ghost" [disabled]="!hasChoices()" (click)="reset()">
+      <hermes-icon name="refresh" [size]="13" />{{ 'EXECUTIONS.EXPLORER.COLUMNS_RESET' | translate }}
+    </button>
+    <span class="cp-remember">{{ 'EXECUTIONS.EXPLORER.COLUMNS_REMEMBERED' | translate }}</span>
+  </footer>
+</div>

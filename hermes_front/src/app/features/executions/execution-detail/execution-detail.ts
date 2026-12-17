@@ -38,6 +38,7 @@ import { EvaluationPanel } from '../categorization-evaluations/evaluation-panel'
 import { EvaluationView } from '../categorization-evaluations/evaluation-view';
 import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { RowsGrid } from '../rows-grid/rows-grid';
+import { splitArtifacts } from './artifact-groups';
 
 const POLL_MS = 2000;
 /** Rules shown in the synthesis, worst first. */
@@ -137,7 +138,8 @@ export class ExecutionDetail {
   );
   protected readonly rulesKo = computed(() => this.rulesSorted().filter((r) => r.n_ko > 0));
   protected readonly topRules = computed(() => this.rulesKo().slice(0, TOP_RULES));
-  protected readonly ruleNames = computed(() => (this.rules().data ?? []).map((r) => r.rule_name).sort());
+  /** Excel and CSV in view; parquet, archives and the rest folded: the business does not use them. */
+  protected readonly artifactGroups = computed(() => splitArtifacts(this.artifacts().data));
 
   private timer?: ReturnType<typeof setTimeout>;
   private subs = new Subscription();

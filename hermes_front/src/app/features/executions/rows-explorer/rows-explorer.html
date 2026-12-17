@@ -1,0 +1,336 @@
+<!-- Which rows, and what to do with all of them -->
+<div class="bar">
+  <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.GRID.STATUS_FILTER' | translate">
+    @for (s of statuses; track s) {
+      <button type="button" [class.active]="status() === s" [attr.aria-pressed]="status() === s" (click)="setStatus(s)">
+        {{ (s ? 'STATUS.' + s.toUpperCase() : 'COMMON.ALL') | translate }}
+      </button>
+    }
+  </div>
+  <p class="count" aria-live="polite">
+    @if (page()) {
+      <strong>{{ total() | hNumber }}</strong>
+      {{ (narrowed() ? 'EXECUTIONS.EXPLORER.ROWS_OF' : 'EXECUTIONS.EXPLORER.ROWS') | translate: { total: (totalAll() | hNumber) } }}
+    }
+  </p>
+  <span class="spacer"></span>
+  <div class="lot" role="group" [attr.aria-label]="'EXECUTIONS.EXPLORER.LOT' | translate">
+    <button type="button" class="btn btn-sm" [disabled]="!total() || exporting()" (click)="exportCsv()">
+      <hermes-icon [name]="exporting() ? 'refresh' : 'download'" [size]="14" [class.spin]="exporting()" />
+      {{ (exporting() ? 'EXECUTIONS.EXPLORER.EXPORTING' : 'EXECUTIONS.EXPLORER.EXPORT') | translate }}
+    </button>
+    <button type="button" class="btn btn-sm btn-primary" [disabled]="!total() || counting()" (click)="startBatch()">
+      <hermes-icon [name]="counting() ? 'refresh' : 'check-circle'" [size]="14" [class.spin]="counting()" />
+      {{ (counting() ? 'EXECUTIONS.EXPLORER.COUNTING' : 'EXECUTIONS.EXPLORER.JUDGE_LOT') | translate }}
+    </button>
+  </div>
+</div>
+
+<!-- Which columns -->
+@if (groups().length) {
+  <div class="bar view">
+    <button
+      type="button"
+      class="picker-btn"
+      [attr.aria-expanded]="pop()?.kind === 'columns'"
+      aria-haspopup="dialog"
+      [title]="'EXECUTIONS.EXPLORER.COLUMNS' | translate"
+      (click)="openColumns($event)"
+    >
+      <hermes-icon name="layers" [size]="14" />
+      <span id="explorer-groups">{{ 'EXECUTIONS.EXPLORER.GROUPS' | translate }}</span>
+      <span class="n">{{ shownCount() }}/{{ catalog().length }}</span>
+      <hermes-icon name="chevron-down" [size]="12" />
+    </button>
+    <div class="groups" role="group" aria-labelledby="explorer-groups">
+      @for (g of groups(); track g.group) {
+        <button
+          type="button"
+          class="group-pill"
+          [class.on]="g.shown > 0"
+          [class.part]="g.shown > 0 && g.shown < g.columns.length"
+          [attr.aria-pressed]="g.shown > 0"
+          [title]="'EXECUTIONS.EXPLORER.GROUP_HINT' | translate: { shown: g.shown, total: g.columns.length }"
+          (click)="toggleGroup(g.columns, g.shown)"
+        >
+          <span class="tick" aria-hidden="true"><hermes-icon name="check" [size]="11" /></span>
+          {{ 'EXECUTIONS.EXPLORER.GROUP.' + g.group | translate }}
+          <span class="n">{{ g.columns.length }}</span>
+        </button>
+      }
+    </div>
+  </div>
+}
+
+<!-- Active filters -->
+@if (filters().length) {
+  <div class="bar filters" role="list" [attr.aria-label]="'EXECUTIONS.EXPLORER.ACTIVE_FILTERS' | translate">
+    @for (f of filters(); track f.column) {
+      <span class="fchip" role="listitem">
+        <button type="button" class="fchip-body" aria-haspopup="dialog" (click)="openChip(f, $event)">
+          <strong>{{ chipLabel(f) }}</strong>
+          <span class="truncate">{{ chipText(f) }}</span>
+        </button>
+        <button
+          type="button"
+          class="fchip-x"
+          [attr.aria-label]="'EXECUTIONS.EXPLORER.REMOVE_FILTER' | translate: { column: chipLabel(f) }"
+          (click)="applyFilter(f.column, null)"
+        >
+          <hermes-icon name="x" [size]="12" />
+        </button>
+      </span>
+    }
+    <button type="button" class="link-btn small" (click)="clearFilters()">{{ 'EXECUTIONS.EXPLORER.CLEAR_FILTERS' | translate }}</button>
+  </div>
+}
+
+@if (selection().size) {
+  <div class="selection-bar" role="region" [attr.aria-label]="'EXECUTIONS.GRID.SELECTION' | translate">
+    <strong>{{ 'EXECUTIONS.GRID.SELECTED' | translate: { count: selection().size } }}</strong>
+    <button type="button" class="link-btn small" (click)="clearSelection()">{{ 'EXECUTIONS.GRID.CLEAR_SELECTION' | translate }}</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-primary btn-sm" (click)="judgeSelection()">
+      <hermes-icon name="check-circle" [size]="14" />
+      {{ 'EXECUTIONS.GRID.JUDGE_SELECTION' | translate }}
+    </button>
+  </div>
+}
+
+@if (error()) {
+  <div class="panel-error row" role="alert">
+    <hermes-icon name="alert-circle" [size]="16" />
+    <span>{{ error()! | translate }}</span>
+    <span class="spacer"></span>
+    @if (filters().length) {
+      <button type="button" class="btn btn-sm" (click)="clearFilters()">{{ 'EXECUTIONS.EXPLORER.CLEAR_FILTERS' | translate }}</button>
+    }
+    <button type="button" class="btn btn-sm" (click)="reload()">{{ 'COMMON.RETRY' | translate }}</button>
+  </div>
+} @else if (!page()) {
+  <!-- First load: the table's shape, not a spinner. -->
+  <div class="grid" aria-busy="true" [attr.aria-label]="'COMMON.LOADING' | translate">
+    <div class="scroller">
+      <table class="table skeleton">
+        <tbody>
+          @for (r of skeletonRows; track r) {
+            <tr>
+              @for (c of skeletonCols; track c) {
+                <td><span class="sk" [style.width.px]="c === 0 ? 14 : 48 + ((r * 7 + c * 13) % 5) * 18"></span></td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+} @else if (!rows().length) {
+  <div class="none">
+    <hermes-icon name="filter" [size]="22" />
+    <strong>{{ (narrowed() ? 'EXECUTIONS.EXPLORER.EMPTY_FILTERED_TITLE' : 'EXECUTIONS.GRID.EMPTY_TITLE') | translate }}</strong>
+    <p>{{ (narrowed() ? 'EXECUTIONS.EXPLORER.EMPTY_FILTERED' : 'EXECUTIONS.GRID.EMPTY') | translate }}</p>
+    @if (narrowed()) {
+      <button type="button" class="btn btn-sm" (click)="clearFilters()">{{ 'EXECUTIONS.EXPLORER.CLEAR_FILTERS' | translate }}</button>
+    }
+  </div>
+} @else {
+  <div class="grid" [class.busy]="loading()" [attr.aria-busy]="loading()">
+    @if (loading()) {
+      <div class="progress" aria-hidden="true"></div>
+    }
+    <div class="scroller">
+      <table class="table">
+        <thead>
+          <tr class="bands">
+            <th class="check" aria-hidden="true"></th>
+            @for (b of bands(); track $index) {
+              <th
+                [attr.colspan]="b.span"
+                class="band"
+                [class.key]="b.group === 'key'"
+                [class.group-start]="$index > 0 && b.group !== 'key'"
+                scope="colgroup"
+              >
+                {{ 'EXECUTIONS.EXPLORER.GROUP.' + b.group | translate }}
+              </th>
+            }
+          </tr>
+          <tr class="heads">
+            <th scope="col" class="check">
+              <input
+                type="checkbox"
+                [checked]="allPageSelected()"
+                [indeterminate]="somePageSelected()"
+                [disabled]="!pageJudgeable().length"
+                (change)="togglePage()"
+                [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate"
+              />
+            </th>
+            @for (c of shown(); track c.name; let i = $index) {
+              <th scope="col" [class]="cellClass(c, i)" [attr.aria-sort]="ariaSort(c.name)">
+                <div class="th">
+                  <button type="button" class="sort" [title]="c.name" (click)="toggleSort(c.name)">
+                    <span class="truncate">{{ label(c.name) }}</span>
+                    <hermes-icon class="sort-icon" [name]="ariaSort(c.name) === 'descending' ? 'arrow-down' : 'arrow-up'" [size]="12" />
+                  </button>
+                  @if (isFilterable(c)) {
+                    <button
+                      type="button"
+                      class="funnel"
+                      [class.on]="hasFilter(c.name)"
+                      [attr.aria-pressed]="hasFilter(c.name)"
+                      aria-haspopup="dialog"
+                      [attr.aria-label]="'EXECUTIONS.EXPLORER.FILTER' | translate: { column: label(c.name) }"
+                      (click)="openFilter(c, $event)"
+                    >
+                      <hermes-icon name="filter" [size]="12" />
+                    </button>
+                  }
+                </div>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track $index) {
+            <tr [class.selected]="isSelected(r)" (click)="judgeRow.emit(r)">
+              <td class="check" (click)="$event.stopPropagation()">
+                <input
+                  type="checkbox"
+                  [checked]="isSelected(r)"
+                  [disabled]="!judgeable(r)"
+                  (change)="toggleRow(r)"
+                  [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.identity_key }"
+                />
+              </td>
+              @for (c of shown(); track c.name; let i = $index) {
+                @let v = value(r, c);
+                <td [class]="cellClass(c, i)">
+                  @if (i === 0 && c.name === pinned()) {
+                    <button type="button" class="link-btn key-btn" (click)="$event.stopPropagation(); judgeRow.emit(r)">
+                      {{ v | formatCell }}
+                    </button>
+                  } @else {
+                    @switch (c.kind) {
+                      @case ('status') {
+                        <hermes-status-badge [status]="text(v) || r.control_status || 'pending'" />
+                      }
+                      @case ('disposition') {
+                        @if (r.disposition; as d) {
+                          <span class="chip" [class]="judgmentChip(d.judgment)" [title]="(d.author ?? '') + ' · ' + (d.date | hDate)">
+                            {{ 'DISPOSITION.J_' + d.judgment.toUpperCase() | translate }}
+                          </span>
+                        } @else if (r.control_status !== 'ok') {
+                          <span class="todo">{{ 'EXECUTIONS.EXPLORER.NOT_JUDGED' | translate }}</span>
+                        } @else {
+                          <span class="nil">—</span>
+                        }
+                      }
+                      @case ('number') {
+                        @let ratio = isConfidence(c) ? confidence(v) : null;
+                        @if (ratio !== null) {
+                          <span class="meter" [class.low]="ratio < 0.5" [title]="text(v)">
+                            <span class="meter-track"><span class="meter-fill" [style.width.%]="ratio * 100"></span></span>
+                            <span class="meter-val">{{ pct(ratio) }} %</span>
+                          </span>
+                        } @else if (asNumber(v) === null) {
+                          <span class="nil">—</span>
+                        } @else {
+                          <span [class.neg]="asNumber(v)! < 0">{{ asNumber(v) | hNumber }}</span>
+                        }
+                      }
+                      @case ('date') {
+                        @if (text(v)) {
+                          {{ text(v) | hDate }}
+                        } @else {
+                          <span class="nil">—</span>
+                        }
+                      }
+                      @case ('bool') {
+                        @if (v === null || v === undefined) {
+                          <span class="nil">—</span>
+                        } @else {
+                          <span class="flag" [class.yes]="v === true">{{ v | formatCell }}</span>
+                        }
+                      }
+                      @default {
+                        @if (!text(v)) {
+                          <span class="nil">—</span>
+                        } @else if (isTag(c)) {
+                          <span class="tag" [class.soft]="c.name === 'categorization_source'" [class.line]="c.name === 'submacro_category'" [title]="text(v)">{{ text(v) }}</span>
+                        } @else {
+                          <span class="truncate" [title]="text(v)">{{ text(v) }}</span>
+                        }
+                      }
+                    }
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <nav class="pager" [attr.aria-label]="'EXECUTIONS.GRID.PAGINATION' | translate">
+    <span class="range">
+      {{ 'EXECUTIONS.EXPLORER.RANGE' | translate: { from: (rangeStart() | hNumber), to: (rangeEnd() | hNumber), total: (total() | hNumber) } }}
+    </span>
+    <label class="page-size">
+      {{ 'EXECUTIONS.EXPLORER.PAGE_SIZE' | translate }}
+      <select class="input" [value]="pageSize()" (change)="setPageSize(+$any($event.target).value)">
+        @for (s of pageSizes; track s) {
+          <option [value]="s" [selected]="s === pageSize()">{{ s }}</option>
+        }
+      </select>
+    </label>
+    <span class="spacer"></span>
+    @if (pageCount() > 1) {
+      <button type="button" class="btn btn-sm btn-icon" [disabled]="pageIndex() === 0 || loading()" (click)="goTo(0)" [attr.aria-label]="'EXECUTIONS.EXPLORER.FIRST_PAGE' | translate">
+        <hermes-icon name="chevron-left" [size]="14" /><hermes-icon name="chevron-left" [size]="14" class="tight" />
+      </button>
+      <button type="button" class="btn btn-sm" [disabled]="pageIndex() === 0 || loading()" (click)="goTo(pageIndex() - 1)">
+        <hermes-icon name="chevron-left" [size]="14" />{{ 'COMMON.PREVIOUS' | translate }}
+      </button>
+      <span class="page-of">{{ 'COMMON.PAGE_OF' | translate: { page: (pageIndex() + 1 | hNumber), total: (pageCount() | hNumber) } }}</span>
+      <button type="button" class="btn btn-sm" [disabled]="pageIndex() >= pageCount() - 1 || loading()" (click)="goTo(pageIndex() + 1)">
+        {{ 'COMMON.NEXT' | translate }}<hermes-icon name="chevron-right" [size]="14" />
+      </button>
+      <button type="button" class="btn btn-sm btn-icon" [disabled]="pageIndex() >= pageCount() - 1 || loading()" (click)="goTo(pageCount() - 1)" [attr.aria-label]="'EXECUTIONS.EXPLORER.LAST_PAGE' | translate">
+        <hermes-icon name="chevron-right" [size]="14" /><hermes-icon name="chevron-right" [size]="14" class="tight" />
+      </button>
+    }
+  </nav>
+}
+
+<!-- One popover for every column filter and the column picker: in the top layer, never clipped by the table. -->
+<div #popover popover="auto" class="pop" (toggle)="onPopToggle($event)">
+  @if (pop(); as p) {
+    @if (p.kind === 'filter') {
+      <hermes-column-filter
+        [runId]="runId()"
+        [column]="p.column"
+        [label]="label(p.column.name)"
+        [current]="filterOf(p.column.name)"
+        [scope]="scope()"
+        (applied)="applyFilter(p.column.name, $event)"
+        (cancelled)="closePop()"
+      />
+    } @else {
+      <hermes-column-picker [columns]="catalog()" [overrides]="overrides()" [pinned]="pinned()" (changed)="setOverrides($event)" />
+    }
+  }
+</div>
+
+@if (batch(); as b) {
+  <hermes-batch-judge-dialog
+    [runId]="runId()"
+    [scope]="b.scope"
+    [count]="b.count"
+    [total]="b.total"
+    [chips]="b.chips"
+    (done)="onBatchDone()"
+    (closed)="batch.set(null)"
+  />
+}
