@@ -10,11 +10,14 @@ import {
   canReopenAnalysis,
   chunk,
   conflictDiff,
+  decisionPair,
   draftFromRow,
   effectiveCategories,
   filtersToParams,
   filtersToWire,
+  finalOrigin,
   jobPercent,
+  latestCccProposal,
   operatorOptions,
   originOf,
   rebaseDraft,
@@ -24,7 +27,7 @@ import {
   validateReopenReason,
   workflowRights,
 } from './categorization-evaluation-logic';
-import { AnalysisState, EMPTY_FILTERS, EvaluationRow } from './evaluation.model';
+import { AnalysisState, EMPTY_FILTERS, EvaluationRow, WorkflowRow } from './evaluation.model';
 
 function row(over: Partial<EvaluationRow> = {}): EvaluationRow {
   return {
@@ -149,9 +152,11 @@ describe('draftFromRow', () => {
   it('pre-fills the CC&C proposal with the effective pair when none was proposed', () => {
     expect(draftFromRow(row(), 'ccc')).toMatchObject({ macro: 'Accruals', submacro: 'Accrued expenses', reason: '' });
   });
-  it('shows DATR its own box but the reference pair', () => {
+  it('shows DATR the Hermès / DATR proposal, never the CC&C one', () => {
     const r = row({ business_macro: 'Provisions', business_submacro: 'Litigation provision', datr_reason: 'checked' });
-    expect(draftFromRow(r, 'datr')).toMatchObject({ macro: 'Provisions', submacro: 'Litigation provision', reason: 'checked' });
+    expect(draftFromRow(r, 'datr')).toMatchObject({ macro: 'Accruals', submacro: 'Accrued expenses', reason: 'checked' });
+    const edited = row({ datr_macro: 'Recharges', datr_submacro: 'Intercompany' });
+    expect(draftFromRow(edited, 'datr')).toMatchObject({ macro: 'Recharges', submacro: 'Intercompany' });
   });
 });
 
@@ -214,14 +219,21 @@ describe('buildPatch', () => {
     const d = { ...draftFromRow(r, 'ccc'), reason: '  ', comment_code: '' };
     expect(buildPatch(d, r, 'ccc')).toEqual({ expected_version: 0, as_profile: 'ccc', reason: null, comment_code: null });
   });
-  it('builds DATR patches with status and DATR fields', () => {
+  it('builds DATR patches with status and DATR fields, the pair always explicit', () => {
     const d = { ...draftFromRow(row(), 'datr'), status: 'accepted' as const, reason: 'OK after review' };
     expect(buildPatch(d, row(), 'datr')).toEqual({
       expected_version: 0,
       as_profile: 'datr',
       status: 'accepted',
       reason: 'OK after review',
+      macro: 'Accruals',
+      submacro: 'Accrued expenses',
     });
+  });
+  it('keeps the DATR pair even when a CC&C proposal is the effective pair', () => {
+    const r = row({ status: 'to_follow', business_macro: 'Provisions', business_submacro: 'Litigation provision' });
+    const d = { ...draftFromRow(r, 'datr'), ticket_link: 'KURE-12' };
+    expect(buildPatch(d, r, 'datr')).toMatchObject({ macro: 'Accruals', submacro: 'Accrued expenses', ticket_link: 'KURE-12' });
   });
 });
 
@@ -315,5 +327,47 @@ describe('files and jobs', () => {
     expect(jobPercent({ total: 0, processed: 0, status: 'queued' })).toBe(0);
     expect(jobPercent({ total: 300, processed: 100, status: 'running' })).toBe(33);
     expect(jobPercent({ total: 300, processed: 100, status: 'succeeded' })).toBe(100);
+  });
+});
+
+describe('final values and history', () => {
+  const wf = (decision: WorkflowRow['decision']): WorkflowRow => ({
+    run_id: 'R1',
+    row_uid: 'u1',
+    workflow_state: 'validee',
+    decision,
+    decided_by_name: 'Inès Moreau',
+    decided_at: '2026-12-17T17:38:00',
+    author_name: null,
+  });
+  const accepted = (over: Partial<EvaluationRow> = {}) =>
+    row({ status: 'accepted', final_macro: 'Provisions', final_submacro: 'Litigation provision', ...over });
+
+  it('has no origin before validation', () => {
+    expect(finalOrigin(row(), null)).toBeNull();
+  });
+  it('takes the origin from the DATR decision', () => {
+    expect(finalOrigin(accepted(), wf('ccc'))).toBe('ccc');
+    expect(finalOrigin(accepted(), wf('app'))).toBe('datr');
+  });
+  it('falls back on comparing the pairs when the decision is unknown', () => {
+    const ccc = accepted({ business_macro: 'Provisions', business_submacro: 'Litigation provision' });
+    expect(finalOrigin(ccc, null)).toBe('ccc');
+    expect(finalOrigin(accepted({ datr_macro: 'Provisions', datr_submacro: 'Litigation provision' }), null)).toBe('datr');
+  });
+  it('gives the pair each decision would make final', () => {
+    const r = row({ business_macro: 'Provisions', business_submacro: 'Litigation provision', datr_macro: 'Recharges' });
+    expect(decisionPair(r, 'ccc')).toEqual(['Provisions', 'Litigation provision']);
+    expect(decisionPair(r, 'app')).toEqual(['Recharges', 'Accrued expenses']);
+    expect(decisionPair(row(), 'app')).toEqual(['Accruals', 'Accrued expenses']);
+  });
+  it('finds the latest CC&C proposal in the history', () => {
+    expect(latestCccProposal([])).toBeNull();
+    const history = [
+      { kind: 'proposition_ccc', actor: 'a', actor_name: 'Léa Bernard', at: '2026-12-01T09:00:00' },
+      { kind: 'revision', actor: 'b', at: '2026-12-02T09:00:00' },
+      { kind: 'proposition_ccc', actor: 'c', actor_name: 'Hugo Martin', at: '2026-12-03T09:00:00' },
+    ];
+    expect(latestCccProposal(history)).toEqual({ at: '2026-12-03T09:00:00', name: 'Hugo Martin' });
   });
 });

@@ -108,6 +108,22 @@ export interface WorkflowRow {
   author_name: string | null;
 }
 
+/** GET /{row_uid}/revisions: saved versions and workflow events of one row, oldest first. */
+export interface RevisionItem {
+  /** `revision` for a saved version, otherwise the workflow event (proposition_ccc, decision_ccc, decision_app, decision_datr…). */
+  kind: string;
+  at: string;
+  version?: number | null;
+  actor: string;
+  actor_name?: string | null;
+  actor_profile?: string | null;
+  business_macro?: string | null;
+  business_submacro?: string | null;
+  reason?: string | null;
+  status?: string | null;
+  detail?: Record<string, unknown> | null;
+}
+
 export interface EvaluationFilters {
   status: EvaluationStatus | null;
   categories_modified: boolean | null;

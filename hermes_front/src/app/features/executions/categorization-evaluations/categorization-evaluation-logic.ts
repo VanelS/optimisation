@@ -18,8 +18,10 @@ import {
   EvaluationStatus,
   JobStatus,
   OperatorOption,
+  RevisionItem,
   WireFilters,
   WorkflowDecision,
+  WorkflowRow,
   WorkflowState,
 } from './evaluation.model';
 
@@ -99,6 +101,28 @@ export function workflowRights(
   };
 }
 
+/** Which proposal the final values came from: the DATR decision when known, otherwise by comparing the pairs. */
+export function finalOrigin(row: EvaluationRow, workflow: WorkflowRow | null): 'ccc' | 'datr' | null {
+  if (row.status !== 'accepted' || (row.final_macro == null && row.final_submacro == null)) return null;
+  if (workflow?.decision === 'ccc') return 'ccc';
+  if (workflow?.decision === 'app') return 'datr';
+  const ccc = text(row.business_macro) !== null || text(row.business_submacro) !== null;
+  return ccc && row.final_macro === row.business_macro && row.final_submacro === row.business_submacro ? 'ccc' : 'datr';
+}
+
+/** The pair a DATR decision would make final, as the server's _decision_state computes it. */
+export function decisionPair(row: EvaluationRow, decision: 'ccc' | 'app'): [string | null, string | null] {
+  return decision === 'ccc'
+    ? [text(row.business_macro) ?? row.initial_macro, text(row.business_submacro) ?? row.initial_submacro]
+    : [text(row.datr_macro) ?? row.initial_macro, text(row.datr_submacro) ?? row.initial_submacro];
+}
+
+/** Latest CC&C proposal of the row's history: who and when (the evaluation row carries only the email). */
+export function latestCccProposal(history: RevisionItem[]): { at: string; name: string | null } | null {
+  const last = [...history].reverse().find((h) => h.kind === 'proposition_ccc');
+  return last ? { at: last.at, name: last.actor_name ?? null } : null;
+}
+
 /** Closing and reopening belong to DATR, the validating profile. */
 export function canCloseAnalysis(analysis: AnalysisState | null, actor: Actor): boolean {
   return !!analysis && analysis.status === 'ouverte' && actor.isDatr;
@@ -140,10 +164,11 @@ export function draftFromRow(row: EvaluationRow, profile: ActingProfile): Evalua
       ticket_link: row.ticket_link ?? '',
     };
   }
+  // DATR edits the Hermès / DATR proposal: its own pair once saved, the application pair before.
   return {
     status: row.status,
-    macro: macro ?? '',
-    submacro: submacro ?? '',
+    macro: text(row.datr_macro) ?? row.initial_macro ?? '',
+    submacro: text(row.datr_submacro) ?? row.initial_submacro ?? '',
     reason: row.datr_reason ?? '',
     comment_code: row.datr_comment_code ?? '',
     ticket_link: row.ticket_link ?? '',
@@ -171,7 +196,8 @@ export function validateDraft(draft: EvaluationDraft, row: EvaluationRow, profil
   if (draft.ticket_link.trim().length > TICKET_LINK_MAX) errors.ticket_link = 'TICKET_TOO_LONG';
   else if (hasControlChars(draft.ticket_link)) errors.ticket_link = 'TICKET_PLAIN_TEXT';
 
-  const [refMacro] = effectiveCategories(row, row.initial_macro, row.initial_submacro);
+  const [refMacro] =
+    profile === 'datr' ? [text(draftFromRow(row, 'datr').macro)] : effectiveCategories(row, row.initial_macro, row.initial_submacro);
   const [macro, submacro] = resultingPair(draft, row, profile);
   // The server requires an explicit submacro whenever the effective macro changes.
   if (macro !== refMacro && !text(draft.submacro)) errors.submacro ??= 'SUBMACRO_REQUIRED';
@@ -205,12 +231,12 @@ export function buildPatch(
   }
   const d: DatrChanges = {};
   if (draft.status !== base.status) d.status = draft.status;
-  if (macroChanged) d.macro = text(draft.macro);
-  if (submacroChanged) d.submacro = text(draft.submacro);
   if (!same(draft.reason, base.reason)) d.reason = text(draft.reason);
   if (draft.comment_code !== base.comment_code) d.comment_code = draft.comment_code || null;
   if (!same(draft.ticket_link, base.ticket_link)) d.ticket_link = text(draft.ticket_link);
-  return Object.keys(d).length ? { expected_version: row.version, as_profile: profile, ...d } : null;
+  if (!macroChanged && !submacroChanged && !Object.keys(d).length) return null;
+  // The pair always travels: without it the server falls back on the effective pair, which may be the CC&C proposal.
+  return { expected_version: row.version, as_profile: profile, ...d, macro: text(draft.macro), submacro: text(draft.submacro) };
 }
 
 // ---------- 409 conflict ----------

@@ -54,13 +54,15 @@
     },
     "FIELDS": {
       "MACRO": "Macro category",
-      "SUBMACRO": "Sub-category",
+      "SUBMACRO": "Sub-macro category",
       "NONE": "— None —",
-      "STATUS": "Status",
-      "COMMENT": "Comment",
-      "TICKET": "Ticket link",
+      "STATUS": "State",
+      "COMMENT": "Standard comment",
+      "TICKET": "KURE ticket link",
       "REASON": "Reason",
-      "REASON_OPTIONAL": "Reason (optional)"
+      "REASON_OPTIONAL": "Reason (optional)",
+      "FINAL_MACRO": "Final macro",
+      "FINAL_SUBMACRO": "Final sub-macro"
     },
     "FILTERS": {
       "ORIGIN": "Origin",
@@ -104,8 +106,8 @@
     "DECISIONS": {
       "CCC": "Validate the CC&C proposal",
       "CCC_HINT": "The CC&C category becomes final. Only rows proposed by CC&C.",
-      "APP": "Keep the application category",
-      "APP_HINT": "The category computed by the run becomes final.",
+      "APP": "Validate the Hermès / DATR proposal",
+      "APP_HINT": "The DATR proposal, or failing that the application's, becomes final.",
       "RETURN": "Return to CC&C",
       "RETURN_HINT": "Sends the proposal back for another review."
     },
@@ -221,8 +223,8 @@
       "CONFLICT": "The analysis changed meanwhile. Its current state is shown."
     },
     "PANEL": {
-      "EYEBROW": "Evaluation",
-      "TITLE": "Entry",
+      "EYEBROW": "Category evaluation",
+      "TITLE": "Analyse the entry",
       "ENTRY": "Entry",
       "APPLICATION": "Application proposal",
       "NO_PROPOSAL": "No detail available for the application proposal.",
@@ -245,7 +247,7 @@
         "NO_PROFILE": "You need the CC&C or DATR profile to evaluate rows."
       },
       "WORKFLOW": "Workflow decision",
-      "DECIDE_SAVE_FIRST": "Save or reset your changes before deciding.",
+      "DECIDE_SAVE_FIRST": "Save or reset your changes before returning the row.",
       "OWN_PROPOSAL": "You made this proposal: another DATR must validate it.",
       "NO_DECISION": "No decision is possible on this row in its current state.",
       "DECISION_CONFLICT": "The row changed meanwhile and this decision no longer applies.",
@@ -266,7 +268,36 @@
       "SUBMACRO_BY": "Sub-macro found by",
       "FINAL_COMMENT": "Final comment",
       "SAVE_NEXT": "Save and go to the next one",
-      "NEXT": "Next entry"
+      "NEXT": "Next entry",
+      "PROPOSALS": "Proposals",
+      "APP_DATR_BOX": "Hermès / DATR proposal",
+      "DATR_MODIFIED": "Changed by DATR",
+      "DRAFT_PENDING": "Being edited",
+      "MODIFIED_BY": "Changed by",
+      "ON": "On",
+      "NOT_SAVED": "Not saved yet",
+      "INITIAL_APP": "Initial application proposal",
+      "FINAL_BOX": "Final values",
+      "VALIDATED": "Validated",
+      "FINAL_ORIGIN": "Proposal kept",
+      "ORIGIN": {
+        "CCC": "CC&C proposal",
+        "DATR": "Hermès / DATR proposal"
+      },
+      "VALIDATED_BY": "Validated by",
+      "NOT_VALIDATED": "DATR has not validated a proposal yet.",
+      "FORM_TITLE": "Proposal",
+      "EDITED": "Changed by you",
+      "FILLS_CCC": "What you enter fills the CC&C proposal.",
+      "FILLS_DATR": "What you enter fills the Hermès / DATR proposal.",
+      "VERSION": "version {{n}}",
+      "NEVER_SAVED": "never saved",
+      "VALIDATE_TITLE": "DATR validation",
+      "VALIDATE_LEAD": "Choose the proposal that becomes the final value.",
+      "ALREADY_VALIDATED": "This row is validated: its final values are frozen.",
+      "NO_CCC": "No CC&C proposal to validate",
+      "SAVE_BEFORE_DECIDE": "Your changes will be saved before the validation.",
+      "DECISION_REASON": "Validation comment (required to return to CC&C)"
     },
     "CONFLICT": {
       "LEAD": "{{name}} saved this row first (version {{version}}). Compare before saving.",

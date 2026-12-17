@@ -227,10 +227,30 @@ de toucher à quoi que ce soit :
 | `GET …/operators` | — | `{operators: [{operator_id, operator_name}], my_operator_id}` |
 | `GET …/summary` | — | `{total, counts: {new,accepted,rejected,to_follow}, evaluated_count, modified_evaluated_count, modified_rate}` |
 | `GET …/{row_uid}`, `GET …/{row_uid}/workflow`, `GET …/{row_uid}/application-proposal` | — | `EvaluationRow`, `{workflow_state, decision, decided_by_name, decided_at, author_name}`, `{entry_key, rationale, macro_category, submacro_category, macro_resolved_by, submacro_resolved_by, available}` |
-| `PATCH …/{row_uid}` | `{expected_version, as_profile: "ccc"|"datr", …champs plats}` | `EvaluationRow` |
+| `GET …/{row_uid}/revisions` | — | `[{kind, at, version?, actor, actor_name?, actor_profile?, detail?}]`, le plus ancien d'abord ; la fenêtre d'analyse y lit la date et l'auteur de la dernière proposition CC&C (`kind = "proposition_ccc"`). Si la route manque, la fenêtre affiche « — » à la place de la date, sans erreur |
+| `PATCH …/{row_uid}` | `{expected_version, as_profile: "ccc"|"datr", …champs plats}` ; en DATR, `macro` ET `submacro` partent toujours ensemble (sinon le back reprendrait le couple effectif, qui peut être celui du CC&C) | `EvaluationRow` |
 | `POST …/bulk` (≤ 100 cibles, le front découpe en tranches) | `{targets: [{row_uid, expected_version}], business_macro, business_submacro, reason?, comment_code?, ticket_link?}` | `{run_id, rows}` |
-| `POST …/decisions/bulk` (≤ 100) | `{targets: [{row_uid}], decision: ccc|app|return, reason}` | `{run_id, row_uids, decision}` |
+| `POST …/decisions/bulk` (≤ 100) | `{targets: [{row_uid}], decision: ccc|app|return, reason}` ; `ccc` = la proposition CC&C devient définitive, `app` = la proposition Hermès / DATR (le couple DATR, à défaut celui de l'application), `return` exige un motif | `{run_id, row_uids, decision}` ; le front relit ensuite `final_macro`, `final_submacro`, `final_comment`, `validated_by`, `validated_at` |
 | `POST …/bulk-by-filter`, `POST …/decisions/bulk-by-filter` | `{filters: {status, categories_modified, origins, operator_id, column_filters?}, expected_count, …}` | `BulkJob` (202) ; 409 `{code: "categorization_bulk_selection_changed", expected, actual}` ou `{code: "categorization_bulk_job_active", job_id}` |
+
+### La fenêtre « Analyser l'entrée » (`evaluation-panel.*`)
+
+Elle reprend la disposition de mon application actuelle : boîte de dialogue native (`<dialog>` + `showModal()`),
+à gauche l'écriture puis trois blocs, à droite le formulaire « Proposition » puis la validation DATR.
+- **Proposition Hermès / DATR** : la saisie du DATR (macro, sous-macro, motif, commentaire standard, lien ticket KURE,
+  modifiée par, le). Sous elle, **la proposition initiale de l'application reste toujours visible** (macro,
+  sous-macro, rationnel, trouvée par) : c'est la trace d'audit, ne la supprime pas en fusionnant.
+- **Proposition CC&C** : mêmes champs, plus « proposée par » (nom et e-mail) et « le » (date de `/revisions`).
+- **Valeurs définitives** : macro, sous-macro, commentaire définitif, proposition retenue (CC&C ou Hermès / DATR,
+  d'après `decision` du workflow), validée par, le.
+- Le profil choisit le bloc rempli : CC&C → bloc CC&C, DATR → bloc Hermès / DATR. Pendant la saisie, le bloc visé
+  affiche déjà les valeurs, avec la pastille « Saisie en cours ».
+- **Validation DATR** : deux boutons, « Valider la proposition Hermès / DATR » (`app`) et « Valider la proposition
+  CC&C » (`ccc`, grisé sans proposition CC&C), chacun affichant le couple qu'il rendra définitif. Une saisie non
+  enregistrée est enregistrée d'abord, puis la décision part. « Renvoyer à CC&C » demande un commentaire.
+- Le lien ticket KURE est UN champ partagé entre CC&C et DATR dans le back : une saisie DATR remplace celle du
+  CC&C. Le bloc CC&C ne l'affiche que si le CC&C a réellement proposé quelque chose. Ne crée pas de second champ sans
+  mon accord (il faudrait une migration).
 
 Règle métier demandée : le DATR fait tout ce que fait le CC&C (modifier le couple macro / sous-macro, en ligne, par
 lot, par lot filtré, par import) et, en plus, valide la proposition CC&C et clôture l'analyse. Sur la branche, `/bulk`,
@@ -251,6 +271,9 @@ Front :
    montant, tri, choix des colonnes, « Juger le lot » ; bloc « Artefacts » (Excel et CSV en vue, le reste replié) ;
    « Lignes › Catégorisation » : filtre d'origine, « Sélectionner les N lignes filtrées », « Analyser les N lignes »,
    « Évaluer » sur une ligne puis « Entrée suivante » ; « Évaluation des catégories » : mêmes gestes, en CC&C et en DATR.
+   Dans la fenêtre d'analyse : saisie CC&C (le bloc CC&C se remplit en direct), bascule DATR, saisie DATR puis
+   « Valider la proposition CC&C » ; sur une ligne nouvelle, saisie DATR puis « Valider la proposition Hermès / DATR »
+   en un clic (enregistrement puis validation), et contrôle des valeurs définitives (origine, validée par, le).
 3. Contre le back local : les mêmes gestes sur un vrai run d'écritures manuelles, un run `od_data_generation` et un
    run `section_setting`.
 

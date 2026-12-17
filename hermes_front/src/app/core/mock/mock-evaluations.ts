@@ -1,5 +1,6 @@
 import {
   canDecide,
+  decisionPair,
   effectiveCategories,
 } from '../../features/executions/categorization-evaluations/categorization-evaluation-logic';
 import type {
@@ -13,6 +14,7 @@ import type {
   ImportChange,
   EvaluationRow,
   ImportError,
+  RevisionItem,
   TaxonomyMacro,
   WorkflowDecision,
   WorkflowState,
@@ -41,6 +43,7 @@ interface MockRow extends Omit<EvaluationRow, 'macro_origin' | 'submacro_origin'
   decision: 'ccc' | 'app' | null;
   proposed_by: string | null;
   proposed_by_name: string | null;
+  proposed_at: string | null;
   decided_by_name: string | null;
   decided_at: string | null;
 }
@@ -296,6 +299,7 @@ function buildRows(runId: string, count: number): MockRow[] {
       decision: null,
       proposed_by: null,
       proposed_by_name: null,
+      proposed_at: null,
       decided_by_name: null,
       decided_at: null,
     };
@@ -317,6 +321,7 @@ function buildRows(runId: string, count: number): MockRow[] {
         workflow_state: 'proposee_ccc',
         proposed_by: proposer,
         proposed_by_name: nameOf(proposer),
+        proposed_at: stamp,
       });
     } else if (s >= 0.8 && s < 0.92 && row.initial_macro && row.initial_submacro) {
       Object.assign(row, {
@@ -406,6 +411,7 @@ function applyCcc(row: MockRow, patch: CccChanges & { status?: string }): void {
     decided_at: null,
     proposed_by: ME,
     proposed_by_name: ME_NAME,
+    proposed_at: now(),
   });
 }
 
@@ -451,20 +457,18 @@ function applyDatr(row: MockRow, patch: DatrChanges): void {
   });
 }
 
-function applyDecision(row: MockRow, decision: WorkflowDecision, reason: string | null): void {
+function applyDecision(row: MockRow, decision: WorkflowDecision, _reason: string | null): void {
   const stamp = now();
   if (decision === 'return') {
-    Object.assign(row, { workflow_state: 'a_traiter', decision: null, decided_by_name: null, decided_at: null });
+    Object.assign(row, { status: 'new', workflow_state: 'a_traiter', decision: null, decided_by_name: null, decided_at: null });
   } else {
-    const [macro, submacro] =
-      decision === 'ccc'
-        ? effectiveCategories(row, row.initial_macro, row.initial_submacro)
-        : [row.initial_macro, row.initial_submacro];
+    // _decision_state: the CC&C pair, or the DATR pair, each falling back on the application pair.
+    const [macro, submacro] = decisionPair(row, decision);
     Object.assign(row, {
       status: 'accepted',
       final_macro: macro,
       final_submacro: submacro,
-      final_comment: reason,
+      final_comment: decision === 'ccc' ? row.reason : row.datr_reason,
       validated_by: ME_NAME,
       validated_at: stamp,
       workflow_state: 'validee',
@@ -484,6 +488,24 @@ function bump(row: MockRow, author = ME_NAME): void {
 }
 
 const ACTOR = { isCcc: true, isDatr: true, id: ME };
+
+/** workflow.revisions(): the last saved version and the workflow events the mock row remembers, oldest first. */
+function revisions(r: MockRow): RevisionItem[] {
+  const items: RevisionItem[] = [];
+  if (r.version && r.updated_at) items.push({ kind: 'revision', version: r.version, actor: r.author ?? ME, at: r.updated_at });
+  if (r.proposed_by)
+    items.push({
+      kind: 'proposition_ccc',
+      actor: r.proposed_by,
+      actor_name: r.proposed_by_name,
+      actor_profile: 'ccc',
+      at: r.proposed_at ?? r.updated_at ?? now(),
+      detail: { email: r.proposed_by },
+    });
+  if (r.decision && r.decided_at)
+    items.push({ kind: `decision_${r.decision}`, actor: ME, actor_name: r.decided_by_name, actor_profile: 'datr', at: r.decided_at });
+  return items.sort((a, b) => a.at.localeCompare(b.at));
+}
 const closed = (s: RunStore) => s.analysis.status === 'cloturee';
 const CLOSED = () => fail(409, 'categorization_analysis.closed');
 
@@ -881,6 +903,14 @@ export const evaluationsMocks: MockRoute[] = [
     handle: withStore((s, { params }) => {
       const r = findRow(s, params[1]);
       return r ? proposal(r) : fail(404, 'row not found');
+    }),
+  },
+  {
+    method: 'GET',
+    path: route(String.raw`\/([^/]+)\/revisions`),
+    handle: withStore((s, { params }) => {
+      const r = findRow(s, params[1]);
+      return r ? revisions(r) : fail(404, 'row not found');
     }),
   },
   {

@@ -54,13 +54,15 @@
     },
     "FIELDS": {
       "MACRO": "Macro-catégorie",
-      "SUBMACRO": "Sous-catégorie",
+      "SUBMACRO": "Sous-macro-catégorie",
       "NONE": "— Aucune —",
-      "STATUS": "Statut",
-      "COMMENT": "Commentaire",
-      "TICKET": "Lien du ticket",
+      "STATUS": "État",
+      "COMMENT": "Commentaire standard",
+      "TICKET": "Lien ticket KURE",
       "REASON": "Motif",
-      "REASON_OPTIONAL": "Motif (facultatif)"
+      "REASON_OPTIONAL": "Motif (facultatif)",
+      "FINAL_MACRO": "Macro définitive",
+      "FINAL_SUBMACRO": "Sous-macro définitive"
     },
     "FILTERS": {
       "ORIGIN": "Origine",
@@ -104,8 +106,8 @@
     "DECISIONS": {
       "CCC": "Valider la proposition CC&C",
       "CCC_HINT": "La catégorie CC&C devient définitive. Uniquement les lignes proposées par CC&C.",
-      "APP": "Conserver la catégorie de l’application",
-      "APP_HINT": "La catégorie calculée par l’exécution devient définitive.",
+      "APP": "Valider la proposition Hermès / DATR",
+      "APP_HINT": "La proposition DATR, ou à défaut celle de l’application, devient définitive.",
       "RETURN": "Renvoyer à CC&C",
       "RETURN_HINT": "Renvoie la proposition pour une nouvelle revue."
     },
@@ -221,8 +223,8 @@
       "CONFLICT": "L’analyse a changé entre-temps. Son état actuel est affiché."
     },
     "PANEL": {
-      "EYEBROW": "Évaluation",
-      "TITLE": "Écriture",
+      "EYEBROW": "Évaluation des catégories",
+      "TITLE": "Analyser l’entrée",
       "ENTRY": "Écriture",
       "APPLICATION": "Proposition de l’application",
       "NO_PROPOSAL": "Aucun détail disponible sur la proposition de l’application.",
@@ -245,7 +247,7 @@
         "NO_PROFILE": "Le profil CC&C ou DATR est nécessaire pour évaluer des lignes."
       },
       "WORKFLOW": "Décision de workflow",
-      "DECIDE_SAVE_FIRST": "Enregistrez ou réinitialisez vos modifications avant de décider.",
+      "DECIDE_SAVE_FIRST": "Enregistrez ou réinitialisez votre saisie avant de renvoyer la ligne.",
       "OWN_PROPOSAL": "Vous avez fait cette proposition : un autre DATR doit la valider.",
       "NO_DECISION": "Aucune décision n’est possible sur cette ligne dans son état actuel.",
       "DECISION_CONFLICT": "La ligne a changé entre-temps et cette décision ne s’applique plus.",
@@ -261,12 +263,41 @@
       "FORBIDDEN": "Votre profil ne permet pas cette modification.",
       "ENTRY_FROM_LINES": "Ouvrez la ligne depuis le tableau « Lignes › Catégorisation » pour voir le montant, le compte, l'event code et le commentaire de l'écriture.",
       "ALL_COLUMNS": "Toutes les colonnes ({{count}} de plus)",
-      "RATIONALE": "Justification",
+      "RATIONALE": "Rationnel",
       "MACRO_BY": "Macro trouvée par",
       "SUBMACRO_BY": "Sous-macro trouvée par",
       "FINAL_COMMENT": "Commentaire définitif",
       "SAVE_NEXT": "Enregistrer et passer à la suivante",
-      "NEXT": "Entrée suivante"
+      "NEXT": "Entrée suivante",
+      "PROPOSALS": "Propositions",
+      "APP_DATR_BOX": "Proposition Hermès / DATR",
+      "DATR_MODIFIED": "Modifiée par DATR",
+      "DRAFT_PENDING": "Saisie en cours",
+      "MODIFIED_BY": "Modifiée par",
+      "ON": "Le",
+      "NOT_SAVED": "Pas encore enregistrée",
+      "INITIAL_APP": "Proposition initiale de l’application",
+      "FINAL_BOX": "Valeurs définitives",
+      "VALIDATED": "Validée",
+      "FINAL_ORIGIN": "Proposition retenue",
+      "ORIGIN": {
+        "CCC": "Proposition CC&C",
+        "DATR": "Proposition Hermès / DATR"
+      },
+      "VALIDATED_BY": "Validée par",
+      "NOT_VALIDATED": "Le DATR n’a pas encore validé de proposition.",
+      "FORM_TITLE": "Proposition",
+      "EDITED": "Modifiée par vous",
+      "FILLS_CCC": "Votre saisie remplit la proposition CC&C.",
+      "FILLS_DATR": "Votre saisie remplit la proposition Hermès / DATR.",
+      "VERSION": "version {{n}}",
+      "NEVER_SAVED": "jamais enregistrée",
+      "VALIDATE_TITLE": "Validation DATR",
+      "VALIDATE_LEAD": "Choisissez la proposition qui devient la valeur définitive.",
+      "ALREADY_VALIDATED": "Cette ligne est validée : ses valeurs définitives sont figées.",
+      "NO_CCC": "Aucune proposition CC&C à valider",
+      "SAVE_BEFORE_DECIDE": "Votre saisie sera enregistrée avant la validation.",
+      "DECISION_REASON": "Commentaire de validation (obligatoire pour renvoyer à CC&C)"
     },
     "CONFLICT": {
       "LEAD": "{{name}} a enregistré cette ligne avant vous (version {{version}}). Comparez avant d’enregistrer.",
