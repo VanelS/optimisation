@@ -6,15 +6,23 @@
 import {
   ActingProfile,
   AnalysisState,
+  CccBulkFields,
   CccChanges,
   DatrChanges,
   EvaluationFilters,
+  EvaluationOperators,
+  EvaluationOrigin,
   EvaluationPatch,
   EvaluationRow,
   EvaluationState,
   EvaluationStatus,
   JobStatus,
+  OperatorOption,
+  RevisionItem,
+  WireFilters,
   WorkflowDecision,
+  WorkflowRow,
+  WorkflowState,
 } from './evaluation.model';
 
 export const CATEGORY_MAX = 200;
@@ -25,9 +33,11 @@ export const IMPORT_MAX_BYTES = 64 * 1024 * 1024;
 export interface Actor {
   isCcc: boolean;
   isDatr: boolean;
-  /** Identity compared with `proposed_by` (the server refuses deciding one's own proposal). */
   id: string | null;
 }
+
+/** DATR can do everything CC&C does (change the categories), plus validate and close the analysis. */
+export const canEditCategories = (actor: Actor): boolean => actor.isCcc || actor.isDatr;
 
 const text = (v: string | null | undefined): string | null => {
   const t = (v ?? '').trim();
@@ -58,18 +68,18 @@ export interface WorkflowRights {
   blockedBy: 'closed' | 'frozen' | 'no_profile' | null;
 }
 
-/** Mirrors decide(): wrong workflow state, or deciding on one's own CC&C proposal. */
-export function canDecide(row: EvaluationRow, decision: WorkflowDecision, actor: Actor): boolean {
-  if (!actor.isDatr) return false;
-  const state = row.workflow_state;
-  const wrongState =
-    ((decision === 'ccc' || decision === 'return') && state !== 'proposee_ccc') ||
-    (decision === 'app' && state === 'validee');
-  const ownProposal = decision !== 'return' && row.proposed_by !== null && row.proposed_by === actor.id;
-  return !wrongState && !ownProposal;
+/** Mirrors decide(): a CC&C proposal can be validated or returned, any row not yet validated can keep the application pair. */
+export function canDecide(state: WorkflowState | null, decision: WorkflowDecision, actor: Actor): boolean {
+  if (!actor.isDatr || !state) return false;
+  return decision === 'app' ? state !== 'validee' : state === 'proposee_ccc';
 }
 
-export function workflowRights(row: EvaluationRow, actor: Actor, analysisClosed: boolean): WorkflowRights {
+export function workflowRights(
+  row: EvaluationRow,
+  state: WorkflowState | null,
+  actor: Actor,
+  analysisClosed: boolean,
+): WorkflowRights {
   const none: WorkflowRights = {
     canPropose: false,
     canEditDatr: false,
@@ -84,11 +94,33 @@ export function workflowRights(row: EvaluationRow, actor: Actor, analysisClosed:
   return {
     canPropose: actor.isCcc && !frozen,
     canEditDatr: actor.isDatr && !frozen,
-    canValidateCcc: canDecide(row, 'ccc', actor),
-    canKeepApplication: canDecide(row, 'app', actor),
-    canReturn: canDecide(row, 'return', actor),
+    canValidateCcc: canDecide(state, 'ccc', actor),
+    canKeepApplication: canDecide(state, 'app', actor),
+    canReturn: canDecide(state, 'return', actor),
     blockedBy: frozen ? 'frozen' : null,
   };
+}
+
+/** Which proposal the final values came from: the DATR decision when known, otherwise by comparing the pairs. */
+export function finalOrigin(row: EvaluationRow, workflow: WorkflowRow | null): 'ccc' | 'datr' | null {
+  if (row.status !== 'accepted' || (row.final_macro == null && row.final_submacro == null)) return null;
+  if (workflow?.decision === 'ccc') return 'ccc';
+  if (workflow?.decision === 'app') return 'datr';
+  const ccc = text(row.business_macro) !== null || text(row.business_submacro) !== null;
+  return ccc && row.final_macro === row.business_macro && row.final_submacro === row.business_submacro ? 'ccc' : 'datr';
+}
+
+/** The pair a DATR decision would make final, as the server's _decision_state computes it. */
+export function decisionPair(row: EvaluationRow, decision: 'ccc' | 'app'): [string | null, string | null] {
+  return decision === 'ccc'
+    ? [text(row.business_macro) ?? row.initial_macro, text(row.business_submacro) ?? row.initial_submacro]
+    : [text(row.datr_macro) ?? row.initial_macro, text(row.datr_submacro) ?? row.initial_submacro];
+}
+
+/** Latest CC&C proposal of the row's history: who and when (the evaluation row carries only the email). */
+export function latestCccProposal(history: RevisionItem[]): { at: string; name: string | null } | null {
+  const last = [...history].reverse().find((h) => h.kind === 'proposition_ccc');
+  return last ? { at: last.at, name: last.actor_name ?? null } : null;
 }
 
 /** Closing and reopening belong to DATR, the validating profile. */
@@ -132,13 +164,14 @@ export function draftFromRow(row: EvaluationRow, profile: ActingProfile): Evalua
       ticket_link: row.ticket_link ?? '',
     };
   }
+  // DATR edits the Hermès / DATR proposal: its own pair once saved, the application pair before.
   return {
     status: row.status,
-    macro: macro ?? '',
-    submacro: submacro ?? '',
+    macro: text(row.datr_macro) ?? row.initial_macro ?? '',
+    submacro: text(row.datr_submacro) ?? row.initial_submacro ?? '',
     reason: row.datr_reason ?? '',
     comment_code: row.datr_comment_code ?? '',
-    ticket_link: row.ticket_link ?? '',
+    ticket_link: row.datr_ticket_link ?? '',
   };
 }
 
@@ -163,7 +196,8 @@ export function validateDraft(draft: EvaluationDraft, row: EvaluationRow, profil
   if (draft.ticket_link.trim().length > TICKET_LINK_MAX) errors.ticket_link = 'TICKET_TOO_LONG';
   else if (hasControlChars(draft.ticket_link)) errors.ticket_link = 'TICKET_PLAIN_TEXT';
 
-  const [refMacro] = effectiveCategories(row, row.initial_macro, row.initial_submacro);
+  const [refMacro] =
+    profile === 'datr' ? [text(draftFromRow(row, 'datr').macro)] : effectiveCategories(row, row.initial_macro, row.initial_submacro);
   const [macro, submacro] = resultingPair(draft, row, profile);
   // The server requires an explicit submacro whenever the effective macro changes.
   if (macro !== refMacro && !text(draft.submacro)) errors.submacro ??= 'SUBMACRO_REQUIRED';
@@ -193,16 +227,16 @@ export function buildPatch(
     if (!same(draft.reason, base.reason)) c.reason = text(draft.reason);
     if (draft.comment_code !== base.comment_code) c.comment_code = draft.comment_code || null;
     if (!same(draft.ticket_link, base.ticket_link)) c.ticket_link = text(draft.ticket_link);
-    return Object.keys(c).length ? { profile, expected_version: row.version, ...c } : null;
+    return Object.keys(c).length ? { expected_version: row.version, as_profile: profile, ...c } : null;
   }
   const d: DatrChanges = {};
   if (draft.status !== base.status) d.status = draft.status;
-  if (macroChanged) d.macro = text(draft.macro);
-  if (submacroChanged) d.submacro = text(draft.submacro);
   if (!same(draft.reason, base.reason)) d.reason = text(draft.reason);
   if (draft.comment_code !== base.comment_code) d.comment_code = draft.comment_code || null;
   if (!same(draft.ticket_link, base.ticket_link)) d.ticket_link = text(draft.ticket_link);
-  return Object.keys(d).length ? { profile, expected_version: row.version, ...d } : null;
+  if (!macroChanged && !submacroChanged && !Object.keys(d).length) return null;
+  // The pair always travels: without it the server falls back on the effective pair, which may be the CC&C proposal.
+  return { expected_version: row.version, as_profile: profile, ...d, macro: text(draft.macro), submacro: text(draft.submacro) };
 }
 
 // ---------- 409 conflict ----------
@@ -247,14 +281,52 @@ export function rebaseDraft(
 }
 
 // ---------- Filters ----------
-export function filtersToParams(f: EvaluationFilters): Record<string, string | readonly string[] | null> {
+/**
+ * Query of the list, the lines table and the exports. Origins travel as one comma list; « my lines »
+ * is sent as the operator the back matched to the user (its `my_lines` flag is refused when no match exists).
+ */
+export function filtersToParams(f: EvaluationFilters, myOperatorId: string | null = null): Record<string, string | null> {
   return {
     status: f.status,
     categories_modified: f.categories_modified === null ? null : String(f.categories_modified),
-    origins: f.origins,
-    operator_id: f.my_lines ? null : f.operator_id,
-    my_lines: f.my_lines ? 'true' : null,
+    origins: f.origins.length ? f.origins.join(',') : null,
+    operator_id: f.my_lines ? myOperatorId : f.operator_id,
   };
+}
+
+/** The same selection as a bulk-by-filter body. */
+export function filtersToWire(
+  f: EvaluationFilters,
+  myOperatorId: string | null = null,
+  columnFilters: Record<string, string> | null = null,
+): WireFilters {
+  const wire: WireFilters = {
+    status: f.status,
+    categories_modified: f.categories_modified,
+    origins: f.origins.length ? f.origins.join(',') : null,
+    operator_id: f.my_lines ? myOperatorId : f.operator_id,
+  };
+  if (columnFilters && Object.keys(columnFilters).length) wire.column_filters = columnFilters;
+  return wire;
+}
+
+export function operatorOptions(raw: EvaluationOperators | null | undefined): OperatorOption[] {
+  return (raw?.operators ?? []).map((o) => ({ id: o.operator_id, label: o.operator_name || o.operator_id }));
+}
+
+/** Application origin as the filters name it (the two rule passes are one « Rules » origin). */
+export function originOf(value: string | null | undefined): EvaluationOrigin | null {
+  if (!value) return null;
+  const v = value.toUpperCase();
+  if (v === 'PROPAGATION_RULES' || v.startsWith('RULE')) return 'RULE';
+  return (['AI', 'Q1', 'ML', 'PREEXISTING'] as const).find((o) => o === v) ?? null;
+}
+
+/** Fixed-size slices: the back takes at most 100 rows per atomic bulk call. */
+export function chunk<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
 }
 
 export function activeFilterCount(f: EvaluationFilters): number {
@@ -276,23 +348,25 @@ export interface BulkCccForm {
   ticket_link: string;
 }
 
-/** Blank fields are left untouched on every target; a macro always travels with its submacro. */
-export function bulkCccChanges(form: BulkCccForm): CccChanges {
-  const c: CccChanges = {};
-  if (text(form.macro)) {
-    c.business_macro = text(form.macro);
-    c.business_submacro = text(form.submacro);
-  } else if (text(form.submacro)) c.business_submacro = text(form.submacro);
-  if (form.comment_code) c.comment_code = form.comment_code;
-  if (text(form.reason)) c.reason = text(form.reason);
-  if (text(form.ticket_link)) c.ticket_link = text(form.ticket_link);
-  return c;
+/**
+ * A bulk CC&C write sets the pair on every target (the back requires both); blank optional fields keep
+ * each row's own value.
+ */
+export function bulkCccFields(form: BulkCccForm): CccBulkFields | null {
+  const macro = text(form.macro);
+  const submacro = text(form.submacro);
+  if (!macro || !submacro) return null;
+  const fields: CccBulkFields = { business_macro: macro, business_submacro: submacro };
+  if (form.comment_code) fields.comment_code = form.comment_code;
+  if (text(form.reason)) fields.reason = text(form.reason)!;
+  if (text(form.ticket_link)) fields.ticket_link = text(form.ticket_link)!;
+  return fields;
 }
 
 export function validateBulkCcc(form: BulkCccForm): DraftErrors {
   const errors: DraftErrors = {};
-  if (!Object.keys(bulkCccChanges(form)).length) errors.form = 'BULK_EMPTY';
-  if (text(form.macro) && !text(form.submacro)) errors.submacro = 'SUBMACRO_REQUIRED';
+  if (!text(form.macro)) errors.macro = 'MACRO_REQUIRED';
+  if (!text(form.submacro)) errors.submacro = 'SUBMACRO_REQUIRED';
   if (form.macro.trim().length > CATEGORY_MAX) errors.macro = 'CATEGORY_TOO_LONG';
   if (form.submacro.trim().length > CATEGORY_MAX) errors.submacro = 'CATEGORY_TOO_LONG';
   if (form.reason.trim().length > REASON_MAX) errors.reason = 'REASON_TOO_LONG';
@@ -302,12 +376,8 @@ export function validateBulkCcc(form: BulkCccForm): DraftErrors {
 }
 
 /** Rows a CC&C bulk proposal would be refused on (accepted rows are frozen). */
-export function frozenRows(rows: EvaluationRow[]): EvaluationRow[] {
+export function frozenRows<T extends { status: EvaluationStatus | null }>(rows: readonly T[]): T[] {
   return rows.filter((r) => r.status === 'accepted');
-}
-
-export function eligibleForDecision(rows: EvaluationRow[], decision: WorkflowDecision, actor: Actor): EvaluationRow[] {
-  return rows.filter((r) => canDecide(r, decision, actor));
 }
 
 // ---------- Files and jobs ----------

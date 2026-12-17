@@ -1,189 +1,58 @@
 @if (!evaluationMode()) {
-  <div class="toolbar">
-    <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.GRID.STATUS_FILTER' | translate">
-      @for (s of statuses; track s) {
-        <button type="button" [class.active]="status() === s" [attr.aria-pressed]="status() === s" (click)="setStatus(s)">
-          {{ (s ? 'STATUS.' + s.toUpperCase() : 'COMMON.ALL') | translate }}
-        </button>
-      }
-    </div>
-    @if (ruleNames().length) {
-      <label class="rule-filter">
-        <span class="sr-only">{{ 'EXECUTIONS.GRID.RULE_FILTER' | translate }}</span>
-        <select class="input" [value]="rule()" (change)="setRule($any($event.target).value)">
-          <option value="">{{ 'EXECUTIONS.GRID.ALL_RULES' | translate }}</option>
-          @for (r of ruleNames(); track r) {
-            <option [value]="r" [selected]="r === rule()">{{ r }}</option>
-          }
-        </select>
-      </label>
-    }
-    <span class="spacer"></span>
-    <span class="small muted">{{ 'COMMON.ROWS' | translate: { count: (total() | hNumber) } }}</span>
-  </div>
-
-  @if (selection().size) {
-    <div class="selection-bar" role="region" [attr.aria-label]="'EXECUTIONS.GRID.SELECTION' | translate">
-      <strong>{{ 'EXECUTIONS.GRID.SELECTED' | translate: { count: selection().size } }}</strong>
-      <button type="button" class="link-btn small" (click)="clearSelection()">{{ 'EXECUTIONS.GRID.CLEAR_SELECTION' | translate }}</button>
-      <span class="spacer"></span>
-      <button type="button" class="btn btn-primary btn-sm" (click)="judgeSelection()">
-        <hermes-icon name="check-circle" [size]="14" />
-        {{ 'EXECUTIONS.GRID.JUDGE_SELECTION' | translate }}
-      </button>
-    </div>
-  }
-
-  @if (error()) {
-    <div class="panel-error row" role="alert">
-      <hermes-icon name="alert-circle" [size]="16" />
-      <span>{{ error()! | translate }}</span>
-      <span class="spacer"></span>
-      <button type="button" class="btn btn-sm" (click)="reload()">{{ 'COMMON.RETRY' | translate }}</button>
-    </div>
-  } @else if (!page() && loading()) {
-    <app-spinner [overlay]="true" />
-  } @else if (page() && !rows().length) {
-    <hermes-empty-state icon="check-circle" title="EXECUTIONS.GRID.EMPTY_TITLE" message="EXECUTIONS.GRID.EMPTY" />
-  } @else if (page()) {
-    <ng-container *ngTemplateOutlet="pagerTpl" />
-    <div class="table-wrap" hermesTopScroll [class.busy]="loading()">
-      <table class="table">
-        <thead>
-          <tr>
-            <th scope="col" class="check">
-              <input
-                type="checkbox"
-                [checked]="allPageSelected()"
-                [indeterminate]="somePageSelected()"
-                [disabled]="!pageJudgeable().length"
-                (change)="togglePage()"
-                [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate"
-              />
-            </th>
-            @for (c of identityColumns(); track c) {
-              <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('id:' + c)">
-                <button type="button" class="sort" (click)="toggleSort('id:' + c)">{{ c | formatLabel }}</button>
-              </th>
-            }
-            @if (!isManualEntries()) {
-              <th scope="col">{{ 'EXECUTIONS.GRID.SOURCE' | translate }}</th>
-            }
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('status')">
-              <button type="button" class="sort" (click)="toggleSort('status')">{{ 'EXECUTIONS.GRID.STATUS' | translate }}</button>
-            </th>
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('rule')">
-              <button type="button" class="sort" (click)="toggleSort('rule')">{{ 'EXECUTIONS.GRID.RULE' | translate }}</button>
-            </th>
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('detail')">
-              <button type="button" class="sort" (click)="toggleSort('detail')">{{ 'EXECUTIONS.GRID.DETAIL' | translate }}</button>
-            </th>
-            <th scope="col" class="sortable" [attr.aria-sort]="ariaSort('disposition')">
-              <button type="button" class="sort" (click)="toggleSort('disposition')">{{ 'EXECUTIONS.GRID.DISPOSITION' | translate }}</button>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of rows(); track $index) {
-            <tr class="clickable" [class.selected]="isSelected(r)" (click)="judgeRow.emit(r)">
-              <td class="check" (click)="$event.stopPropagation()">
-                <input
-                  type="checkbox"
-                  [checked]="isSelected(r)"
-                  [disabled]="!judgeable(r)"
-                  (change)="toggleRow(r)"
-                  [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.identity_key }"
-                />
-              </td>
-              @for (c of identityColumns(); track c; let first = $first) {
-                <td class="mono">
-                  @if (first) {
-                    <button type="button" class="link-btn mono" (click)="$event.stopPropagation(); judgeRow.emit(r)">
-                      {{ r.identity[c] | formatCell }}
-                    </button>
-                  } @else {
-                    {{ r.identity[c] | formatCell }}
-                  }
-                </td>
-              }
-              @if (!isManualEntries()) {
-                <td class="small muted nowrap">
-                  {{ r.source.name | formatSource }}@if (r.source.sheet) { · {{ r.source.sheet }} }@if (r.source.row) { · {{ r.source.row }} }
-                </td>
-              }
-              <td><hermes-status-badge [status]="r.control_status || 'pending'" /></td>
-              <td class="mono small">{{ r.control_rule || '—' }}</td>
-              <td class="detail"><span class="truncate" [title]="r.control_detail ?? ''">{{ r.control_detail || '—' }}</span></td>
-              <td>
-                @if (r.disposition; as d) {
-                  <span class="chip" [class]="judgmentChip(d.judgment)" [title]="(d.author ?? '') + ' · ' + (d.date | hDate)">
-                    {{ 'DISPOSITION.J_' + d.judgment.toUpperCase() | translate }}
-                  </span>
-                } @else if (r.control_status !== 'ok') {
-                  <span class="muted small">{{ 'EXECUTIONS.GRID.NOT_JUDGED' | translate }}</span>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
+  <hermes-rows-explorer
+    [runId]="runId()"
+    [focusKo]="focusKo()"
+    [focusRule]="focusRule()"
+    (judgeRow)="judgeRow.emit($event)"
+    (bulkJudge)="bulkJudge.emit($event)"
+    (batchJudged)="batchJudged.emit()"
+  />
 } @else {
   <div class="toolbar">
-    <div class="pill-group" role="group" [attr.aria-label]="'EXECUTIONS.GRID.ORIGINS' | translate">
-      @for (o of origins; track o) {
-        <button type="button" class="pill" [class.active]="originFilter().includes(o)" [attr.aria-pressed]="originFilter().includes(o)" (click)="toggleOrigin(o)">
-          {{ o }}
-        </button>
-      }
-    </div>
-    @if (operators().length) {
-      <label>
-        <span class="sr-only">{{ 'EXECUTIONS.GRID.OPERATOR' | translate }}</span>
-        <select class="input" [value]="operatorFilter()" (change)="setOperator($any($event.target).value)">
-          <option value="">{{ 'EXECUTIONS.GRID.ALL_OPERATORS' | translate }}</option>
-          @for (o of operators(); track o.id) {
-            <option [value]="o.id" [selected]="o.id === operatorFilter()">{{ operatorLabel(o) }}</option>
-          }
-        </select>
-      </label>
-    }
-    <label class="check-label"><input type="checkbox" [checked]="myLines()" (change)="setMyLines($any($event.target).checked)" /> {{ 'EXECUTIONS.GRID.MY_LINES' | translate }}</label>
-    <label class="check-label"><input type="checkbox" [checked]="modifiedOnly()" (change)="setModified($any($event.target).checked)" /> {{ 'EXECUTIONS.GRID.MODIFIED' | translate }}</label>
+    <hermes-evaluation-filters
+      [filters]="filters()"
+      [operators]="operators()"
+      [myLinesAvailable]="!!myOperatorId()"
+      (filtersChange)="setFilters($event)"
+    />
+  </div>
+  <p class="combine small muted">{{ 'EXECUTIONS.GRID.FILTERS_COMBINE' | translate }}</p>
+
+  <div class="lot">
+    <span class="lot-count" aria-live="polite">
+      <strong>{{ total() | hNumber }}</strong> {{ 'EXECUTIONS.GRID.MATCHING' | translate }}
+    </span>
     <span class="spacer"></span>
-    <span class="small muted">{{ 'COMMON.ROWS' | translate: { count: (total() | hNumber) } }}</span>
+    @if (total() && !analysisClosed() && (actor().isCcc || actor().isDatr)) {
+      <button type="button" class="btn btn-sm btn-primary" (click)="byFilterOpen.set(true)">
+        <hermes-icon name="layers" [size]="14" />
+        {{ 'EXECUTIONS.GRID.ANALYSE_FILTERED' | translate: { count: (total() | hNumber) } }}
+      </button>
+    }
   </div>
 
   @if (analysisClosed()) {
     <p class="panel-warn small">{{ 'EXECUTIONS.GRID.ANALYSIS_CLOSED' | translate }}</p>
   }
 
-  @if (evalSelection().size) {
-    <div class="selection-bar" role="region" [attr.aria-label]="'EXECUTIONS.GRID.SELECTION' | translate">
-      <strong>{{ 'EXECUTIONS.GRID.SELECTED' | translate: { count: evalSelection().size } }}</strong>
-      <button type="button" class="link-btn small" (click)="clearSelection()">{{ 'EXECUTIONS.GRID.CLEAR_SELECTION' | translate }}</button>
-      <span class="spacer"></span>
-      @if (auth.isDatr()) {
-        @if (evalSelection().size > maxDecisionRows) {
-          <span class="small muted">{{ 'EXECUTIONS.GRID.DECIDE_MAX' | translate: { max: maxDecisionRows } }}</span>
-        }
-        @for (d of decisions; track d) {
-          <button
-            type="button"
-            class="btn btn-sm"
-            [class.btn-primary]="d === 'ccc'"
-            [disabled]="deciding() || analysisClosed() || evalSelection().size > maxDecisionRows"
-            [title]="'EXECUTIONS.GRID.DECIDE_HINT_' + d | translate"
-            (click)="decide(d)"
-          >
-            {{ 'EXECUTIONS.GRID.DECIDE_' + d | translate }}
-          </button>
-        }
-      } @else {
-        <span class="small muted">{{ 'EXECUTIONS.GRID.DATR_ONLY' | translate }}</span>
-      }
-    </div>
+  @if (selectedCount()) {
+    <hermes-evaluation-bulk
+      [runId]="runId()"
+      [selected]="selectedRows()"
+      [actor]="actor()"
+      [taxonomy]="taxonomy()"
+      [comments]="comments()"
+      [analysisClosed]="analysisClosed()"
+      [allFiltered]="allFiltered()"
+      [filteredTotal]="total()"
+      [offerAll]="offerAll()"
+      (cleared)="clearSelection()"
+      (applied)="onBulkDone()"
+      (written)="onWritten()"
+      (selectAll)="allFiltered.set(true)"
+      (pageOnly)="allFiltered.set(false)"
+      (byFilter)="byFilterOpen.set(true)"
+    />
   }
 
   @if (error()) {
@@ -204,27 +73,50 @@
         <thead>
           <tr>
             <th scope="col" class="check">
-              <input type="checkbox" [checked]="allEvalSelected()" (change)="toggleEvalPage()" [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate" />
+              <input
+                type="checkbox"
+                [checked]="allFiltered() || pageAllSelected()"
+                [indeterminate]="!allFiltered() && pageSomeSelected()"
+                (change)="togglePage()"
+                [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate"
+              />
             </th>
+            <th scope="col">{{ 'EVALUATIONS.COLS.STATUS' | translate }}</th>
             @for (c of evalColumns(); track c) {
               <th scope="col">{{ c | formatLabel }}</th>
             }
-            <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+            <th scope="col" class="actions"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
           </tr>
         </thead>
         <tbody>
-          @for (r of evalRows(); track r.row_uid) {
+          @for (r of evalRows(); track $index) {
             @let values = rowValues(r);
-            <tr [class.selected]="evalSelection().has(r.row_uid)">
+            <tr [class.selected]="isSelected(r)">
               <td class="check">
-                <input type="checkbox" [checked]="evalSelection().has(r.row_uid)" (change)="toggleEval(r.row_uid)" [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.row_uid }" />
+                <input
+                  type="checkbox"
+                  [checked]="isSelected(r)"
+                  [disabled]="!r.linked"
+                  (change)="toggleRow(r)"
+                  [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.row_uid ?? $index }"
+                />
+              </td>
+              <td class="nowrap">
+                @if (r.status) {
+                  <span class="chip {{ statusChip[r.status] }}">{{ 'EVALUATIONS.STATUS.' + r.status.toUpperCase() | translate }}</span>
+                  @if (r.categories_modified) {
+                    <span class="modified" [title]="'EVALUATIONS.PANEL.MODIFIED' | translate"><hermes-icon name="edit" [size]="11" /></span>
+                  }
+                } @else {
+                  <span class="muted small">{{ 'EXECUTIONS.GRID.NOT_LINKED' | translate }}</span>
+                }
               </td>
               @for (c of evalColumns(); track c) {
                 <td class="cell"><span class="truncate" [title]="values[c] | formatCell">{{ values[c] | formatCell }}</span></td>
               }
               <td class="actions">
-                <button type="button" class="btn btn-sm" (click)="evaluateRow.emit(r.row_uid)">
-                  <hermes-icon name="edit" [size]="13" />{{ 'EXECUTIONS.GRID.EVALUATE' | translate }}
+                <button type="button" class="btn btn-sm" [disabled]="!r.linked" (click)="evaluate(r)">
+                  {{ 'EXECUTIONS.GRID.EVALUATE' | translate }}<hermes-icon name="arrow-right" [size]="12" />
                 </button>
               </td>
             </tr>
@@ -233,9 +125,22 @@
       </table>
     </div>
   }
-}
+  <ng-container *ngTemplateOutlet="pagerTpl" />
 
-<ng-container *ngTemplateOutlet="pagerTpl" />
+  @if (byFilterOpen()) {
+    <hermes-bulk-by-filter
+      [runId]="runId()"
+      [filters]="filters()"
+      [myOperatorId]="myOperatorId()"
+      [total]="total()"
+      [actor]="actor()"
+      [taxonomy]="taxonomy()"
+      [comments]="comments()"
+      (closed)="byFilterOpen.set(false)"
+      (completed)="onBulkDone()"
+    />
+  }
+}
 
 <ng-template #pagerTpl>
   @if (total() > pageSize()) {

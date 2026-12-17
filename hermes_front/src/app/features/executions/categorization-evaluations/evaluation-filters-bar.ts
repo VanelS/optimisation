@@ -62,7 +62,9 @@ import {
         >
           <option value="" [selected]="!filters().operator_id">{{ 'COMMON.ALL' | translate }}</option>
           @for (o of operators(); track o.id) {
-            <option [value]="o.id" [selected]="filters().operator_id === o.id">{{ o.label }} ({{ o.count }})</option>
+            <option [value]="o.id" [selected]="filters().operator_id === o.id">
+              {{ o.label }}@if (o.count !== undefined) { ({{ o.count }}) }
+            </option>
           }
         </select>
       </div>
@@ -98,6 +100,12 @@ import {
       height: 34px;
       border-color: var(--border);
       background: rgba(255, 255, 255, 0.7);
+    }
+    .pill-group .pill.active {
+      border-color: var(--violet-600);
+      background: var(--violet-50);
+      color: var(--violet-800);
+      font-weight: 600;
     }
     .operator {
       min-width: 220px;

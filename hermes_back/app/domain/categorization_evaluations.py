@@ -19,6 +19,7 @@ EXTENDED_FIELDS: Final = (
     "final_comment",
     "validated_by",
     "validated_at",
+    "datr_ticket_link",
 )
 
 
@@ -170,8 +171,9 @@ def merge_datr(
     if "comment_code" in patch:
         _check_comment(patch["comment_code"])
     state["status"] = status
+    # The DATR ticket has its own column: it never overwrites the one the CC&C proposal cites.
     if "ticket_link" in patch:
-        state["ticket_link"] = _ticket_link(patch["ticket_link"])
+        state["datr_ticket_link"] = _ticket_link(patch["ticket_link"])
     reference_macro, reference_submacro = effective_categories(state, initial_macro, initial_submacro)
     macro = _normalize_text(patch["macro"], "macro", 200) if "macro" in patch else reference_macro
     submacro = _normalize_text(patch["submacro"], "submacro", 200) if "submacro" in patch else reference_submacro

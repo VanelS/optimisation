@@ -88,6 +88,7 @@ class EvaluationRow(_EvaluationModel):
     datr_comment_code: str | None = None
     datr_author: str | None = None
     datr_updated_at: str | None = None
+    datr_ticket_link: str | None = None
     ticket_link: str | None = None
     final_macro: str | None = None
     final_submacro: str | None = None

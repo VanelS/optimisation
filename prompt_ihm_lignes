@@ -1,0 +1,319 @@
+Tu intègres dans mon projet Hermes (le « dépôt local », celui ouvert dans cet espace de travail) le nouveau tableau des
+lignes d'exécution et la refonte de l'évaluation des catégories, développés sur la branche `feat/ihm-lignes-execution`
+du dépôt GitHub `https://github.com/VanelS/optimisation` (appelée ci-dessous « la branche »). La branche part de
+`develop` au commit `1a1cfe2d060234376580fcdc13d508abc450e7fc` (« la base »).
+
+## 0. Ce que tu as sous la main : un zip, sans historique git
+
+J'ai téléchargé la branche au format zip depuis GitHub. Un zip GitHub ne contient QUE les fichiers : pas de dossier
+`.git`, donc ni commits, ni `git log`, ni `git show`, ni `cherry-pick`. N'essaie aucune commande git sur le contenu du
+zip. Tu travailles par comparaison de fichiers :
+
+1. Demande-moi le chemin du dossier où j'ai décompressé le zip de la branche (appelé ci-dessous `BRANCHE/`, il contient
+   `hermes_back/`, `hermes_front/` et ce fichier `prompt_ihm_lignes`).
+2. Pour savoir exactement ce que la branche a changé, il faut aussi la base. Demande-moi si j'ai le zip de la base ;
+   sinon, je peux le télécharger ici :
+   `https://github.com/VanelS/optimisation/archive/1a1cfe2d060234376580fcdc13d508abc450e7fc.zip`
+   (appelé ci-dessous `BASE/`). Avec les deux dossiers, le changement exact de chaque fichier s'obtient sans dépôt :
+   `git diff --no-index --stat BASE/hermes_front BRANCHE/hermes_front` puis, fichier par fichier,
+   `git diff --no-index BASE/<chemin> BRANCHE/<chemin>` (git sert ici d'outil de comparaison, pas de dépôt ; à défaut,
+   `diff -ru` ou WinMerge donnent la même chose).
+   Fais pareil pour `hermes_back`.
+3. Sans le zip de la base, sers-toi de la liste ci-dessous : ce sont TOUS les fichiers que la branche a ajoutés (A) ou
+   modifiés (M) depuis la base. Aucun fichier n'a été supprimé. Compare chaque fichier M de `BRANCHE/` avec le fichier
+   du même chemin dans le dépôt local, et lis-le en entier avant de décider quoi reporter.
+4. Ne copie JAMAIS un dossier entier de `BRANCHE/` par-dessus le dépôt local : le zip contient aussi tout ce que la
+   branche n'a pas touché, dans sa version à elle, qui peut être plus ancienne que la mienne.
+
+Fichiers changés par la branche (chemins relatifs à la racine) :
+
+```
+M  hermes_back/AGENTS.md
+M  hermes_back/app/api/categorization_evaluation_models.py
+M  hermes_back/app/api/categorization_evaluations.py
+M  hermes_back/app/api/executions.py
+A  hermes_back/app/api/rows_explorer_models.py
+M  hermes_back/app/core/migrations/runner.py
+M  hermes_back/app/core/repository.py
+M  hermes_back/app/domain/categorization_evaluations.py
+A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
+M  hermes_back/app/services/ai/manual_entries_chat_source.py
+M  hermes_back/app/services/ai/manual_entries_chat_tools.py
+A  hermes_back/app/services/rows_explorer.py
+A  hermes_back/tests/unit/test_categorization_category_editor.py
+A  hermes_back/tests/unit/test_categorization_datr_ticket.py
+A  hermes_back/tests/unit/test_rows_explorer.py
+M  hermes_front/public/i18n/en/evaluations.json
+M  hermes_front/public/i18n/en/executions.json
+M  hermes_front/public/i18n/fr/evaluations.json
+M  hermes_front/public/i18n/fr/executions.json
+M  hermes_front/src/app/core/mock/mock-evaluations.ts
+M  hermes_front/src/app/core/mock/mock-executions.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/bulk-by-filter.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.spec.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.ts
+A  hermes_front/src/app/features/executions/categorization-evaluations/entry-fields.spec.ts
+A  hermes_front/src/app/features/executions/categorization-evaluations/entry-fields.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-bulk-form.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-bulk.ts
+A  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-extra-api.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-filters-bar.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.html
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.scss
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.html
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.scss
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation.model.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/full-export.ts
+A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
+M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
+M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
+M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
+A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.html
+A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.scss
+A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.ts
+A  hermes_front/src/app/features/executions/rows-explorer/column-filter.html
+A  hermes_front/src/app/features/executions/rows-explorer/column-filter.scss
+A  hermes_front/src/app/features/executions/rows-explorer/column-filter.ts
+A  hermes_front/src/app/features/executions/rows-explorer/column-picker.html
+A  hermes_front/src/app/features/executions/rows-explorer/column-picker.scss
+A  hermes_front/src/app/features/executions/rows-explorer/column-picker.ts
+A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.spec.ts
+A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.ts
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.html
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.scss
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.service.ts
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.ts
+M  hermes_front/src/app/features/executions/rows-grid/evaluation-rows.ts
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.html
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.scss
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.spec.ts
+M  hermes_front/src/app/features/executions/rows-grid/rows-grid.ts
+```
+
+Respecte en entier `hermes_back/AGENTS.md` et `hermes_front/AGENTS.md` du dépôt local. En cas de conflit entre ce prompt
+et un AGENTS.md, l'AGENTS.md l'emporte et tu me le signales. Ne commite rien sans me montrer le diff ; aucun push.
+
+## 1. Qui garde quoi (règle de fusion, à appliquer partout)
+
+Le dépôt local et la branche sont deux versions du même produit. Je garde :
+
+| Périmètre | Front | Back |
+|---|---|---|
+| Contrôle `section_setting` (paramétrage des sections) | branche | branche |
+| Écritures manuelles : `manual_entries_categorization` et tout ce qui s'y rattache (enrichissement OD, catégorisation, chatbot) | branche | **dépôt local** |
+| Enregistrement du fichier OD : `od_data_generation` | branche | **dépôt local** |
+| Socle commun (layout, auth, services partagés, styles globaux) | branche | dépôt local, sauf ce que la section 3 ajoute |
+
+Conséquence : le front de la branche devient le front du projet. Côté back, tu NE remplaces PAS le pipeline des écritures
+manuelles ni celui de l'OD du dépôt local par ceux de la branche. Tu ajoutes seulement au back local ce dont le nouveau
+front a besoin (section 3), branché sur les données et les fonctions du back local. Pour `section_setting`, le code
+back de la branche est la référence : si le dépôt local en a une autre version, signale-moi les écarts avant de
+remplacer quoi que ce soit.
+
+Avant d'écrire une ligne, fais l'inventaire et montre-le-moi :
+1. la liste des fichiers changés (section 0 : `git diff --no-index --stat BASE BRANCHE`, ou la liste du prompt) ;
+2. pour chacun, le fichier correspondant dans le dépôt local (même chemin, chemin voisin, ou absent), et s'il diffère
+   aussi de la base côté local (je l'ai alors modifié de mon côté : fusionne, n'écrase pas) ;
+3. les fichiers du dépôt local qui touchent à `/api/executions/{run_id}/rows` et aux dispositions
+   (`app/api/executions.py`, `app/api/dispositions.py`, `app/core/repository.py` ou leurs équivalents).
+
+## 2. Front (à reprendre de la branche)
+
+Fichiers nouveaux, à copier tels quels puis à vérifier :
+- `hermes_front/src/app/features/executions/rows-explorer/` (tout le dossier) :
+  - `explorer.model.ts` (+ spec) : logique pure (visibilité des colonnes, filtres, puces, préférences) ;
+  - `rows-explorer.service.ts` : les 4 appels HTTP de la section 3 ;
+  - `rows-explorer.*` : le tableau ;
+  - `column-filter.*` : le popover de filtre ;
+  - `column-picker.*` : le choix des colonnes ;
+  - `batch-judge-dialog.*` : « Juger le lot ».
+- `hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts` (+ spec) : Excel et CSV en vue,
+  parquet, zip et autres formats dans une section repliable.
+
+Fichiers modifiés, à fusionner (pas à écraser si le dépôt local a ses propres évolutions) :
+- `rows-grid/rows-grid.{ts,html,scss,spec.ts}` : le mode « Anomalies » délègue à `<hermes-rows-explorer>` ; le mode
+  « Catégorisation » (évaluations) est inchangé. Sont supprimés : `sortRows`, le filtre de règle (remplacé par le
+  filtre de la colonne Règle), l'entrée `ruleNames`. Nouvelle sortie `batchJudged`.
+- `execution-detail/execution-detail.{ts,html,scss}` : liaison `(batchJudged)="onJudged()"`, retrait de `ruleNames`,
+  bloc `#artifacts` en deux groupes.
+- `public/i18n/{fr,en}/executions.json` : bloc `EXECUTIONS.EXPLORER` et clés `EXECUTIONS.DETAIL.TECH_FILES*`.
+  Fusionne clé par clé ; les deux langues doivent garder exactement les mêmes clés.
+- `core/mock/mock-executions.ts` : routes simulées `rows-explorer*` (mode `mock: true` seulement).
+
+Le front n'utilise que des briques existantes (aucune dépendance nouvelle) ; le popover utilise l'API native
+`popover` et la fenêtre de lot un `<dialog>` natif (navigateurs : Chrome/Edge 114+, Firefox 125+, Safari 17+).
+
+## 3. Back : le contrat à fournir dans le back local
+
+Le nouveau front appelle ces 4 routes. Elles sont génériques (tous les contrôles) et lisent le parquet jugé du run
+(celui que lit déjà `GET /api/executions/{run_id}/rows`). Ajoute-les dans le back local en portant le code de la
+branche et en l'adaptant aux fonctions locales :
+- `app/main_pipeline_control/step4_action/postprocess/rows_catalog.py` : catalogue pur (ordre, groupes, nature, dates
+  Excel) ;
+- `app/services/rows_explorer.py` : requêtes DuckDB (page, valeurs, export, clés à juger) ;
+- `app/api/rows_explorer_models.py` : modèles Pydantic des réponses (hors `app/schemas/**`, qui est protégé) ;
+- dans `app/api/executions.py` : `_explorer_query`, `_explorer_errors`, les routes `explore_rows`, `explore_values`,
+  `export_explored_rows`, `judge_explored_rows`, `_occurrence_service`, `MAX_BATCH_JUDGMENTS` ;
+- dans `app/core/repository.py` : `create_dispositions` (lot de dispositions en une transaction) ;
+- `tests/unit/test_rows_explorer.py` : 29 tests (service, routes, base).
+
+Contrat exact (le front en dépend) :
+
+`GET /api/executions/{run_id}/rows-explorer`
+- Paramètres : `status`, `rule_name`, `filters` (liste JSON), `sort`, `desc`, `columns` (liste JSON ; absent = colonnes
+  visibles par défaut), `judgeable` (bool : seulement les lignes encore à juger), `limit` 1..500 (défaut 100),
+  `offset`.
+- Réponse : `{run_id, control_id, control_version, identity_columns, columns: [{name, group, kind, default_visible}],
+  selected, total, total_all, limit, offset, rows: [{identity_key, identity, source {name, sheet, row},
+  control_status, control_rule, control_detail, disposition {judgment, author, date} | null, values {colonne: valeur}}]}`.
+- `group` ∈ control, categorization, entry, context, other, pipeline, departments, source (les trois derniers masqués
+  par défaut).
+- `kind` ∈ text, number, date, bool, status, disposition.
+- `disposition` est une colonne virtuelle : le jugement ACTIF (table des dispositions), ou `none`.
+
+`GET /api/executions/{run_id}/rows-explorer/values`
+- Paramètres : `column`, `status`, `rule_name`, `filters`, `search`, `limit` 1..200 (défaut 50).
+- Réponse : `{column, values: [{value, count}], empty, truncated}`. Le filtre de la colonne elle-même est ignoré.
+
+`GET /api/executions/{run_id}/rows-explorer/export`
+- Mêmes paramètres que la page, sans pagination.
+- Réponse : CSV UTF-8 avec BOM, séparateur `;`. Colonnes : statut, règle, détail, jugement, puis les colonnes demandées.
+- Un événement de suivi `rows_exported` est écrit.
+
+`POST /api/executions/{run_id}/rows-explorer/judge`
+- Corps : `{status, rule_name, filters, judgment, reason, author, reason_category, expected_count}`.
+- Juge toutes les lignes filtrées encore à juger (non OK, avec clé et règle, sans jugement actif).
+- Réponse : `{created, conflicts}`.
+- 409 si le nombre a changé depuis `expected_count` ; 422 au-delà de 50 000 lignes.
+- Une transaction, UN recalcul d'occurrence, UN événement `dispositions_batch_created`.
+
+Filtres : `{column, op}` avec
+- `in` / `not_in` + `values` (`null` dans la liste = cellules vides) ;
+- `contains` + `value` ;
+- `between` + `min` / `max` (nombres, ou dates `AAAA-MM-JJ`) ;
+- `empty` / `not_empty`.
+
+Limites : 40 filtres, 1 000 valeurs, 200 caractères. Toute colonne est vérifiée contre le catalogue (422 sinon) ;
+aucune valeur n'entre dans le SQL autrement qu'en paramètre.
+
+Points d'adaptation à vérifier dans le back local, et à me signaler s'ils diffèrent :
+1. **DuckDB** : la branche l'utilise (`duckdb` est dans ses requirements). Si le back local ne l'a pas,
+   `requirements*.txt` est protégé : ARRÊTE-TOI et demande-moi.
+2. **Noms des colonnes techniques du parquet** des écritures manuelles et de l'OD dans le back local :
+   `identity_key`, `control_status`, `control_rule`, `control_detail`, `_source_name`, `_source_sheet`, `_source_row`,
+   `disposition_*` (constantes de `config_control.py`). Lis un vrai parquet de run (`DESCRIBE` DuckDB) et montre-moi la
+   liste.
+3. **Listes de colonnes du catalogue** (`_CATEGORIZATION`, `_ENTRY`, `_CONTEXT`, préfixes de traçabilité, regex des
+   départements) : ce sont les noms de la branche. Aligne-les sur les colonnes réelles du back local. C'est ce qui
+   décide de l'ordre des colonnes et des groupes affichés. Les tests de `rows_catalog` doivent suivre.
+4. **Aides de route** : `_run_context`, `_processed_parquet`, `_current_dispositions`, `get_scope`, `append_event`,
+   `OccurrenceService.compute_disposition_validity` / `refresh`. Utilise les équivalents locaux. Garde la règle de
+   validité des jugements du back local (périodes), identique à celle du jugement ligne à ligne local.
+5. **Unicité des dispositions actives** (contrôle, clé, règle) : `create_dispositions` compte en conflit une ligne
+   déjà jugée au lieu de l'écraser. Vérifie que l'index unique local existe ; sinon, signale-le.
+6. **Dates Excel** : une colonne dont le nom évoque une date et qui ne contient que des entiers 20000–80000 est
+   convertie (`DATE '1899-12-30' + n`). Vérifie sur `Accounting_Date` d'un vrai run.
+
+## 3 bis. Évaluation des catégories (écritures manuelles) : le front attend le contrat du back
+
+Le front de la branche pour « Lignes › Catégorisation », « Évaluation des catégories » et la fenêtre d'analyse
+a été réaligné sur le contrat du back de la branche (`app/api/categorization_evaluations.py`,
+`app/api/categorization_evaluation_models.py`). Avant ce réalignement, le front de `develop` appelait un
+contrat reconstitué qui ne correspondait pas au back. Comme je garde MON back pour les écritures manuelles,
+vérifie route par route que mon back répond exactement ce que le front attend, et montre-moi chaque écart avant
+de toucher à quoi que ce soit :
+
+| Appel | Le front envoie | Le front lit |
+|---|---|---|
+| `GET …/categorization-evaluations` | `status`, `categories_modified` (`true`/`false`), `origins` (UNE liste `AI,RULE,Q1,ML` séparée par des virgules), `operator_id`, `limit`, `offset` ; jamais `my_lines` (« mes lignes » est envoyé comme `operator_id` = `my_operator_id`) | `{run_id,total,limit,offset,rows: EvaluationRow[]}` |
+| `GET …/processed-rows` | mêmes filtres | `{columns, total, rows: [{values, row_uid, version, status, categories_modified, linked}]}` |
+| `GET …/operators` | — | `{operators: [{operator_id, operator_name}], my_operator_id}` |
+| `GET …/summary` | — | `{total, counts: {new,accepted,rejected,to_follow}, evaluated_count, modified_evaluated_count, modified_rate}` |
+| `GET …/{row_uid}`, `GET …/{row_uid}/workflow`, `GET …/{row_uid}/application-proposal` | — | `EvaluationRow`, `{workflow_state, decision, decided_by_name, decided_at, author_name}`, `{entry_key, rationale, macro_category, submacro_category, macro_resolved_by, submacro_resolved_by, available}` |
+| `GET …/{row_uid}/revisions` | — | `[{kind, at, version?, actor, actor_name?, actor_profile?, detail?}]`, le plus ancien d'abord ; la fenêtre d'analyse y lit la date et l'auteur de la dernière proposition CC&C (`kind = "proposition_ccc"`). Si la route manque, la fenêtre affiche « — » à la place de la date, sans erreur |
+| `PATCH …/{row_uid}` | `{expected_version, as_profile: "ccc"|"datr", …champs plats}` ; en DATR, `macro` ET `submacro` partent toujours ensemble (sinon le back reprendrait le couple effectif, qui peut être celui du CC&C) | `EvaluationRow` |
+| `POST …/bulk` (≤ 100 cibles, le front découpe en tranches) | `{targets: [{row_uid, expected_version}], business_macro, business_submacro, reason?, comment_code?, ticket_link?}` | `{run_id, rows}` |
+| `POST …/decisions/bulk` (≤ 100) | `{targets: [{row_uid}], decision: ccc|app|return, reason}` ; `ccc` = la proposition CC&C devient définitive, `app` = la proposition Hermès / DATR (le couple DATR, à défaut celui de l'application), `return` exige un motif | `{run_id, row_uids, decision}` ; le front relit ensuite `final_macro`, `final_submacro`, `final_comment`, `validated_by`, `validated_at` |
+| `POST …/bulk-by-filter`, `POST …/decisions/bulk-by-filter` | `{filters: {status, categories_modified, origins, operator_id, column_filters?}, expected_count, …}` | `BulkJob` (202) ; 409 `{code: "categorization_bulk_selection_changed", expected, actual}` ou `{code: "categorization_bulk_job_active", job_id}` |
+
+### La fenêtre « Analyser l'entrée » (`evaluation-panel.*`)
+
+Elle reprend la disposition de mon application actuelle : boîte de dialogue native (`<dialog>` + `showModal()`),
+à gauche l'écriture puis trois blocs, à droite le formulaire « Proposition » puis la validation DATR.
+- **Proposition Hermès / DATR** : la saisie du DATR (macro, sous-macro, motif, commentaire standard, lien ticket KURE,
+  modifiée par, le). Sous elle, **la proposition initiale de l'application reste toujours visible** (macro,
+  sous-macro, rationnel, trouvée par) : c'est la trace d'audit, ne la supprime pas en fusionnant.
+- **Proposition CC&C** : mêmes champs, plus « proposée par » (nom et e-mail) et « le » (date de `/revisions`).
+- **Valeurs définitives** : macro, sous-macro, commentaire définitif, proposition retenue (CC&C ou Hermès / DATR,
+  d'après `decision` du workflow), validée par, le.
+- Le profil choisit le bloc rempli : CC&C → bloc CC&C, DATR → bloc Hermès / DATR. Pendant la saisie, le bloc visé
+  affiche déjà les valeurs, avec la pastille « Saisie en cours ».
+- **Validation DATR** : deux boutons, « Valider la proposition Hermès / DATR » (`app`) et « Valider la proposition
+  CC&C » (`ccc`, grisé sans proposition CC&C), chacun affichant le couple qu'il rendra définitif. Une saisie non
+  enregistrée est enregistrée d'abord, puis la décision part. « Renvoyer à CC&C » demande un commentaire.
+- Chaque profil a son propre lien ticket KURE : `ticket_link` pour le CC&C, `datr_ticket_link` pour le DATR. Le
+  front envoie toujours `ticket_link` dans le PATCH ; avec `as_profile: "datr"`, le back le range dans
+  `datr_ticket_link` et ne touche plus au ticket du CC&C. Le front lit `datr_ticket_link` (champ facultatif : absent,
+  le bloc DATR affiche « — »).
+
+### Ticket KURE du DATR : migration à reporter dans MON back (validée par moi le 2026-12-17)
+
+Sur la branche, c'est la migration 51 de `app/core/migrations/runner.py` (fichier protégé, validation tracée dans
+`hermes_back/AGENTS.md`). Dans mon back :
+1. Ajoute en FIN de `MIGRATIONS` un tuple avec le PROCHAIN numéro libre de MON registre (ne reprends pas 51 s'il
+   est pris, ne renumérote et ne modifie jamais une migration existante) :
+   `ALTER TABLE categorization_evaluations ADD COLUMN datr_ticket_link TEXT;`. Montre-moi le diff de `runner.py`
+   et attends mon accord avant de l'écrire : c'est un fichier protégé.
+2. `app/domain/categorization_evaluations.py` : `"datr_ticket_link"` en FIN de `EXTENDED_FIELDS` (les requêtes du
+   store en dérivent leurs colonnes) ; dans `merge_datr`, `ticket_link` du patch va dans
+   `state["datr_ticket_link"]` (et plus dans `state["ticket_link"]`). `merge_ccc` ne change pas.
+3. `app/api/categorization_evaluation_models.py` : `datr_ticket_link: str | None = None` dans `EvaluationRow`
+   (le modèle interdit les champs inconnus : sans cette ligne, les réponses échouent).
+4. Assistant : `datr_ticket_link` dans la liste de `manual_entries_chat_source.py` et ligne « ticket » sous la
+   proposition DATR dans `manual_entries_chat_tools.py`.
+5. Test : reprends `tests/unit/test_categorization_datr_ticket.py` (montre-le d'abord en échec, puis vert).
+Les tickets saisis par le DATR AVANT la migration restent dans `ticket_link` : ne les déplace pas sans mon accord.
+
+Règle métier demandée : le DATR fait tout ce que fait le CC&C (modifier le couple macro / sous-macro, en ligne, par
+lot, par lot filtré, par import) et, en plus, valide la proposition CC&C et clôture l'analyse. Sur la branche, `/bulk`,
+`/bulk-by-filter` et l'import acceptent donc CC&C OU DATR (`_require_category_editor`). Si mon back réserve encore ces
+routes au CC&C, propose-moi la même modification, avec son test.
+
+## 4. Vérifications (montre-moi chaque sortie)
+
+Back :
+1. `python -m pytest tests/unit/test_rows_explorer.py -p no:cacheprovider`, puis `python scripts/validate.py --full`.
+2. Ruff et mypy : aucune hausse par rapport au cliquet.
+3. Sur un vrai run d'écritures manuelles : temps de `rows-explorer?limit=100`, d'un filtre sur l'entité, des valeurs
+   d'une colonne et de l'export filtré (sur la branche, 187 000 lignes et 120 colonnes : 0,1 s, 0,15 s, 0,03 s et 0,4 s).
+
+Front :
+1. `npx ngc -p tsconfig.app.json --noEmit` et `npx ng test --watch=false`.
+2. En mode `mock: true` : bloc « Lignes » d'un run `manual_entries_categorization`, filtre sur Entité puis sur le
+   montant, tri, choix des colonnes, « Juger le lot » ; bloc « Artefacts » (Excel et CSV en vue, le reste replié) ;
+   « Lignes › Catégorisation » : filtre d'origine, « Sélectionner les N lignes filtrées », « Analyser les N lignes »,
+   « Évaluer » sur une ligne puis « Entrée suivante » ; « Évaluation des catégories » : mêmes gestes, en CC&C et en DATR.
+   Dans la fenêtre d'analyse : saisie CC&C (le bloc CC&C se remplit en direct), bascule DATR, saisie DATR puis
+   « Valider la proposition CC&C » ; sur une ligne nouvelle, saisie DATR puis « Valider la proposition Hermès / DATR »
+   en un clic (enregistrement puis validation), et contrôle des valeurs définitives (origine, validée par, le).
+3. Contre le back local : les mêmes gestes sur un vrai run d'écritures manuelles, un run `od_data_generation` et un
+   run `section_setting`.
+
+## 5. Données à me signaler (ne pas corriger sans accord)
+
+- `Closing_Month` affiche `909` sur les captures du déploiement actuel.
+- La colonne de référence de lien contient parfois des identifiants de personne (décalage de colonne probable à
+  l'extraction).
+- Toute colonne encore affichée en nombre alors que c'est une date.
+- Sur mes captures, la table d'évaluation affiche « Non renseigné » pour toutes les propositions : vérifie sur un vrai
+  run que `initial_macro` / `effective_macro` sont bien remplis par mon back.
+
+## 6. Rendu attendu
+
+1. L'inventaire (section 1).
+2. Le plan de fusion fichier par fichier, avec ce qui vient de la branche et ce qui reste local.
+3. Les diffs, les sorties des vérifications.
+4. La liste de tes écarts au présent prompt et leur raison.

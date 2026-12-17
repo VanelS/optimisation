@@ -290,6 +290,59 @@
 .artifacts li:last-child {
   border-bottom: none;
 }
+// Parquet, archives and the like: kept within reach, folded out of the business view.
+.tech-files {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.tech-files.alone {
+  margin-top: 0;
+  border-top: none;
+}
+.tech-files summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--body);
+  cursor: pointer;
+  list-style: none;
+}
+.tech-files summary::-webkit-details-marker {
+  display: none;
+}
+.tech-files summary:hover {
+  background: var(--row-hover);
+}
+.tech-files summary:hover .tech-title {
+  color: var(--violet-700);
+}
+.tech-files summary:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: -2px;
+}
+.tech-title {
+  font-weight: 500;
+  color: var(--ink);
+}
+.tech-chevron {
+  color: var(--muted);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.tech-files[open] .tech-chevron {
+  transform: rotate(90deg);
+}
+.tech-files .artifacts {
+  padding-left: calc(14px + var(--space-2));
+}
+@media (prefers-reduced-motion: reduce) {
+  .tech-chevron {
+    transition: none;
+  }
+}
 
 @include c.below(c.$bp-lg) {
   .facts-grid {

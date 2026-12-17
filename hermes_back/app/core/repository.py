@@ -10,6 +10,7 @@ les workers sont en train d'écrire.
 import json
 import re
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -709,6 +710,45 @@ def create_disposition(path: Path, disposition: NewDisposition) -> dict[str, Any
         (disposition.disposition_id,),
     )
     return dict(created) if created is not None else {}
+def create_dispositions(path: Path, dispositions: Sequence[NewDisposition]) -> tuple[int, int]:
+    """Enregistre un lot de jugements dans UNE transaction : (créés, déjà jugés).
+
+    Même règle que `create_disposition` : une disposition active ne s'écrase pas. Une ligne déjà jugée entre le
+    comptage et l'envoi est comptée en conflit et laissée telle quelle ; les autres sont enregistrées. Une seule
+    transaction parce qu'un lot filtré compte couramment des milliers de lignes : un commit par ligne le rendrait
+    inutilisable.
+    """
+    database.initialize_raw_db(path)
+    created = conflicts = 0
+    stamp = now_iso()
+    with database.transaction(path) as conn:
+        for disposition in dispositions:
+            try:
+                conn.execute(
+                    "INSERT INTO dispositions (disposition_id, control_id, identity_key, rule_name, "
+                    "judgment, reason, author, created_at, control_version_at_disposition, "
+                    "run_id_at_disposition, valid_from_period, valid_until_period, reason_category) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        disposition.disposition_id,
+                        disposition.control_id,
+                        disposition.identity_key,
+                        disposition.rule_name,
+                        disposition.judgment,
+                        disposition.reason,
+                        disposition.author,
+                        stamp,
+                        disposition.control_version,
+                        disposition.run_id,
+                        disposition.valid_from_period,
+                        disposition.valid_until_period,
+                        disposition.reason_category,
+                    ),
+                )
+                created += 1
+            except sqlite3.IntegrityError:
+                conflicts += 1
+    return created, conflicts
 def revoke_disposition(path: Path, disposition_id: str) -> bool:
     """Révoque, ne supprime JAMAIS.
     `revoked_at` conserve la trace du jugement retiré et de son motif. Un DELETE

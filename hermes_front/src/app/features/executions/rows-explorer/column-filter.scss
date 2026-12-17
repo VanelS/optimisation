@@ -1,0 +1,192 @@
+:host {
+  display: block;
+  width: 320px;
+}
+.cf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.cf-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--violet-800);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+.cf-head strong {
+  color: var(--ink);
+  font-weight: 600;
+  min-width: 0;
+}
+.cf-kind {
+  margin-left: auto;
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cf-modes {
+  align-self: flex-start;
+}
+.cf-search {
+  position: relative;
+  display: block;
+  color: var(--muted);
+}
+.cf-search hermes-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.cf-search .input {
+  height: 34px;
+  padding-left: 32px;
+}
+.cf-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--text-xs);
+}
+.cf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 248px;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  overscroll-behavior: contain;
+  transition: opacity var(--d-fast);
+}
+.cf-list.busy {
+  opacity: 0.55;
+}
+.cf-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--d-fast);
+}
+.cf-opt:hover {
+  background: var(--row-hover);
+}
+.cf-opt:focus-within {
+  outline: 2px solid var(--violet-300);
+  outline-offset: -2px;
+}
+/* Share of the rows that carry the value: the list reads as a distribution, not just a list. */
+.cf-bar {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 7px;
+  background: var(--violet-50);
+  transition: width var(--d-base) var(--ease-out);
+}
+.cf-opt.on .cf-bar {
+  background: var(--violet-100);
+}
+.cf-opt > :not(.cf-bar) {
+  position: relative;
+}
+.cf-opt input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--violet-700);
+}
+.cf-opt-label {
+  flex: 1;
+  min-width: 0;
+}
+.cf-opt.is-empty .cf-opt-label {
+  color: var(--muted);
+  font-style: italic;
+}
+.cf-count {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cf-skeleton {
+  display: block;
+  height: 12px;
+  margin: 9px 8px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--neutral-bg) 0%, var(--violet-50) 50%, var(--neutral-bg) 100%);
+  background-size: 200% 100%;
+  animation: cf-shimmer 1.2s linear infinite;
+}
+@keyframes cf-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.cf-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.cf-error {
+  color: var(--ko);
+  padding: 8px;
+}
+.cf-exclude {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--body);
+}
+.cf-exclude input {
+  accent-color: var(--violet-700);
+}
+.cf-range {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 8px;
+}
+.cf-range .input {
+  height: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-dash {
+  padding-bottom: 8px;
+  color: var(--muted);
+}
+/* Stays reachable when a short window makes the popover scroll. */
+.cf-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -12px -12px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-skeleton {
+    animation: none;
+  }
+}

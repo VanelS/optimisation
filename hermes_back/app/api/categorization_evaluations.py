@@ -200,6 +200,10 @@ def list_processed_rows(
             offset=offset,
             column_filters=parsed_column_filters,
         )
+def _require_category_editor(user: dict) -> None:
+    """CC&C ou DATR : le DATR fait tout ce que fait le CC&C (modifier le couple, importer), et valide en plus."""
+    if not (workflow.has_profile(user, "ccc") or workflow.has_profile(user, "datr")):
+        raise workflow.ProfileRequired("ccc")
 def _column_filters_param(raw: str | None) -> dict[str, str]:
     from app.domain.audit_queries import AuditQueryInputError
     if raw is None:
@@ -330,7 +334,7 @@ def bulk_evaluations(
         if not isinstance(author, str) or not author.strip():
             raise HTTPException(status_code=401, detail="Authenticated principal required")
         root, reference = _run(ctx, run_id, scope)
-        workflow.require_profile(user, "ccc")
+        _require_category_editor(user)
         workflow.ensure_open(ctx.db_path, run_id)
         for target in payload.targets:
             validate_identifier(target.row_uid, field="row_uid")
@@ -376,7 +380,7 @@ def bulk_by_filter_evaluations(
         _parameters(request, set())
         author = _exchange_author(user)
         root, reference = _run(ctx, run_id, scope)
-        workflow.require_profile(user, "ccc")
+        _require_category_editor(user)
         workflow.ensure_open(ctx.db_path, run_id)
         found = _found(ctx, run_id)
         rows = _bulk_population(ctx, root, reference, run_id, payload.filters, found)
@@ -575,7 +579,7 @@ async def preview_evaluations(
         _parameters(request, set())
         author = _exchange_author(user)
         root, reference = await run_in_threadpool(_run, ctx, run_id, scope)
-        workflow.require_profile(user, "ccc")
+        _require_category_editor(user)
         await run_in_threadpool(workflow.ensure_open, ctx.db_path, run_id)
         # Only the frozen manifest is needed to validate categories: the processed file is not read on import.
         found = await run_in_threadpool(repository.get_execution, ctx.db_path, run_id)
@@ -605,7 +609,7 @@ def commit_evaluations(
         _parameters(request, set())
         author = _exchange_author(user)
         root, reference = _run(ctx, run_id, scope)
-        workflow.require_profile(user, "ccc")
+        _require_category_editor(user)
         workflow.ensure_open(ctx.db_path, run_id)
         started = workflow.import_marker(ctx.db_path, run_id)
         result = excel.commit_excel(ctx.db_path, root, reference, run_id, author, preview_id, _found(ctx, run_id))

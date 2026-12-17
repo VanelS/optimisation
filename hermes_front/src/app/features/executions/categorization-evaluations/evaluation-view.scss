@@ -140,8 +140,30 @@
   color: var(--warn);
   vertical-align: -3px;
 }
+.category .origin {
+  margin-top: 4px;
+  height: 20px;
+  font-size: 11px;
+}
+.category > span:first-child {
+  display: block;
+}
 .act {
   text-align: right;
+  white-space: nowrap;
+  /* The table scrolls sideways on a laptop: « Analyse » must stay reachable. */
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.act .btn {
+  gap: 4px;
+}
+.inset-bar {
+  margin: 0 var(--space-5) var(--space-3);
 }
 
 .pager {

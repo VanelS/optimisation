@@ -1,0 +1,128 @@
+<form class="cf" (submit)="$event.preventDefault(); apply()" novalidate>
+  <header class="cf-head">
+    <hermes-icon name="filter" [size]="14" />
+    <strong class="truncate" [title]="column().name">{{ label() }}</strong>
+    <span class="cf-kind">{{ 'EXECUTIONS.EXPLORER.KIND.' + column().kind | translate }}</span>
+  </header>
+
+  <div class="segmented cf-modes" role="group" [attr.aria-label]="'EXECUTIONS.EXPLORER.FILTER_MODE' | translate">
+    @for (m of modes(); track m) {
+      <button type="button" [class.active]="mode() === m" [attr.aria-pressed]="mode() === m" (click)="mode.set(m)">
+        {{ 'EXECUTIONS.EXPLORER.MODE_' + m.toUpperCase() | translate }}
+      </button>
+    }
+  </div>
+
+  @switch (mode()) {
+    @case ('values') {
+      <label class="cf-search">
+        <hermes-icon name="search" [size]="14" />
+        <span class="sr-only">{{ 'EXECUTIONS.EXPLORER.SEARCH_VALUES' | translate }}</span>
+        <input
+          class="input"
+          type="search"
+          autofocus
+          [value]="search()"
+          (input)="onSearch($any($event.target).value)"
+          [placeholder]="'EXECUTIONS.EXPLORER.SEARCH_VALUES' | translate"
+        />
+      </label>
+      <div class="cf-tools">
+        <button type="button" class="link-btn" (click)="checkAll(true)">{{ 'EXECUTIONS.EXPLORER.SELECT_ALL' | translate }}</button>
+        <button type="button" class="link-btn" (click)="checkAll(false)">{{ 'EXECUTIONS.EXPLORER.SELECT_NONE' | translate }}</button>
+        <span class="spacer"></span>
+        <span class="muted">{{ 'EXECUTIONS.EXPLORER.CHECKED' | translate: { count: checked().size } }}</span>
+      </div>
+      <div class="cf-list" role="group" [attr.aria-label]="label()" [attr.aria-busy]="loading()" [class.busy]="loading() && values()">
+        @if (failed()) {
+          <p class="cf-note cf-error" role="alert">
+            <hermes-icon name="alert-circle" [size]="14" />{{ 'EXECUTIONS.EXPLORER.VALUES_ERROR' | translate }}
+          </p>
+        } @else if (!values() && loading()) {
+          @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+            <span class="cf-skeleton" [style.width.%]="90 - i * 9"></span>
+          }
+        } @else if (!options().length) {
+          <p class="cf-note muted">{{ 'EXECUTIONS.EXPLORER.NO_VALUES' | translate }}</p>
+        }
+        @for (o of options(); track o.key) {
+          <label class="cf-opt" [class.is-empty]="o.value === null" [class.on]="isChecked(o)">
+            <span class="cf-bar" [style.width]="barWidth(o)" aria-hidden="true"></span>
+            <input type="checkbox" [checked]="isChecked(o)" (change)="toggle(o)" />
+            <span class="cf-opt-label truncate" [title]="o.label">{{ o.label }}</span>
+            @if (o.count !== null) {
+              <span class="cf-count">{{ o.count | hNumber }}</span>
+            }
+          </label>
+        }
+      </div>
+      @if (values()?.truncated) {
+        <p class="cf-note muted">{{ 'EXECUTIONS.EXPLORER.TOP_VALUES' | translate: { count: values()!.values.length } }}</p>
+      }
+      <label class="cf-exclude">
+        <input type="checkbox" [checked]="exclude()" (change)="exclude.set($any($event.target).checked)" />
+        {{ 'EXECUTIONS.EXPLORER.EXCLUDE' | translate }}
+      </label>
+    }
+    @case ('contains') {
+      <div class="field">
+        <label for="cf-contains">{{ 'EXECUTIONS.EXPLORER.MODE_CONTAINS' | translate }}</label>
+        <input
+          id="cf-contains"
+          class="input"
+          type="text"
+          autofocus
+          maxlength="200"
+          [value]="text()"
+          (input)="text.set($any($event.target).value)"
+          [placeholder]="'EXECUTIONS.EXPLORER.CONTAINS_PLACEHOLDER' | translate"
+        />
+      </div>
+      <p class="cf-note muted">{{ 'EXECUTIONS.EXPLORER.CONTAINS_HINT' | translate }}</p>
+    }
+    @case ('range') {
+      <div class="cf-range">
+        <div class="field">
+          <label for="cf-min">{{ (isDate() ? 'EXECUTIONS.EXPLORER.FROM' : 'EXECUTIONS.EXPLORER.MIN') | translate }}</label>
+          <input
+            id="cf-min"
+            class="input"
+            autofocus
+            [type]="isDate() ? 'date' : 'number'"
+            step="any"
+            [value]="min()"
+            (input)="min.set($any($event.target).value)"
+          />
+        </div>
+        <span class="cf-dash" aria-hidden="true">→</span>
+        <div class="field">
+          <label for="cf-max">{{ (isDate() ? 'EXECUTIONS.EXPLORER.TO' : 'EXECUTIONS.EXPLORER.MAX') | translate }}</label>
+          <input
+            id="cf-max"
+            class="input"
+            [type]="isDate() ? 'date' : 'number'"
+            step="any"
+            [value]="max()"
+            (input)="max.set($any($event.target).value)"
+          />
+        </div>
+      </div>
+      <p class="cf-note muted">{{ 'EXECUTIONS.EXPLORER.RANGE_HINT' | translate }}</p>
+    }
+    @case ('empty') {
+      <p class="cf-note muted">{{ 'EXECUTIONS.EXPLORER.EMPTY_HINT' | translate }}</p>
+    }
+    @case ('not_empty') {
+      <p class="cf-note muted">{{ 'EXECUTIONS.EXPLORER.NOT_EMPTY_HINT' | translate }}</p>
+    }
+  }
+
+  <footer class="cf-foot">
+    @if (current()) {
+      <button type="button" class="btn btn-sm btn-ghost" (click)="clear()">{{ 'EXECUTIONS.EXPLORER.REMOVE' | translate }}</button>
+    }
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm" (click)="cancelled.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+    <button type="submit" class="btn btn-sm btn-primary">{{ 'EXECUTIONS.EXPLORER.APPLY' | translate }}</button>
+  </footer>
+</form>

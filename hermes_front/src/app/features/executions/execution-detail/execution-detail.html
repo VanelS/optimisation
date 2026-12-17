@@ -350,12 +350,12 @@
               [runId]="e.run_id"
               [isManualEntries]="isManualEntries()"
               [evaluationMode]="rowsMode() === 'evaluation'"
-              [ruleNames]="ruleNames()"
               [focusKo]="focusKo()"
               [focusRule]="focusRule()"
               (judgeRow)="openRows([$event])"
               (bulkJudge)="openRows($event)"
-              (evaluateRow)="evaluateUid.set($event)"
+              (batchJudged)="onJudged()"
+              (evaluateRow)="evaluating.set($event)"
               (evaluationsChanged)="onEvaluationSaved()"
             />
           </div>
@@ -380,22 +380,45 @@
         } @else if (!artifacts().data) {
           <app-spinner [overlay]="true" />
         } @else {
-          <ul class="artifacts">
-            @for (a of artifacts().data; track a.path) {
-              <li>
-                <hermes-icon [name]="a.is_dir ? 'folder' : 'file'" [size]="16" />
-                @if (a.is_dir) {
-                  <span class="mono">{{ a.name }}</span>
-                } @else {
+          @let groups = artifactGroups();
+          @if (groups.business.length) {
+            <ul class="artifacts">
+              @for (a of groups.business; track a.path) {
+                <li>
+                  <hermes-icon name="file-sheet" [size]="16" />
                   <a class="mono" [href]="api.artifactUrl(e.run_id, a.name)" download>{{ a.name }}</a>
+                  <span class="spacer"></span>
+                  <span class="small muted">{{ a.size | hBytes }}</span>
+                </li>
+              }
+            </ul>
+          }
+          @if (groups.technical.length) {
+            <details class="tech-files" [class.alone]="!groups.business.length">
+              <summary>
+                <hermes-icon name="chevron-right" [size]="14" class="tech-chevron" />
+                <span class="tech-title">{{ 'EXECUTIONS.DETAIL.TECH_FILES' | translate: { count: groups.technical.length } }}</span>
+                <span class="small muted">{{ 'EXECUTIONS.DETAIL.TECH_FILES_HINT' | translate }}</span>
+              </summary>
+              <ul class="artifacts">
+                @for (a of groups.technical; track a.path) {
+                  <li>
+                    <hermes-icon [name]="a.is_dir ? 'folder' : 'file'" [size]="16" />
+                    @if (a.is_dir) {
+                      <span class="mono">{{ a.name }}</span>
+                    } @else {
+                      <a class="mono" [href]="api.artifactUrl(e.run_id, a.name)" download>{{ a.name }}</a>
+                    }
+                    <span class="spacer"></span>
+                    <span class="small muted">{{ a.size | hBytes }}</span>
+                  </li>
                 }
-                <span class="spacer"></span>
-                <span class="small muted">{{ a.size | hBytes }}</span>
-              </li>
-            } @empty {
-              <li class="muted small">{{ 'EXECUTIONS.DETAIL.NO_ARTIFACTS' | translate }}</li>
-            }
-          </ul>
+              </ul>
+            </details>
+          }
+          @if (!groups.business.length && !groups.technical.length) {
+            <p class="muted small">{{ 'EXECUTIONS.DETAIL.NO_ARTIFACTS' | translate }}</p>
+          }
         }
       </section>
     }
@@ -412,8 +435,16 @@
         (closed)="panelRows.set(null)"
       />
     }
-    @if (evaluateUid(); as uid) {
-      <hermes-evaluation-panel [runId]="e.run_id" [rowUid]="uid" (closed)="evaluateUid.set(null)" (saved)="onEvaluationSaved()" />
+    @if (evaluating(); as ev) {
+      <hermes-evaluation-panel
+        [runId]="e.run_id"
+        [rowUid]="ev.uid"
+        [entry]="ev.values"
+        [hasNext]="!!grid()?.nextEntry(ev.uid)"
+        (next)="evaluateNext()"
+        (closed)="evaluating.set(null)"
+        (saved)="onEvaluationSaved()"
+      />
     }
     @if (rerunOpen()) {
       <app-rerun-confirmation [runId]="e.run_id" (closed)="rerunOpen.set(false)" />

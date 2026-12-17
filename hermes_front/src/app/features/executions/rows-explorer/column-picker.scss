@@ -1,0 +1,141 @@
+:host {
+  display: block;
+  width: 360px;
+}
+.cp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--violet-800);
+}
+.cp-head strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cp-count {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cp-search {
+  position: relative;
+  display: block;
+  color: var(--muted);
+}
+.cp-search hermes-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.cp-search .input {
+  height: 34px;
+  padding-left: 32px;
+}
+.cp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(420px, calc(100vh - 220px));
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overscroll-behavior: contain;
+}
+.cp-group {
+  display: flex;
+  flex-direction: column;
+}
+.cp-group + .cp-group {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.cp-group-head,
+.cp-col {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cp-group-head:hover,
+.cp-col:hover {
+  background: var(--row-hover);
+}
+.cp-group-head:focus-within,
+.cp-col:focus-within {
+  outline: 2px solid var(--violet-300);
+  outline-offset: -2px;
+}
+.cp-group-head input,
+.cp-col input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--violet-700);
+}
+.cp-group-name {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--violet-800);
+}
+.cp-group-count {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cp-col {
+  padding-left: 22px;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+.cp-col.pinned {
+  cursor: default;
+}
+.cp-col-label {
+  min-width: 0;
+}
+.cp-col-tech {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font: 11px var(--font-mono);
+  color: var(--muted);
+}
+.cp-none {
+  margin: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+/* Stays reachable when a short window makes the popover scroll. */
+.cp-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -12px -12px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.cp-remember {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}

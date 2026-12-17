@@ -1,198 +1,238 @@
-<div class="overlay" aria-hidden="true" (click)="requestClose()"></div>
-<aside
-  class="drawer"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="evp-title"
-  cdkTrapFocus
-  [cdkTrapFocusAutoCapture]="true"
-  (keydown.escape)="requestClose()"
->
-  <header class="drawer-head">
-    <div>
+<dialog #dialog class="modal evp" aria-labelledby="evp-title" (cancel)="onCancel($event)" (click)="$event.target === dialog && requestClose()">
+  <header class="modal-head evp-head">
+    <div class="head-text">
       <p class="eyebrow">{{ 'EVALUATIONS.PANEL.EYEBROW' | translate }}</p>
-      <h2 id="evp-title">
-        @if (row(); as r) {
-          <span class="mono">{{ r.document_nb ?? r.row_uid }}</span>
-        } @else {
-          {{ 'EVALUATIONS.PANEL.TITLE' | translate }}
-        }
-      </h2>
-      <p class="mono small muted uid">{{ rowUid() }}</p>
+      <h2 id="evp-title">{{ 'EVALUATIONS.PANEL.TITLE' | translate }}</h2>
+      @if (row(); as r) {
+        <div class="head-meta">
+          <span class="key mono" [title]="r.row_uid">{{ r.entry_key ?? r.row_uid }}</span>
+          <span class="chip {{ statusChip[r.status] }}">{{ 'EVALUATIONS.STATUS.' + r.status.toUpperCase() | translate }}</span>
+          @if (workflow(); as w) {
+            <span class="chip {{ workflowChip[w.workflow_state] }}">{{ 'EVALUATIONS.WORKFLOW.' + w.workflow_state.toUpperCase() | translate }}</span>
+          }
+          @if (r.categories_modified) {
+            <span class="chip chip-warn">{{ 'EVALUATIONS.PANEL.MODIFIED' | translate }}</span>
+          }
+        </div>
+      }
     </div>
     <button type="button" class="btn btn-ghost btn-icon" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="requestClose()">
       <hermes-icon name="x" [size]="18" />
     </button>
   </header>
 
-  <div class="drawer-body">
-    @if (loadError(); as err) {
+  @if (loadError(); as err) {
+    <div class="evp-state">
       <div class="panel-error row" role="alert">
         <hermes-icon name="alert-circle" [size]="16" />
         <span>{{ err | translate }}</span>
         <span class="spacer"></span>
         <button type="button" class="btn btn-sm" (click)="res.reload()">{{ 'COMMON.RETRY' | translate }}</button>
       </div>
-    } @else if (!row() || !draft()) {
-      <app-spinner [overlay]="true" [label]="'COMMON.LOADING' | translate" />
-    } @else {
-      @let r = row()!;
-      @let d = draft()!;
-      @let rg = rights()!;
+    </div>
+  } @else if (!row() || !draft()) {
+    <div class="evp-state"><app-spinner [label]="'COMMON.LOADING' | translate" /></div>
+  } @else {
+    @let r = row()!;
+    @let d = draft()!;
+    @let rg = rights()!;
+    @let app = appView()!;
+    @let fin = finalView()!;
 
-      <!-- Entry context -->
-      <section aria-labelledby="evp-entry">
-        <h3 id="evp-entry" class="subhead">{{ 'EVALUATIONS.PANEL.ENTRY' | translate }}</h3>
-        <dl class="kv grid">
-          <dt>{{ 'EVALUATIONS.COLS.DATE' | translate }}</dt>
-          <dd>{{ r.posting_date | hDate }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.AMOUNT' | translate }}</dt>
-          <dd class="mono">{{ r.amount | hNumber }} {{ r.currency }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.ACCOUNT' | translate }}</dt>
-          <dd><span class="mono">{{ r.account ?? '—' }}</span> {{ r.account_label }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.ENTITY' | translate }}</dt>
-          <dd class="mono">{{ r.entity ?? '—' }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.SECTION' | translate }}</dt>
-          <dd class="mono">{{ r.section ?? '—' }}</dd>
-          <dt>{{ 'EVALUATIONS.COLS.OPERATOR' | translate }}</dt>
-          <dd class="mono">{{ r.operator_id ?? '—' }}</dd>
-          <dt class="wide">{{ 'EVALUATIONS.COLS.LABEL' | translate }}</dt>
-          <dd class="wide">{{ r.label ?? '—' }}</dd>
-        </dl>
-      </section>
-
-      <!-- Application proposal (what the run computed) -->
-      <section aria-labelledby="evp-app" class="block">
-        <h3 id="evp-app" class="subhead">{{ 'EVALUATIONS.PANEL.APPLICATION' | translate }}</h3>
-        @if (data()?.proposal; as p) {
-          <p class="pair">{{ pair(p.macro, p.submacro) }}</p>
-          <div class="chips">
-            @if (p.origin) {
-              <span class="chip mono">{{ 'EVALUATIONS.ORIGINS.' + p.origin | translate }}</span>
-            }
-            @if (p.confidence) {
-              <span class="chip" [class.chip-ok]="p.confidence === 'high'" [class.chip-warn]="p.confidence === 'medium'" [class.chip-ko]="p.confidence === 'low'">
-                {{ 'EVALUATIONS.CONFIDENCE.' + p.confidence.toUpperCase() | translate }}
-              </span>
-            }
-            @if (p.rule_id !== null) {
-              <span class="chip mono">{{ 'EVALUATIONS.PANEL.RULE' | translate: { id: p.rule_id } }}</span>
-            }
-            @if (p.source) {
-              <span class="chip mono">{{ p.source }}</span>
-            }
-          </div>
-          @if (p.rationale) {
-            <p class="rationale">{{ p.rationale }}</p>
-          }
-          @if (p.confidence_detail) {
-            <p class="muted small">{{ p.confidence_detail }}</p>
-          }
-        } @else {
-          <p class="pair">{{ pair(r.initial_macro, r.initial_submacro) }}</p>
-          <p class="muted small">{{ 'EVALUATIONS.PANEL.NO_PROPOSAL' | translate }}</p>
-        }
-      </section>
-
-      <!-- Current state -->
-      <section aria-labelledby="evp-state" class="block">
-        <h3 id="evp-state" class="subhead">{{ 'EVALUATIONS.PANEL.STATE' | translate }}</h3>
-        <div class="chips">
-          <span class="chip {{ statusChip[r.status] }}">{{ 'EVALUATIONS.STATUS.' + r.status.toUpperCase() | translate }}</span>
-          <span class="chip {{ workflowChip[r.workflow_state] }}">{{ 'EVALUATIONS.WORKFLOW.' + r.workflow_state.toUpperCase() | translate }}</span>
-          @if (r.categories_modified) {
-            <span class="chip chip-warn">{{ 'EVALUATIONS.PANEL.MODIFIED' | translate }}</span>
-          }
-          <span class="chip mono">v{{ r.version }}</span>
-        </div>
-        <dl class="kv">
-          <dt>{{ 'EVALUATIONS.PANEL.EFFECTIVE' | translate }}</dt>
-          <dd class="strong">{{ pair(r.effective_macro, r.effective_submacro) }}</dd>
-          @if (r.business_macro || r.business_submacro) {
-            <dt>{{ 'EVALUATIONS.PANEL.CCC_BOX' | translate }}</dt>
-            <dd>{{ pair(r.business_macro, r.business_submacro) }}</dd>
-          }
-          @if (r.datr_macro || r.datr_submacro) {
-            <dt>{{ 'EVALUATIONS.PANEL.DATR_BOX' | translate }}</dt>
-            <dd>
-              {{ pair(r.datr_macro, r.datr_submacro) }}
-              @if (r.datr_author) {
-                <span class="muted small">· {{ r.datr_author }} · {{ r.datr_updated_at | hDateTime }}</span>
-              }
-            </dd>
-          }
-          @if (r.final_macro) {
-            <dt>{{ 'EVALUATIONS.PANEL.FINAL' | translate }}</dt>
-            <dd>
-              {{ pair(r.final_macro, r.final_submacro) }}
-              @if (r.validated_by) {
-                <span class="muted small">· {{ r.validated_by }} · {{ r.validated_at | hDateTime }}</span>
-              }
-            </dd>
-          }
-          @if (r.proposed_by_name) {
-            <dt>{{ 'EVALUATIONS.PANEL.PROPOSED_BY' | translate }}</dt>
-            <dd>{{ r.proposed_by_name }}</dd>
-          }
-          @if (r.decided_by_name) {
-            <dt>{{ 'EVALUATIONS.PANEL.DECIDED_BY' | translate }}</dt>
-            <dd>
-              {{ r.decided_by_name }} · {{ r.decided_at | hDateTime }}
-              @if (r.decision) {
-                <span class="chip">{{ 'EVALUATIONS.DECISIONS.' + r.decision.toUpperCase() | translate }}</span>
-              }
-            </dd>
-          }
-          @if (r.author) {
-            <dt>{{ 'EVALUATIONS.PANEL.LAST_SAVE' | translate }}</dt>
-            <dd>{{ r.author }} · {{ r.updated_at | hDateTime }}</dd>
-          }
-        </dl>
-      </section>
-
-      <!-- Edit -->
-      <section aria-labelledby="evp-edit" class="block edit">
-        <div class="row">
-          <h3 id="evp-edit" class="subhead">{{ 'EVALUATIONS.PANEL.EDIT' | translate }}</h3>
-          <span class="spacer"></span>
-          @if (actor().isCcc && actor().isDatr) {
-            <div class="segmented violet" role="group" [attr.aria-label]="'EVALUATIONS.PANEL.PROFILE' | translate">
-              @for (p of ['ccc', 'datr']; track p) {
-                <button type="button" [class.active]="profile() === p" [attr.aria-pressed]="profile() === p" [disabled]="saving()" (click)="setProfile($any(p))">
-                  {{ 'EVALUATIONS.PROFILES.' + p.toUpperCase() | translate }}
-                </button>
-              }
+    <div class="evp-body">
+      <!-- ================= Left: the entry and the proposals ================= -->
+      <div class="col col-proposals" role="region" [attr.aria-label]="'EVALUATIONS.PANEL.PROPOSALS' | translate">
+        <section class="card-block entry" aria-labelledby="evp-entry">
+          <h3 id="evp-entry" class="subhead">{{ 'EVALUATIONS.PANEL.ENTRY' | translate }}</h3>
+          <dl class="facts">
+            <div>
+              <dt>{{ 'EVALUATIONS.COLS.SOURCE' | translate }}</dt>
+              <dd>
+                {{ r.source_name | formatSource }}@if (r.source_sheet) { · {{ r.source_sheet }} }
+                · {{ 'EVALUATIONS.LIST.RECORD' | translate: { n: r.source_record_ordinal ?? '—' } }}
+              </dd>
             </div>
-          } @else if (actor().isCcc || actor().isDatr) {
-            <span class="chip chip-violet">{{ 'EVALUATIONS.PROFILES.' + profile().toUpperCase() | translate }}</span>
-          }
-        </div>
-
-        @if (rg.blockedBy) {
-          <p class="panel-warn row">
-            <hermes-icon [name]="rg.blockedBy === 'closed' || rg.blockedBy === 'frozen' ? 'lock' : 'info'" [size]="14" />
-            {{ 'EVALUATIONS.PANEL.BLOCKED.' + rg.blockedBy.toUpperCase() | translate }}
-          </p>
-        }
-
-        @if (!rg.blockedBy || rg.blockedBy === 'frozen') {
-          <fieldset class="form" [disabled]="!editable() || saving()">
-            <legend class="sr-only">{{ 'EVALUATIONS.PANEL.EDIT' | translate }}</legend>
-            @if (profile() === 'ccc') {
-              <p class="hint">{{ 'EVALUATIONS.PANEL.CCC_HINT' | translate }}</p>
-            } @else {
-              <div class="field">
-                <label for="evp-status">{{ 'EVALUATIONS.FIELDS.STATUS' | translate }}</label>
-                <select id="evp-status" class="input" [class.invalid]="!!errors().status" (change)="setField('status', $any($event.target).value)">
-                  @for (s of datrStatuses(); track s) {
-                    <option [value]="s" [selected]="d.status === s">{{ 'EVALUATIONS.STATUS.' + s.toUpperCase() | translate }}</option>
-                  }
-                </select>
-                @if (errors().status; as e) {
-                  <p class="field-error">{{ 'EVALUATIONS.ERRORS.' + e | translate }}</p>
-                }
+            <div>
+              <dt>{{ 'EVALUATIONS.COLS.OPERATOR' | translate }}</dt>
+              <dd>{{ r.operator_name ?? r.operator_id ?? '—' }}</dd>
+            </div>
+            @for (f of mainFields(); track f.name) {
+              <div [class.wide]="isLong(f.value)">
+                <dt [title]="f.name">{{ f.name | formatLabel }}</dt>
+                <dd [class.mono]="isCode(f.value)">{{ f.value | formatCell }}</dd>
               </div>
             }
+          </dl>
+          @if (!fields().length) {
+            <p class="muted small">{{ 'EVALUATIONS.PANEL.ENTRY_FROM_LINES' | translate }}</p>
+          } @else if (otherFields().length) {
+            <details class="all-columns">
+              <summary>{{ 'EVALUATIONS.PANEL.ALL_COLUMNS' | translate: { count: otherFields().length } }}</summary>
+              <dl class="facts">
+                @for (f of otherFields(); track f.name) {
+                  <div [class.wide]="isLong(f.value)">
+                    <dt [title]="f.name">{{ f.name | formatLabel }}</dt>
+                    <dd>{{ f.value | formatCell }}</dd>
+                  </div>
+                }
+              </dl>
+            </details>
+          }
+        </section>
+
+        <!-- Hermès / DATR: the DATR edit on top when there is one, the application's own proposal always kept below -->
+        <section class="card-block proposal app" [class.target]="profile() === 'datr' && editable()" [class.pending]="datrView()?.pending" aria-labelledby="evp-app">
+          <div class="block-head">
+            <h3 id="evp-app" class="subhead">{{ 'EVALUATIONS.PANEL.APP_DATR_BOX' | translate }}</h3>
+            @if (datrView(); as v) {
+              <span class="chip" [class.chip-warn]="v.pending" [class.chip-violet]="!v.pending">
+                {{ (v.pending ? 'EVALUATIONS.PANEL.DRAFT_PENDING' : 'EVALUATIONS.PANEL.DATR_MODIFIED') | translate }}
+              </span>
+            }
+          </div>
+          @if (datrView(); as v) {
+            <dl class="kv">
+              <dt>{{ 'EVALUATIONS.FIELDS.MACRO' | translate }}</dt>
+              <dd class="strong">{{ v.macro ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.FIELDS.SUBMACRO' | translate }}</dt>
+              <dd class="strong">{{ v.submacro ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.FIELDS.REASON' | translate }}</dt>
+              <dd class="pre">{{ v.reason ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.FIELDS.COMMENT' | translate }}</dt>
+              <dd>{{ v.comment ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.FIELDS.TICKET' | translate }}</dt>
+              <dd><span class="ellipsis" [title]="v.ticket ?? ''">{{ v.ticket ?? '—' }}</span></dd>
+              <dt>{{ 'EVALUATIONS.PANEL.MODIFIED_BY' | translate }}</dt>
+              <dd>{{ v.by ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.PANEL.ON' | translate }}</dt>
+              <dd>{{ v.pending ? ('EVALUATIONS.PANEL.NOT_SAVED' | translate) : (v.at | hDateTime) }}</dd>
+            </dl>
+            <details class="initial" open>
+              <summary>{{ 'EVALUATIONS.PANEL.INITIAL_APP' | translate }}</summary>
+              <dl class="kv muted-kv">
+                <dt>{{ 'EVALUATIONS.FIELDS.MACRO' | translate }}</dt>
+                <dd>{{ app.macro ?? '—' }}</dd>
+                <dt>{{ 'EVALUATIONS.FIELDS.SUBMACRO' | translate }}</dt>
+                <dd>{{ app.submacro ?? '—' }}</dd>
+                <dt>{{ 'EVALUATIONS.PANEL.RATIONALE' | translate }}</dt>
+                <dd>{{ app.rationale ?? '—' }}</dd>
+                <dt>{{ 'EVALUATIONS.PANEL.MACRO_BY' | translate }}</dt>
+                <dd>{{ app.macroBy ?? '—' }}</dd>
+                <dt>{{ 'EVALUATIONS.PANEL.SUBMACRO_BY' | translate }}</dt>
+                <dd>{{ app.submacroBy ?? '—' }}</dd>
+              </dl>
+            </details>
+          } @else {
+            <dl class="kv">
+              <dt>{{ 'EVALUATIONS.FIELDS.MACRO' | translate }}</dt>
+              <dd class="strong">{{ app.macro ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.FIELDS.SUBMACRO' | translate }}</dt>
+              <dd class="strong">{{ app.submacro ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.PANEL.RATIONALE' | translate }}</dt>
+              <dd>{{ app.rationale ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.PANEL.MACRO_BY' | translate }}</dt>
+              <dd>{{ app.macroBy ?? '—' }}</dd>
+              <dt>{{ 'EVALUATIONS.PANEL.SUBMACRO_BY' | translate }}</dt>
+              <dd>{{ app.submacroBy ?? '—' }}</dd>
+            </dl>
+          }
+        </section>
+
+        <!-- CC&C -->
+        @let ccc = cccView()!;
+        <section class="card-block proposal ccc" [class.target]="profile() === 'ccc' && editable()" [class.pending]="ccc.pending" aria-labelledby="evp-ccc">
+          <div class="block-head">
+            <h3 id="evp-ccc" class="subhead">{{ 'EVALUATIONS.PANEL.CCC_BOX' | translate }}</h3>
+            @if (ccc.pending) {
+              <span class="chip chip-warn">{{ 'EVALUATIONS.PANEL.DRAFT_PENDING' | translate }}</span>
+            }
+          </div>
+          <dl class="kv">
+            <dt>{{ 'EVALUATIONS.FIELDS.MACRO' | translate }}</dt>
+            <dd class="strong">{{ ccc.macro ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.FIELDS.SUBMACRO' | translate }}</dt>
+            <dd class="strong">{{ ccc.submacro ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.FIELDS.REASON' | translate }}</dt>
+            <dd class="pre">{{ ccc.reason ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.FIELDS.COMMENT' | translate }}</dt>
+            <dd>{{ ccc.comment ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.FIELDS.TICKET' | translate }}</dt>
+            <dd><span class="ellipsis" [title]="ccc.ticket ?? ''">{{ ccc.ticket ?? '—' }}</span></dd>
+            <dt>{{ 'EVALUATIONS.PANEL.PROPOSED_BY' | translate }}</dt>
+            <dd>{{ ccc.by ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.PANEL.ON' | translate }}</dt>
+            <dd>{{ ccc.pending ? ('EVALUATIONS.PANEL.NOT_SAVED' | translate) : (ccc.at | hDateTime) }}</dd>
+          </dl>
+        </section>
+
+        <!-- Final values -->
+        <section class="card-block final" [class.done]="!!fin.origin" aria-labelledby="evp-final">
+          <div class="block-head">
+            <h3 id="evp-final" class="subhead">{{ 'EVALUATIONS.PANEL.FINAL_BOX' | translate }}</h3>
+            @if (fin.origin) {
+              <span class="chip chip-ok"><hermes-icon name="check" [size]="12" />{{ 'EVALUATIONS.PANEL.VALIDATED' | translate }}</span>
+            }
+          </div>
+          <dl class="kv">
+            <dt>{{ 'EVALUATIONS.FIELDS.FINAL_MACRO' | translate }}</dt>
+            <dd class="strong">{{ r.final_macro ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.FIELDS.FINAL_SUBMACRO' | translate }}</dt>
+            <dd class="strong">{{ r.final_submacro ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.PANEL.FINAL_COMMENT' | translate }}</dt>
+            <dd class="pre">{{ r.final_comment ?? '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.PANEL.FINAL_ORIGIN' | translate }}</dt>
+            <dd>{{ fin.origin ? ('EVALUATIONS.PANEL.ORIGIN.' + fin.origin.toUpperCase() | translate) : '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.PANEL.VALIDATED_BY' | translate }}</dt>
+            <dd>{{ fin.origin ? (fin.by ?? '—') : '—' }}</dd>
+            <dt>{{ 'EVALUATIONS.PANEL.ON' | translate }}</dt>
+            <dd>{{ fin.origin ? (fin.at | hDateTime) : '—' }}</dd>
+          </dl>
+          @if (!fin.origin) {
+            <p class="muted small">{{ 'EVALUATIONS.PANEL.NOT_VALIDATED' | translate }}</p>
+          }
+        </section>
+      </div>
+
+      <!-- ================= Right: the form, then the DATR validation ================= -->
+      <div class="col col-form">
+        <section class="form-card" aria-labelledby="evp-edit">
+          <div class="block-head">
+            <h3 id="evp-edit" class="subhead">{{ 'EVALUATIONS.PANEL.FORM_TITLE' | translate }}</h3>
+            <span class="spacer"></span>
+            @if (dirty()) {
+              <span class="chip chip-warn">{{ 'EVALUATIONS.PANEL.EDITED' | translate }}</span>
+            }
+            @if (actor().isCcc && actor().isDatr) {
+              <div class="segmented violet" role="group" [attr.aria-label]="'EVALUATIONS.PANEL.PROFILE' | translate">
+                @for (p of ['ccc', 'datr']; track p) {
+                  <button type="button" [class.active]="profile() === p" [attr.aria-pressed]="profile() === p" [disabled]="saving()" (click)="setProfile($any(p))">
+                    {{ 'EVALUATIONS.PROFILES.' + p.toUpperCase() | translate }}
+                  </button>
+                }
+              </div>
+            } @else if (actor().isCcc || actor().isDatr) {
+              <span class="chip chip-violet">{{ 'EVALUATIONS.PROFILES.' + profile().toUpperCase() | translate }}</span>
+            }
+          </div>
+
+          @if (rg.blockedBy) {
+            <p class="panel-warn row">
+              <hermes-icon [name]="rg.blockedBy === 'closed' || rg.blockedBy === 'frozen' ? 'lock' : 'info'" [size]="14" />
+              {{ 'EVALUATIONS.PANEL.BLOCKED.' + rg.blockedBy.toUpperCase() | translate }}
+            </p>
+          } @else {
+            <p class="fills">
+              <hermes-icon name="arrow-left" [size]="13" />
+              {{ (profile() === 'ccc' ? 'EVALUATIONS.PANEL.FILLS_CCC' : 'EVALUATIONS.PANEL.FILLS_DATR') | translate }}
+            </p>
+          }
+
+          <fieldset class="form" [disabled]="!editable() || saving()">
+            <legend class="sr-only">{{ 'EVALUATIONS.PANEL.FORM_TITLE' | translate }}</legend>
+            <p class="state-line">
+              <span class="label">{{ 'EVALUATIONS.FIELDS.STATUS' | translate }}</span>
+              <span class="chip {{ statusChip[d.status] }}">{{ 'EVALUATIONS.STATUS.' + d.status.toUpperCase() | translate }}</span>
+            </p>
 
             <hermes-taxonomy-fields
               idPrefix="evp-tax"
@@ -206,6 +246,22 @@
               [disabled]="!editable() || saving()"
             />
 
+            <div class="field">
+              <label for="evp-reason">{{ 'EVALUATIONS.FIELDS.REASON' | translate }}</label>
+              <textarea
+                id="evp-reason"
+                class="input"
+                rows="2"
+                [value]="d.reason"
+                [class.invalid]="!!errors().reason"
+                (input)="setField('reason', $any($event.target).value)"
+              ></textarea>
+              <p class="counter small muted">{{ d.reason.length }} / {{ reasonMax }}</p>
+              @if (errors().reason; as e) {
+                <p class="field-error">{{ 'EVALUATIONS.ERRORS.' + e | translate }}</p>
+              }
+            </div>
+
             <div class="two">
               <div class="field">
                 <label for="evp-comment">{{ 'EVALUATIONS.FIELDS.COMMENT' | translate }}</label>
@@ -216,6 +272,7 @@
                   }
                 </select>
               </div>
+
               <div class="field">
                 <label for="evp-ticket">{{ 'EVALUATIONS.FIELDS.TICKET' | translate }}</label>
                 <input
@@ -233,138 +290,137 @@
               </div>
             </div>
 
-            <div class="field">
-              <label for="evp-reason">{{ 'EVALUATIONS.FIELDS.REASON' | translate }}</label>
-              <textarea
-                id="evp-reason"
-                class="input"
-                rows="3"
-                [value]="d.reason"
-                [class.invalid]="!!errors().reason"
-                (input)="setField('reason', $any($event.target).value)"
-              ></textarea>
-              <p class="counter small muted">{{ d.reason.length }} / {{ reasonMax }}</p>
-              @if (errors().reason; as e) {
-                <p class="field-error">{{ 'EVALUATIONS.ERRORS.' + e | translate }}</p>
-              }
-            </div>
-
             @if (errors().form; as e) {
               <p class="field-error" role="alert">{{ 'EVALUATIONS.ERRORS.' + e | translate }}</p>
             }
           </fieldset>
-        }
 
-        @if (conflict(); as c) {
-          <div class="conflict" role="alert">
-            <p class="panel-warn row">
-              <hermes-icon name="alert-triangle" [size]="14" />
-              {{ 'EVALUATIONS.CONFLICT.LEAD' | translate: { name: c.saved.author ?? '—', version: c.saved.version } }}
-            </p>
-            @if (c.diff.length) {
-              <table class="table">
-                <caption class="sr-only">{{ 'EVALUATIONS.CONFLICT.CAPTION' | translate }}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{{ 'EVALUATIONS.CONFLICT.FIELD' | translate }}</th>
-                    <th scope="col">{{ 'EVALUATIONS.CONFLICT.MINE' | translate }}</th>
-                    <th scope="col">{{ 'EVALUATIONS.CONFLICT.SAVED' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (f of c.diff; track f.field) {
-                    <tr [class.clash]="f.conflict">
-                      <th scope="row">
-                        {{ 'EVALUATIONS.CONFLICT.FIELDS.' + f.field.toUpperCase() | translate }}
-                        @if (f.conflict) {
-                          <span class="chip chip-ko">{{ 'EVALUATIONS.CONFLICT.BOTH' | translate }}</span>
-                        }
-                      </th>
-                      <td>{{ f.mine || '—' }}</td>
-                      <td>{{ f.saved || '—' }}</td>
+          <p class="last-save small muted">
+            {{ 'EVALUATIONS.PANEL.LAST_SAVE' | translate }} :
+            @if (r.version) {
+              {{ r.author ?? '—' }} · {{ r.updated_at | hDateTime }} · {{ 'EVALUATIONS.PANEL.VERSION' | translate: { n: r.version } }}
+            } @else {
+              {{ 'EVALUATIONS.PANEL.NEVER_SAVED' | translate }}
+            }
+          </p>
+
+          @if (conflict(); as c) {
+            <div class="conflict" role="alert">
+              <p class="panel-warn row">
+                <hermes-icon name="alert-triangle" [size]="14" />
+                {{ 'EVALUATIONS.CONFLICT.LEAD' | translate: { name: c.saved.author ?? '—', version: c.saved.version } }}
+              </p>
+              @if (c.diff.length) {
+                <table class="table">
+                  <caption class="sr-only">{{ 'EVALUATIONS.CONFLICT.CAPTION' | translate }}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'EVALUATIONS.CONFLICT.FIELD' | translate }}</th>
+                      <th scope="col">{{ 'EVALUATIONS.CONFLICT.MINE' | translate }}</th>
+                      <th scope="col">{{ 'EVALUATIONS.CONFLICT.SAVED' | translate }}</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
-            }
-            <div class="row">
-              <span class="spacer"></span>
-              <button type="button" class="btn btn-sm" (click)="useSaved()">{{ 'EVALUATIONS.CONFLICT.USE_SAVED' | translate }}</button>
-              <button type="button" class="btn btn-sm btn-primary" (click)="reapplyMine()">{{ 'EVALUATIONS.CONFLICT.REAPPLY' | translate }}</button>
-            </div>
-          </div>
-        }
-
-        @if (saveError(); as e) {
-          <p class="panel-error" role="alert">{{ e | translate }}</p>
-        }
-      </section>
-
-      <!-- Workflow decision (DATR) -->
-      @if (actor().isDatr && !analysisClosed()) {
-        <section aria-labelledby="evp-wf" class="block">
-          <h3 id="evp-wf" class="subhead">{{ 'EVALUATIONS.PANEL.WORKFLOW' | translate }}</h3>
-          @if (rg.canValidateCcc || rg.canKeepApplication || rg.canReturn) {
-            @if (dirty()) {
-              <p class="muted small">{{ 'EVALUATIONS.PANEL.DECIDE_SAVE_FIRST' | translate }}</p>
-            }
-            <div class="field">
-              <label for="evp-dreason">{{ 'EVALUATIONS.FIELDS.REASON_OPTIONAL' | translate }}</label>
-              <textarea
-                id="evp-dreason"
-                class="input"
-                rows="2"
-                [value]="decisionReason()"
-                [disabled]="!!deciding()"
-                (input)="decisionReason.set($any($event.target).value)"
-              ></textarea>
-            </div>
-            <div class="row wrap">
-              @if (rg.canValidateCcc) {
-                <button type="button" class="btn btn-sm btn-primary" [disabled]="!!deciding() || dirty()" (click)="decide('ccc')">
-                  <hermes-icon name="check" [size]="13" />{{ 'EVALUATIONS.DECISIONS.CCC' | translate }}
-                </button>
+                  </thead>
+                  <tbody>
+                    @for (f of c.diff; track f.field) {
+                      <tr [class.clash]="f.conflict">
+                        <th scope="row">
+                          {{ 'EVALUATIONS.CONFLICT.FIELDS.' + f.field.toUpperCase() | translate }}
+                          @if (f.conflict) {
+                            <span class="chip chip-ko">{{ 'EVALUATIONS.CONFLICT.BOTH' | translate }}</span>
+                          }
+                        </th>
+                        <td>{{ f.mine || '—' }}</td>
+                        <td>{{ f.saved || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               }
-              @if (rg.canKeepApplication) {
-                <button type="button" class="btn btn-sm" [disabled]="!!deciding() || dirty()" (click)="decide('app')">
-                  {{ 'EVALUATIONS.DECISIONS.APP' | translate }}
-                </button>
-              }
-              @if (rg.canReturn) {
-                <button type="button" class="btn btn-sm" [disabled]="!!deciding() || dirty()" (click)="decide('return')">
-                  <hermes-icon name="arrow-left" [size]="13" />{{ 'EVALUATIONS.DECISIONS.RETURN' | translate }}
-                </button>
-              }
+              <div class="row">
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-sm" (click)="useSaved()">{{ 'EVALUATIONS.CONFLICT.USE_SAVED' | translate }}</button>
+                <button type="button" class="btn btn-sm btn-primary" (click)="reapplyMine()">{{ 'EVALUATIONS.CONFLICT.REAPPLY' | translate }}</button>
+              </div>
             </div>
-          } @else if (ownProposal()) {
-            <p class="muted small">{{ 'EVALUATIONS.PANEL.OWN_PROPOSAL' | translate }}</p>
-          } @else {
-            <p class="muted small">{{ 'EVALUATIONS.PANEL.NO_DECISION' | translate }}</p>
           }
-          @if (decisionError(); as e) {
+
+          @if (saveError(); as e) {
             <p class="panel-error" role="alert">{{ e | translate }}</p>
           }
         </section>
-      }
-    }
-  </div>
 
-  <footer class="drawer-foot">
+        <!-- DATR validation: either proposal becomes the final values -->
+        @if (actor().isDatr && !analysisClosed()) {
+          <section class="form-card validate" aria-labelledby="evp-wf">
+            <h3 id="evp-wf" class="subhead">{{ 'EVALUATIONS.PANEL.VALIDATE_TITLE' | translate }}</h3>
+            @if (fin.origin) {
+              <p class="muted small row"><hermes-icon name="lock" [size]="13" />{{ 'EVALUATIONS.PANEL.ALREADY_VALIDATED' | translate }}</p>
+            } @else {
+              <p class="muted small">{{ 'EVALUATIONS.PANEL.VALIDATE_LEAD' | translate }}</p>
+              <div class="choices">
+                <button type="button" class="choice" [disabled]="!!deciding() || saving() || !rg.canKeepApplication" (click)="decide('app')">
+                  <span class="choice-title"><hermes-icon name="check" [size]="14" />{{ 'EVALUATIONS.DECISIONS.APP' | translate }}</span>
+                  <span class="choice-pair">{{ datrPair() }}</span>
+                </button>
+                <button type="button" class="choice" [disabled]="!!deciding() || saving() || !cccValidable()" (click)="decide('ccc')">
+                  <span class="choice-title"><hermes-icon name="check" [size]="14" />{{ 'EVALUATIONS.DECISIONS.CCC' | translate }}</span>
+                  <span class="choice-pair">{{ cccValidable() ? cccPair() : ('EVALUATIONS.PANEL.NO_CCC' | translate) }}</span>
+                </button>
+              </div>
+              @if (dirty()) {
+                <p class="muted small">{{ 'EVALUATIONS.PANEL.SAVE_BEFORE_DECIDE' | translate }}</p>
+              }
+              <div class="field">
+                <label for="evp-dreason">{{ 'EVALUATIONS.PANEL.DECISION_REASON' | translate }}</label>
+                <textarea
+                  id="evp-dreason"
+                  class="input"
+                  rows="2"
+                  [value]="decisionReason()"
+                  [disabled]="!!deciding()"
+                  (input)="decisionReason.set($any($event.target).value)"
+                ></textarea>
+              </div>
+              @if (rg.canReturn) {
+                <div class="row">
+                  <span class="spacer"></span>
+                  <button type="button" class="btn btn-sm btn-ghost" [disabled]="!!deciding() || saving()" (click)="decide('return')">
+                    <hermes-icon name="arrow-left" [size]="13" />{{ 'EVALUATIONS.DECISIONS.RETURN' | translate }}
+                  </button>
+                </div>
+              }
+            }
+            @if (decisionError(); as e) {
+              <p class="panel-error" role="alert">{{ e | translate }}</p>
+            }
+          </section>
+        }
+      </div>
+    </div>
+  }
+
+  <footer class="modal-foot">
     @if (confirmDiscard()) {
       <p class="discard" role="alert">{{ 'EVALUATIONS.PANEL.DISCARD_CONFIRM' | translate }}</p>
       <button type="button" class="btn" (click)="confirmDiscard.set(false)">{{ 'EVALUATIONS.PANEL.KEEP_EDITING' | translate }}</button>
       <button type="button" class="btn btn-danger" (click)="closed.emit()">{{ 'EVALUATIONS.PANEL.DISCARD' | translate }}</button>
     } @else {
+      <button type="button" class="btn" [disabled]="saving()" (click)="requestClose()">{{ 'COMMON.CLOSE' | translate }}</button>
+      <span class="spacer"></span>
       @if (dirty()) {
         <button type="button" class="btn btn-ghost" [disabled]="saving()" (click)="reset()">{{ 'EVALUATIONS.PANEL.RESET' | translate }}</button>
       }
-      <span class="spacer"></span>
-      <button type="button" class="btn" [disabled]="saving()" (click)="requestClose()">{{ 'COMMON.CLOSE' | translate }}</button>
       @if (editable()) {
-        <button type="button" class="btn btn-primary" [disabled]="saving() || !dirty() || !!conflict()" (click)="save()">
+        <button type="button" class="btn" [class.btn-primary]="!hasNext()" [disabled]="saving() || !dirty() || !!conflict()" (click)="save()">
           {{ (saving() ? 'EVALUATIONS.PANEL.SAVING' : 'COMMON.SAVE') | translate }}
+        </button>
+      }
+      @if (hasNext()) {
+        <button type="button" class="btn btn-primary" [disabled]="saving() || !!conflict()" (click)="saveAndNext()">
+          {{ (dirty() ? 'EVALUATIONS.PANEL.SAVE_NEXT' : 'EVALUATIONS.PANEL.NEXT') | translate }}
+          <hermes-icon name="arrow-right" [size]="14" />
         </button>
       }
     }
   </footer>
-</aside>
+</dialog>

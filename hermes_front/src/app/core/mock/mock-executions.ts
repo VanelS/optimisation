@@ -1,3 +1,4 @@
+import { HttpParams } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { humanize } from '../format';
 import {
@@ -15,7 +16,7 @@ import {
   StepProgress,
 } from '../models';
 import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_USER } from './fixtures';
-import { MockRoute, fail, reply } from './mock-types';
+import { MockReply, MockRoute, fail, reply } from './mock-types';
 
 /*
  * Executions area: run detail with live progress, rows, summaries, dossiers, dispositions,
@@ -698,6 +699,280 @@ const formFile = (body: unknown): File | null => (body instanceof FormData ? (bo
 
 // ---------------------------------------------------------------- routes
 
+// ---------------------------------------------------------------- rows explorer
+
+/*
+ * `/rows-explorer`: every column of a run's judged rows, filtered, sorted and exported like the back
+ * does it (DuckDB over the parquet). A run's synthetic columns are built once and cached; the control
+ * fields come from makeRow so dispositions recorded in this session show up at once.
+ */
+type Cell = string | number | boolean | null;
+type ColumnKind = 'text' | 'number' | 'date' | 'bool' | 'status' | 'disposition';
+interface MockColumn {
+  name: string;
+  group: string;
+  kind: ColumnKind;
+  default_visible: boolean;
+}
+interface MockFilter {
+  column: string;
+  op: string;
+  values?: Cell[];
+  value?: string;
+  min?: string | number | null;
+  max?: string | number | null;
+}
+interface ExplorerEntry {
+  status: string;
+  j: number;
+  values: Record<string, Cell>;
+}
+interface ExplorerLine {
+  row: JudgedRow;
+  values: Record<string, Cell>;
+}
+
+const col = (name: string, group: string, kind: ColumnKind = 'text', visible = true): MockColumn => ({
+  name,
+  group,
+  kind,
+  default_visible: visible,
+});
+const CONTROL_COLUMNS: MockColumn[] = [
+  col('control_status', 'control', 'status'),
+  col('control_rule', 'control'),
+  col('control_detail', 'control'),
+  col('disposition', 'control', 'disposition'),
+];
+const SOURCE_COLUMNS: MockColumn[] = [
+  col('_source_name', 'source', 'text', false),
+  col('_source_sheet', 'source', 'text', false),
+  col('_source_row', 'source', 'number', false),
+  col('identity_key', 'source', 'text', false),
+];
+const ME_COLUMNS: MockColumn[] = [
+  ...CONTROL_COLUMNS,
+  col('macro_category', 'categorization'),
+  col('submacro_category', 'categorization'),
+  col('categorization_source', 'categorization'),
+  col('categorization_confidence', 'categorization', 'number'),
+  col('categorization_rationale', 'categorization'),
+  col('categorization_review_required', 'categorization', 'bool'),
+  col('entry_id', 'entry'),
+  col('Document_Nb', 'entry'),
+  col('Entity', 'entry'),
+  col('Amount BaseCcy M€', 'entry', 'number'),
+  col('Base_Ccy', 'entry'),
+  col('account', 'entry'),
+  col('PCI_Description', 'entry'),
+  col('Accounting_Event_Code', 'entry'),
+  col('Accounting_Entry_Comment', 'entry'),
+  col('Accounting_Date', 'entry', 'date'),
+  col('Accounting_Application', 'context'),
+  col('Desk', 'context'),
+  col('Section', 'context'),
+  col('Department', 'context'),
+  col('Activity', 'context'),
+  col('Account_Typology', 'context'),
+  col('Perimeter', 'context'),
+  col('Isin', 'other'),
+  col('Link_Ref', 'other'),
+  col('Closing_Month', 'other'),
+  col('rule_macro', 'pipeline', 'text', false),
+  col('rule_submacro', 'pipeline', 'text', false),
+  col('ai_macro', 'pipeline', 'text', false),
+  col('ai_confidence', 'pipeline', 'number', false),
+  col('preexisting_macro', 'pipeline', 'text', false),
+  col('workflow_status', 'pipeline', 'text', false),
+  col('Department_Letter', 'departments', 'text', false),
+  col('Department_Code', 'departments', 'text', false),
+  col('Department_Label', 'departments', 'text', false),
+  col('Department_Group', 'departments', 'text', false),
+  ...SOURCE_COLUMNS,
+];
+const ENTITIES = ['PA01', 'PA02', 'NX03', 'NX05', 'HK01', 'US02'];
+const EVENTS = ['RPRISA', 'ORDSOU', 'ACCRUE', 'FXREVL', 'PROVIS', 'RECLAS'];
+const COMMENTS = [
+  'Frais de courtage T4',
+  'Ajustement de valorisation fin de mois',
+  'Reprise de provision',
+  "Reclassement compte d'attente",
+  'Écart de change fin de mois',
+  'Refacturation intragroupe',
+  null,
+];
+const DESKS = ['Equity Derivatives', 'Fixed Income', 'Treasury', 'Corporate Center', 'Structured Products'];
+const DEPARTMENTS = ['Finance', 'Operations', 'Risk', 'Treasury'];
+const SOURCES = ['RULE', 'RULE', 'ML', 'HISTORY', 'MANUAL'];
+const EXPLORER_CACHE = new Map<string, ExplorerEntry[]>();
+
+function explorerColumns(controlId: string): MockColumn[] {
+  if (controlId.includes('manual_entries')) return ME_COLUMNS;
+  const identity = identityOf(controlId, 0).cols.map((c) => col(c, 'entry'));
+  return [...CONTROL_COLUMNS, ...identity, ...SOURCE_COLUMNS];
+}
+
+function manualEntryValues(sec: number, identity: Record<string, unknown>): Record<string, Cell> {
+  const h = hash(`me:${sec}`);
+  const r = (k: number) => hash(`me:${sec}:${k}`);
+  const [macro, sub] = TAXONOMY[hash(String(identity['entry_id'])) % TAXONOMY.length];
+  const source = SOURCES[h % SOURCES.length];
+  const confidence = source === 'MANUAL' ? null : Math.round((0.38 + (r(1) % 61) / 100) * 100) / 100;
+  const amount = Math.round(((r(2) % 200000) / 1000 - 40) * 1000) / 1000;
+  const dept = DEPARTMENTS[r(3) % DEPARTMENTS.length];
+  const day = new Date(Date.UTC(2026, 9, 1 + (r(4) % 75)));
+  return {
+    macro_category: sec % 17 === 4 ? null : macro,
+    submacro_category: sec % 17 === 4 || sec % 9 === 2 ? null : sub,
+    categorization_source: sec % 17 === 4 ? null : source,
+    categorization_confidence: confidence,
+    categorization_rationale:
+      source === 'RULE'
+        ? `Règle R1-${100 + (h % 60)} : compte ${String(identity['account']).slice(0, 4)}* et event code`
+        : source === 'ML'
+          ? 'Modèle : libellé et compte proches de 214 écritures déjà classées'
+          : source === 'HISTORY'
+            ? 'Même clé classée ainsi au trimestre précédent'
+            : 'Saisie par le contrôleur',
+    categorization_review_required: confidence !== null && confidence < 0.5,
+    entry_id: String(identity['entry_id']),
+    Document_Nb: `DOC${pad(400000 + sec, 7)}`,
+    Entity: ENTITIES[r(5) % ENTITIES.length],
+    'Amount BaseCcy M€': amount,
+    Base_Ccy: r(6) % 5 === 0 ? 'USD' : 'EUR',
+    account: String(identity['account']),
+    PCI_Description: ['Honoraires', 'Commissions versées', 'Charges à payer', 'Provisions pour risques', 'Écarts de conversion'][r(7) % 5],
+    Accounting_Event_Code: EVENTS[r(8) % EVENTS.length],
+    Accounting_Entry_Comment: COMMENTS[r(9) % COMMENTS.length],
+    Accounting_Date: day.toISOString().slice(0, 10),
+    Accounting_Application: ['GL-Core', 'OD-Manager', 'Recon+'][r(10) % 3],
+    Desk: DESKS[r(11) % DESKS.length],
+    Section: `S${4100 + (r(12) % 40)}`,
+    Department: dept,
+    Activity: ['Markets', 'Financing', 'Support'][r(13) % 3],
+    Account_Typology: r(14) % 11 === 0 ? 'Missing' : ['PNL', 'CRS', 'BS'][r(14) % 3],
+    Perimeter: r(15) % 7 === 0 ? 'Hors périmètre' : 'Périmètre',
+    Isin: r(16) % 4 === 0 ? `FR00${pad(r(16) % 100000000, 8)}` : null,
+    Link_Ref: r(17) % 3 === 0 ? `LNK-${pad(r(17) % 100000, 6)}` : null,
+    Closing_Month: '2026-12',
+    rule_macro: source === 'RULE' ? macro : null,
+    rule_submacro: source === 'RULE' ? sub : null,
+    ai_macro: source === 'ML' ? macro : null,
+    ai_confidence: source === 'ML' ? confidence : null,
+    preexisting_macro: source === 'HISTORY' ? macro : null,
+    workflow_status: ['À analyser', 'CCC', 'DATR'][r(18) % 3],
+    Department_Letter: dept.charAt(0),
+    Department_Code: `${dept.slice(0, 3).toUpperCase()}-${r(19) % 90 + 10}`,
+    Department_Label: `${dept} ${['Paris', 'Londres', 'Hong Kong'][r(19) % 3]}`,
+    Department_Group: dept === 'Finance' || dept === 'Risk' ? 'Control functions' : 'Business support',
+  };
+}
+
+function explorerEntries(run: ExecutionSummary): ExplorerEntry[] {
+  const cached = EXPLORER_CACHE.get(run.run_id);
+  if (cached) return cached;
+  const rules = rulesOf(run.control_id);
+  const entries: ExplorerEntry[] = [];
+  for (const b of blocksOf(run))
+    for (let j = 0; j < b.n; j++) {
+      const sec = Math.floor(j / rules.length);
+      const { values, source } = identityOf(run.control_id, sec);
+      const base: Record<string, Cell> = { _source_name: source.name ?? null, _source_sheet: source.sheet ?? null, _source_row: source.row ?? null };
+      for (const [k, v] of Object.entries(values)) base[k] = v as Cell;
+      entries.push({
+        status: b.status,
+        j,
+        values: run.control_id.includes('manual_entries') ? { ...base, ...manualEntryValues(sec, values) } : base,
+      });
+    }
+  EXPLORER_CACHE.set(run.run_id, entries);
+  return entries;
+}
+
+function explorerLines(run: ExecutionSummary): ExplorerLine[] {
+  return explorerEntries(run).map((e) => {
+    const row = makeRow(run, e.status, e.j);
+    return {
+      row,
+      values: {
+        ...e.values,
+        control_status: row.control_status ?? null,
+        control_rule: row.control_rule ?? null,
+        control_detail: row.control_detail ?? null,
+        identity_key: row.identity_key ?? null,
+        disposition: row.disposition?.judgment ?? 'none',
+      },
+    };
+  });
+}
+
+const isBlank = (v: Cell | undefined) => v === null || v === undefined || String(v).trim() === '';
+
+function matches(line: ExplorerLine, f: MockFilter, kind: ColumnKind): boolean {
+  const v = line.values[f.column];
+  const text = isBlank(v) ? '' : String(v);
+  switch (f.op) {
+    case 'in':
+    case 'not_in': {
+      const wanted = f.values ?? [];
+      const hit = (isBlank(v) && wanted.includes(null)) || (!isBlank(v) && wanted.some((w) => w !== null && String(w) === text));
+      return f.op === 'in' ? hit : !hit;
+    }
+    case 'contains':
+      return text.toLocaleLowerCase().includes(String(f.value ?? '').toLocaleLowerCase());
+    case 'between': {
+      if (isBlank(v)) return false;
+      const lo = f.min ?? null;
+      const hi = f.max ?? null;
+      if (kind === 'number') return (lo === null || Number(v) >= Number(lo)) && (hi === null || Number(v) <= Number(hi));
+      return (lo === null || text >= String(lo)) && (hi === null || text <= String(hi));
+    }
+    case 'empty':
+      return isBlank(v);
+    default:
+      return !isBlank(v);
+  }
+}
+
+function explorerQuery(run: ExecutionSummary, query: HttpParams, skip: string | null = null) {
+  const columns = explorerColumns(run.control_id);
+  const kinds = new Map(columns.map((c) => [c.name, c.kind]));
+  let filters: MockFilter[] = [];
+  try {
+    filters = JSON.parse(query.get('filters') ?? '[]') as MockFilter[];
+  } catch {
+    return { error: fail(422, 'filters : JSON invalide') };
+  }
+  const unknown = filters.find((f) => !kinds.has(f.column));
+  if (unknown) return { error: fail(422, 'filters : colonne inconnue') };
+  const status = query.get('status');
+  const judgeable = query.get('judgeable') === 'true';
+  const lines = explorerLines(run).filter(
+    (l) =>
+      (!status || l.row.control_status === status) &&
+      (!judgeable || (!!l.row.identity_key && !!l.row.control_rule && l.row.control_status !== 'ok' && !l.row.disposition)) &&
+      filters.every((f) => f.column === skip || matches(l, f, kinds.get(f.column)!)),
+  );
+  return { columns, lines, filters };
+}
+
+function selectedColumns(columns: MockColumn[], raw: string | null): string[] | MockReply {
+  if (!raw) return columns.filter((c) => c.default_visible).map((c) => c.name);
+  const names = JSON.parse(raw) as string[];
+  return names.every((n) => columns.some((c) => c.name === n)) ? names : fail(422, 'columns : colonne inconnue');
+}
+
+function sortLines(lines: ExplorerLine[], column: string | null, desc: boolean, kind: ColumnKind | undefined): ExplorerLine[] {
+  if (!column) return lines;
+  return [...lines].sort((a, b) => {
+    const va = a.values[column];
+    const vb = b.values[column];
+    if (isBlank(va) || isBlank(vb)) return isBlank(va) === isBlank(vb) ? 0 : isBlank(va) ? 1 : -1;
+    const cmp = kind === 'number' ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'fr', { numeric: true });
+    return desc ? -cmp : cmp;
+  });
+}
+
 export const executionsMocks: MockRoute[] = [
   {
     method: 'GET',
@@ -766,6 +1041,122 @@ export const executionsMocks: MockRoute[] = [
         offset,
         rows,
       };
+    },
+  },
+  {
+    method: 'GET',
+    path: /^\/executions\/([^/]+)\/rows-explorer$/,
+    handle: ({ params: [id], query }) => {
+      const run = findRun(id);
+      if (!run) return notFound(id);
+      if (run.status !== 'succeeded') return fail(404, 'aucune ligne jugée pour ce run');
+      const q = explorerQuery(run, query);
+      if (q.error) return q.error;
+      const selected = selectedColumns(q.columns!, query.get('columns'));
+      if (selected instanceof MockReply) return selected;
+      const sort = query.get('sort');
+      const kind = q.columns!.find((c) => c.name === sort)?.kind;
+      if (sort && !kind) return fail(422, 'sort : colonne inconnue');
+      const limit = Math.min(500, Math.max(1, Number(query.get('limit') ?? 100)));
+      const offset = Math.max(0, Number(query.get('offset') ?? 0));
+      const lines = sortLines(q.lines!, sort, query.get('desc') === 'true', kind).slice(offset, offset + limit);
+      const values = selected.filter((n) => n !== 'disposition');
+      return {
+        run_id: run.run_id,
+        control_id: run.control_id,
+        control_version: run.control_version,
+        identity_columns: identityOf(run.control_id, 0).cols,
+        columns: q.columns,
+        selected,
+        total: q.lines!.length,
+        total_all: (run.n_ok ?? 0) + (run.n_ko ?? 0) + (run.n_pending ?? 0),
+        limit,
+        offset,
+        rows: lines.map((l) => ({ ...l.row, values: Object.fromEntries(values.map((n) => [n, l.values[n] ?? null])) })),
+      };
+    },
+  },
+  {
+    method: 'GET',
+    path: /^\/executions\/([^/]+)\/rows-explorer\/values$/,
+    handle: ({ params: [id], query }) => {
+      const run = findRun(id);
+      if (!run) return notFound(id);
+      const column = query.get('column') ?? '';
+      const q = explorerQuery(run, query, column);
+      if (q.error) return q.error;
+      const def = q.columns!.find((c) => c.name === column);
+      if (!def) return fail(422, 'column : colonne inconnue');
+      const search = (query.get('search') ?? '').toLocaleLowerCase();
+      const limit = Math.min(200, Math.max(1, Number(query.get('limit') ?? 50)));
+      const counts = new Map<string, { value: Cell; count: number }>();
+      let empty = 0;
+      for (const l of q.lines!) {
+        const v = l.values[column];
+        if (isBlank(v)) {
+          empty++;
+          continue;
+        }
+        const key = String(v);
+        if (search && !key.toLocaleLowerCase().includes(search)) continue;
+        const slot = counts.get(key) ?? { value: def.kind === 'bool' ? v : key, count: 0 };
+        slot.count++;
+        counts.set(key, slot);
+      }
+      const all = [...counts.values()].sort((a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)));
+      return { column, values: all.slice(0, limit), empty, truncated: all.length > limit };
+    },
+  },
+  {
+    method: 'GET',
+    path: /^\/executions\/([^/]+)\/rows-explorer\/export$/,
+    handle: ({ params: [id], query }) => {
+      const run = findRun(id);
+      if (!run) return notFound(id);
+      const q = explorerQuery(run, query);
+      if (q.error) return q.error;
+      const selected = selectedColumns(q.columns!, query.get('columns'));
+      if (selected instanceof MockReply) return selected;
+      const control = ['control_status', 'control_rule', 'control_detail', 'disposition'];
+      const header = [...control, ...selected.filter((n) => !control.includes(n))];
+      const sort = query.get('sort');
+      const kind = q.columns!.find((c) => c.name === sort)?.kind;
+      const cell = (v: Cell | undefined) => {
+        const t = isBlank(v) ? '' : String(v);
+        return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+      };
+      const lines = sortLines(q.lines!, sort, query.get('desc') === 'true', kind).map((l) => header.map((n) => cell(l.values[n])).join(';'));
+      return new Blob(['\uFEFF' + [header.join(';'), ...lines].join('\n')], { type: 'text/csv' });
+    },
+  },
+  {
+    method: 'POST',
+    path: /^\/executions\/([^/]+)\/rows-explorer\/judge$/,
+    handle: ({ params: [id], body }) => {
+      const run = findRun(id);
+      if (!run) return notFound(id);
+      const b = (body ?? {}) as { status?: string | null; filters?: MockFilter[]; judgment?: string; reason?: string; author?: string; expected_count?: number };
+      if (!['accepted', 'rejected', 'to_follow'].includes(String(b.judgment)) || !b.reason?.trim() || !b.author?.trim())
+        return fail(422, 'judgment, reason and author are required');
+      let params = new HttpParams().set('judgeable', 'true').set('filters', JSON.stringify(b.filters ?? []));
+      if (b.status) params = params.set('status', b.status);
+      const q = explorerQuery(run, params);
+      if (q.error) return q.error;
+      const lines = q.lines!;
+      if (lines.length !== b.expected_count)
+        return fail(409, `le lot a changé : ${lines.length} lignes à juger au lieu de ${b.expected_count}. Recompter avant de juger.`);
+      const date = new Date().toISOString().slice(0, 10);
+      let created = 0;
+      let conflicts = 0;
+      for (const { row } of lines) {
+        const dkey = `${run.control_id}|${row.identity_key}|${row.control_rule}`;
+        if (DISPOSITIONS.has(dkey)) conflicts++;
+        else {
+          DISPOSITIONS.set(dkey, { judgment: String(b.judgment), author: b.author, date });
+          created++;
+        }
+      }
+      return { created, conflicts };
     },
   },
   {

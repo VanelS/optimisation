@@ -1,0 +1,110 @@
+<!-- Native modal dialog: in the top layer, so the glass card around the table cannot clip or offset it. -->
+<dialog
+  #dialog
+  class="modal batch"
+  aria-labelledby="batch-title"
+  (cancel)="$event.preventDefault(); close()"
+  (click)="$event.target === dialog && close()"
+>
+  <header class="modal-head">
+    <h2 id="batch-title">{{ 'EXECUTIONS.EXPLORER.BATCH_TITLE' | translate }}</h2>
+    <button type="button" class="btn btn-ghost btn-icon" (click)="close()" [attr.aria-label]="'COMMON.CLOSE' | translate">
+      <hermes-icon name="x" [size]="18" />
+    </button>
+  </header>
+
+  <div class="modal-body">
+    <div class="figure" aria-live="polite">
+      <span class="figure-value">{{ expected() | hNumber }}</span>
+      <div class="figure-text">
+        <strong>{{ 'EXECUTIONS.EXPLORER.BATCH_COUNT' | translate }}</strong>
+        <span>{{ 'EXECUTIONS.EXPLORER.BATCH_SCOPE' | translate: { total: (total() | hNumber) } }}</span>
+      </div>
+    </div>
+
+    <div class="scope">
+      <span class="label">{{ 'EXECUTIONS.EXPLORER.BATCH_FILTERS' | translate }}</span>
+      <div class="scope-chips">
+        @if (scope().status) {
+          <span class="chip chip-violet">{{ 'STATUS.' + scope().status.toUpperCase() | translate }}</span>
+        }
+        @for (c of chips(); track $index) {
+          <span class="chip chip-violet">{{ c }}</span>
+        }
+        @if (!scope().status && !chips().length) {
+          <span class="small muted">{{ 'EXECUTIONS.EXPLORER.BATCH_NO_FILTER' | translate }}</span>
+        }
+      </div>
+    </div>
+
+    @if (changedTo() !== null) {
+      <p class="panel-warn" role="alert">{{ 'EXECUTIONS.EXPLORER.BATCH_CHANGED' | translate: { count: (changedTo()! | hNumber) } }}</p>
+    }
+    @if (error()) {
+      <p class="panel-error" role="alert">{{ error()! | translate }}</p>
+    }
+
+    <form id="batch-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <fieldset class="choices">
+        <legend class="label">{{ 'DISPOSITION.DECISION' | translate }}</legend>
+        @for (j of judgments; track j) {
+          <label class="choice" [class]="j">
+            <input type="radio" formControlName="judgment" [value]="j" />
+            <span class="choice-text">
+              <strong>{{ 'DISPOSITION.J_' + j.toUpperCase() | translate }}</strong>
+              <small>{{ 'DISPOSITION.J_' + j.toUpperCase() + '_HINT' | translate }}</small>
+            </span>
+          </label>
+        }
+      </fieldset>
+      @if (form.controls.judgment.touched && form.controls.judgment.invalid) {
+        <p class="field-error">{{ 'DISPOSITION.DECISION_REQUIRED' | translate }}</p>
+      }
+
+      <div class="field">
+        <label for="batch-category">{{ 'DISPOSITION.CATEGORY' | translate }}</label>
+        <select id="batch-category" class="input" formControlName="reason_category">
+          <option [ngValue]="null">{{ 'DISPOSITION.CAT.none' | translate }}</option>
+          @for (c of categories; track c) {
+            <option [ngValue]="c">{{ 'DISPOSITION.CAT.' + c | translate }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="batch-reason">{{ 'DISPOSITION.REASON' | translate }}</label>
+        <textarea
+          id="batch-reason"
+          class="input"
+          formControlName="reason"
+          rows="3"
+          maxlength="2000"
+          [placeholder]="'DISPOSITION.REASON_PLACEHOLDER' | translate"
+        ></textarea>
+        @if (form.controls.reason.touched && form.controls.reason.invalid) {
+          <p class="field-error">{{ 'DISPOSITION.REASON_REQUIRED' | translate }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="batch-author">{{ 'DISPOSITION.AUTHOR' | translate }}</label>
+        <input id="batch-author" class="input" type="text" formControlName="author" maxlength="200" readonly />
+      </div>
+    </form>
+
+    <p class="note">
+      <hermes-icon name="info" [size]="14" />
+      <span>{{ 'EXECUTIONS.EXPLORER.BATCH_NOTE' | translate }}</span>
+    </p>
+  </div>
+
+  <footer class="modal-foot">
+    <button type="button" class="btn" [disabled]="submitting()" (click)="close()">{{ 'COMMON.CANCEL' | translate }}</button>
+    <button type="submit" form="batch-form" class="btn btn-primary" [disabled]="submitting() || !expected()">
+      @if (submitting()) {
+        <app-spinner [size]="14" />
+      }
+      {{ 'EXECUTIONS.EXPLORER.BATCH_SUBMIT' | translate: { count: (expected() | hNumber) } }}
+    </button>
+  </footer>
+</dialog>

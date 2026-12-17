@@ -76,6 +76,7 @@ export class FullExport {
 
   readonly runId = input.required<string>();
   readonly filters = input.required<EvaluationFilters>();
+  readonly myOperatorId = input<string | null>(null);
 
   protected readonly phase = signal<Phase>('idle');
   protected readonly job = signal<ExportJob | null>(null);
@@ -90,7 +91,7 @@ export class FullExport {
     this.job.set(null);
     this.phase.set('running');
     this.sub = this.api
-      .startCategorizationFullExport<ExportJob>(runId, filtersToParams(this.filters()))
+      .startCategorizationFullExport<ExportJob>(runId, filtersToParams(this.filters(), this.myOperatorId()))
       .pipe(
         switchMap((started) =>
           timer(0, JOB_POLL_MS).pipe(

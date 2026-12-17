@@ -1,5 +1,6 @@
 import {
   canDecide,
+  decisionPair,
   effectiveCategories,
 } from '../../features/executions/categorization-evaluations/categorization-evaluation-logic';
 import type {
@@ -8,18 +9,100 @@ import type {
   CccChanges,
   DatrChanges,
   EvaluationOrigin,
-  EvaluationRow,
   EvaluationStatus,
   ExportJob,
   ImportChange,
+  EvaluationRow,
   ImportError,
+  RevisionItem,
   TaxonomyMacro,
   WorkflowDecision,
+  WorkflowState,
 } from '../../features/executions/categorization-evaluations/evaluation.model';
 import { MOCK_EXECUTIONS, MOCK_PEOPLE, MOCK_USER } from './fixtures';
 import { MockContext, MockReply, MockRoute, fail, reply } from './mock-types';
 
 export const ME_CONTROL = 'manual_entries_categorization';
+
+/**
+ * The mock keeps richer rows than the back returns (entry fields, workflow) and serializes them to the
+ * back's contract (EvaluationRow, ProcessedRow, WorkflowRow) in each response.
+ */
+interface MockRow extends Omit<EvaluationRow, 'macro_origin' | 'submacro_origin'> {
+  document_nb: string | null;
+  posting_date: string | null;
+  account: string | null;
+  account_label: string | null;
+  section: string | null;
+  entity: string | null;
+  amount: number | null;
+  currency: string | null;
+  label: string | null;
+  origin: EvaluationOrigin | null;
+  workflow_state: WorkflowState;
+  decision: 'ccc' | 'app' | null;
+  proposed_by: string | null;
+  proposed_by_name: string | null;
+  proposed_at: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+}
+
+const WIRE_ORIGIN: Record<EvaluationOrigin, string | null> = {
+  RULE: 'RULE',
+  Q1: 'Q1',
+  AI: 'AI',
+  ML: 'ML',
+  PREEXISTING: 'PREEXISTING',
+  NONE: null,
+};
+
+function toWire(r: MockRow): EvaluationRow {
+  return {
+    run_id: r.run_id,
+    row_uid: r.row_uid,
+    source_name: 'synthese_od',
+    source_sheet: 'OD',
+    source_record_ordinal: Number.parseInt(r.document_nb?.slice(-5) ?? '0', 10),
+    source_physical_line: null,
+    business_key_hash: null,
+    macro_origin: WIRE_ORIGIN[r.origin ?? 'NONE'],
+    submacro_origin: WIRE_ORIGIN[r.origin ?? 'NONE'],
+    operator_id: r.operator_id,
+    operator_name: nameOf(r.operator_id ?? null),
+    initial_macro: r.initial_macro,
+    initial_submacro: r.initial_submacro,
+    business_macro: r.business_macro,
+    business_submacro: r.business_submacro,
+    effective_macro: r.effective_macro,
+    effective_submacro: r.effective_submacro,
+    status: r.status,
+    reason: r.reason,
+    comment_code: r.comment_code,
+    comment_label: COMMENTS.find((c) => c.code === r.comment_code)?.label ?? null,
+    categories_modified: r.categories_modified,
+    version: r.version,
+    author: r.author,
+    created_at: r.updated_at,
+    updated_at: r.updated_at,
+    datr_macro: r.datr_macro,
+    datr_submacro: r.datr_submacro,
+    datr_reason: r.datr_reason,
+    datr_comment_code: r.datr_comment_code,
+    datr_author: r.datr_author,
+    datr_updated_at: r.datr_updated_at,
+    ticket_link: r.ticket_link,
+    datr_ticket_link: r.datr_ticket_link ?? null,
+    final_macro: r.final_macro,
+    final_submacro: r.final_submacro,
+    final_comment: r.final_comment,
+    validated_by: r.validated_by,
+    validated_at: r.validated_at,
+    ccc_author_email: r.proposed_by,
+    entry_key: `${r.document_nb}|${r.account}`,
+    application_rationale: null,
+  };
+}
 
 // ---------- Deterministic helpers (shared with mock-audit) ----------
 export function hashString(s: string): number {
@@ -102,7 +185,7 @@ interface MockJob {
   finish: () => void;
   done: boolean;
   /** Full export only: the rows matched when the job started. */
-  rows?: EvaluationRow[];
+  rows?: MockRow[];
 }
 
 interface Preview {
@@ -114,7 +197,7 @@ interface Preview {
 }
 
 interface RunStore {
-  rows: EvaluationRow[];
+  rows: MockRow[];
   analysis: AnalysisState;
   jobs: Map<string, MockJob>;
   previews: Map<string, Preview>;
@@ -155,7 +238,7 @@ function storeFor(runId: string): RunStore | MockReply {
   return s;
 }
 
-function derive(row: EvaluationRow): EvaluationRow {
+function derive(row: MockRow): MockRow {
   const [macro, submacro] = effectiveCategories(row, row.initial_macro, row.initial_submacro);
   row.effective_macro = macro;
   row.effective_submacro = submacro;
@@ -163,7 +246,7 @@ function derive(row: EvaluationRow): EvaluationRow {
   return row;
 }
 
-function buildRows(runId: string, count: number): EvaluationRow[] {
+function buildRows(runId: string, count: number): MockRow[] {
   const rand = rng(`${runId}:evaluations`);
   const pick = <T>(list: T[]) => list[Math.floor(rand() * list.length)];
   const day = (d: number) => `2026-11-${String(d).padStart(2, '0')}`;
@@ -174,7 +257,7 @@ function buildRows(runId: string, count: number): EvaluationRow[] {
     const origin: EvaluationOrigin =
       r < 0.48 ? 'RULE' : r < 0.62 ? 'Q1' : r < 0.82 ? 'AI' : r < 0.88 ? 'ML' : r < 0.94 ? 'PREEXISTING' : 'NONE';
     const operator = MOCK_PEOPLE[Math.floor(rand() * MOCK_PEOPLE.length)];
-    const row: EvaluationRow = {
+    const row: MockRow = {
       run_id: runId,
       row_uid: hexId(`${runId}:row:${i}`, 16),
       document_nb: `OD2611${String(100000 + i)}`,
@@ -202,6 +285,7 @@ function buildRows(runId: string, count: number): EvaluationRow[] {
       datr_author: null,
       datr_updated_at: null,
       ticket_link: null,
+      datr_ticket_link: null,
       final_macro: null,
       final_submacro: null,
       final_comment: null,
@@ -217,6 +301,7 @@ function buildRows(runId: string, count: number): EvaluationRow[] {
       decision: null,
       proposed_by: null,
       proposed_by_name: null,
+      proposed_at: null,
       decided_by_name: null,
       decided_at: null,
     };
@@ -238,6 +323,7 @@ function buildRows(runId: string, count: number): EvaluationRow[] {
         workflow_state: 'proposee_ccc',
         proposed_by: proposer,
         proposed_by_name: nameOf(proposer),
+        proposed_at: stamp,
       });
     } else if (s >= 0.8 && s < 0.92 && row.initial_macro && row.initial_submacro) {
       Object.assign(row, {
@@ -302,7 +388,7 @@ function checkComment(code: unknown): void {
 }
 
 /** merge_ccc + mark_proposed. */
-function applyCcc(row: EvaluationRow, patch: CccChanges & { status?: string }): void {
+function applyCcc(row: MockRow, patch: CccChanges & { status?: string }): void {
   if (row.status === 'accepted') throw new Invalid('An accepted evaluation is frozen');
   if (patch.status !== undefined && patch.status !== 'to_follow') throw new Invalid('CC&C cannot set a status');
   const [previousMacro] = effectiveCategories(row, row.initial_macro, row.initial_submacro);
@@ -327,11 +413,12 @@ function applyCcc(row: EvaluationRow, patch: CccChanges & { status?: string }): 
     decided_at: null,
     proposed_by: ME,
     proposed_by_name: ME_NAME,
+    proposed_at: now(),
   });
 }
 
 /** merge_datr (+ mark_validated when accepting). */
-function applyDatr(row: EvaluationRow, patch: DatrChanges): void {
+function applyDatr(row: MockRow, patch: DatrChanges): void {
   if (row.status === 'accepted') throw new Invalid('An accepted evaluation is frozen');
   const status: EvaluationStatus = patch.status ?? row.status;
   if (!['new', 'accepted', 'to_follow'].includes(status)) throw new Invalid('status must be new or accepted');
@@ -344,7 +431,8 @@ function applyDatr(row: EvaluationRow, patch: DatrChanges): void {
     throw new Invalid('Changing the macro requires an explicit submacro');
   if (macro === null && submacro !== null) throw new Invalid('A submacro requires a macro');
   const reason = 'reason' in patch ? norm(patch.reason, 'reason', 2000, true) : row.datr_reason;
-  const link = 'ticket_link' in patch ? ticket(patch.ticket_link) : row.ticket_link;
+  // merge_datr: DATR's ticket has its own field and never overwrites the CC&C one.
+  const link = 'ticket_link' in patch ? ticket(patch.ticket_link) : (row.datr_ticket_link ?? null);
   const stamp = now();
   if (status === 'accepted') {
     if (macro === null || submacro === null) throw new Invalid('accepted requires a macro and a submacro');
@@ -362,7 +450,7 @@ function applyDatr(row: EvaluationRow, patch: DatrChanges): void {
   }
   Object.assign(row, {
     status,
-    ticket_link: link,
+    datr_ticket_link: link,
     datr_macro: macro,
     datr_submacro: submacro,
     datr_reason: reason,
@@ -372,20 +460,18 @@ function applyDatr(row: EvaluationRow, patch: DatrChanges): void {
   });
 }
 
-function applyDecision(row: EvaluationRow, decision: WorkflowDecision, reason: string | null): void {
+function applyDecision(row: MockRow, decision: WorkflowDecision, _reason: string | null): void {
   const stamp = now();
   if (decision === 'return') {
-    Object.assign(row, { workflow_state: 'a_traiter', decision: null, decided_by_name: null, decided_at: null });
+    Object.assign(row, { status: 'new', workflow_state: 'a_traiter', decision: null, decided_by_name: null, decided_at: null });
   } else {
-    const [macro, submacro] =
-      decision === 'ccc'
-        ? effectiveCategories(row, row.initial_macro, row.initial_submacro)
-        : [row.initial_macro, row.initial_submacro];
+    // _decision_state: the CC&C pair, or the DATR pair, each falling back on the application pair.
+    const [macro, submacro] = decisionPair(row, decision);
     Object.assign(row, {
       status: 'accepted',
       final_macro: macro,
       final_submacro: submacro,
-      final_comment: reason,
+      final_comment: decision === 'ccc' ? row.reason : row.datr_reason,
       validated_by: ME_NAME,
       validated_at: stamp,
       workflow_state: 'validee',
@@ -397,7 +483,7 @@ function applyDecision(row: EvaluationRow, decision: WorkflowDecision, reason: s
   bump(row);
 }
 
-function bump(row: EvaluationRow, author = ME_NAME): void {
+function bump(row: MockRow, author = ME_NAME): void {
   row.version += 1;
   row.author = author;
   row.updated_at = now();
@@ -405,23 +491,39 @@ function bump(row: EvaluationRow, author = ME_NAME): void {
 }
 
 const ACTOR = { isCcc: true, isDatr: true, id: ME };
+
+/** workflow.revisions(): the last saved version and the workflow events the mock row remembers, oldest first. */
+function revisions(r: MockRow): RevisionItem[] {
+  const items: RevisionItem[] = [];
+  if (r.version && r.updated_at) items.push({ kind: 'revision', version: r.version, actor: r.author ?? ME, at: r.updated_at });
+  if (r.proposed_by)
+    items.push({
+      kind: 'proposition_ccc',
+      actor: r.proposed_by,
+      actor_name: r.proposed_by_name,
+      actor_profile: 'ccc',
+      at: r.proposed_at ?? r.updated_at ?? now(),
+      detail: { email: r.proposed_by },
+    });
+  if (r.decision && r.decided_at)
+    items.push({ kind: `decision_${r.decision}`, actor: ME, actor_name: r.decided_by_name, actor_profile: 'datr', at: r.decided_at });
+  return items.sort((a, b) => a.at.localeCompare(b.at));
+}
 const closed = (s: RunStore) => s.analysis.status === 'cloturee';
 const CLOSED = () => fail(409, 'categorization_analysis.closed');
 
 // ---------- Filters ----------
-function filterRows(s: RunStore, q: { get(k: string): string | null; getAll(k: string): string[] | null }): EvaluationRow[] {
+function filterRows(s: RunStore, q: { get(k: string): string | null; getAll(k: string): string[] | null }): MockRow[] {
   const status = q.get('status');
   const modified = q.get('categories_modified');
-  const origins = q.getAll('origins') ?? [];
+  const origins = (q.get('origins') ?? '').split(',').filter(Boolean);
   const operator = q.get('operator_id');
-  const mine = q.get('my_lines') === 'true';
   return s.rows.filter(
     (r) =>
       (!status || r.status === status) &&
       (modified === null || String(r.categories_modified) === modified) &&
       (!origins.length || (r.origin !== null && origins.includes(r.origin))) &&
-      (!mine || r.operator_id === ME) &&
-      (mine || !operator || r.operator_id === operator),
+      (!operator || r.operator_id === operator),
   );
 }
 
@@ -430,11 +532,19 @@ function bodyFilters(f: Record<string, unknown> | undefined) {
   return {
     get: (k: string) => {
       const v = f?.[k];
-      if (k === 'my_lines') return v ? 'true' : null;
       return v === null || v === undefined || v === '' ? null : String(v);
     },
-    getAll: (k: string) => (Array.isArray(f?.[k]) ? (f[k] as string[]) : []),
+    getAll: () => [] as string[],
   };
+}
+
+/** Column filters of the lines table (contains, case-insensitive), on the processed values. */
+function columnFiltered(rows: MockRow[], cf: Record<string, unknown> | null | undefined): MockRow[] {
+  if (!cf || !Object.keys(cf).length) return rows;
+  return rows.filter((r) => {
+    const values = processedValues(r);
+    return Object.entries(cf).every(([col, v]) => String(values[col] ?? '').toLowerCase().includes(String(v).toLowerCase()));
+  });
 }
 
 const page = (q: MockContext['query']) => ({
@@ -490,8 +600,8 @@ function startJob(s: RunStore, runId: string, action: 'ccc' | 'decision' | null,
 // ---------- Export ----------
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /** shortcut: the mock "workbook" is tab-separated text; the real server streams a true .xlsx. */
-function exportBlob(rows: EvaluationRow[]): Blob {
-  const cols: (keyof EvaluationRow)[] = [
+function exportBlob(rows: MockRow[]): Blob {
+  const cols: (keyof MockRow)[] = [
     'row_uid', 'document_nb', 'posting_date', 'account', 'amount', 'currency', 'label', 'operator_id', 'initial_macro',
     'initial_submacro', 'business_macro', 'business_submacro', 'status', 'reason', 'comment_code', 'ticket_link',
     'workflow_state', 'version',
@@ -527,22 +637,25 @@ export const evaluationsMocks: MockRoute[] = [
     handle: withStore((s, { query }) => {
       const rows = filterRows(s, query);
       const { limit, offset } = page(query);
-      return { run_id: s.analysis.run_id, total: rows.length, limit, offset, items: rows.slice(offset, offset + limit) };
+      return { run_id: s.analysis.run_id, total: rows.length, limit, offset, rows: rows.slice(offset, offset + limit).map(toWire) };
     }),
   },
   {
     method: 'GET',
     path: route(String.raw`\/summary`),
     handle: withStore((s) => {
-      const count = <K extends string>(keys: K[], get: (r: EvaluationRow) => K) =>
-        Object.fromEntries(keys.map((k) => [k, s.rows.filter((r) => get(r) === k).length])) as Record<K, number>;
+      const counts = Object.fromEntries(
+        (['new', 'accepted', 'rejected', 'to_follow'] as const).map((k) => [k, s.rows.filter((r) => r.status === k).length]),
+      );
+      const evaluated = s.rows.filter((r) => r.version > 0);
+      const modified = evaluated.filter((r) => r.categories_modified).length;
       return {
         run_id: s.analysis.run_id,
         total: s.rows.length,
-        evaluated: s.rows.filter((r) => r.version > 0).length,
-        categories_modified: s.rows.filter((r) => r.categories_modified).length,
-        by_status: count(['new', 'accepted', 'rejected', 'to_follow'], (r) => r.status),
-        by_workflow: count(['a_traiter', 'proposee_ccc', 'validee'], (r) => r.workflow_state),
+        counts,
+        evaluated_count: evaluated.length,
+        modified_evaluated_count: modified,
+        modified_rate: evaluated.length ? modified / evaluated.length : null,
       };
     }),
   },
@@ -647,8 +760,10 @@ export const evaluationsMocks: MockRoute[] = [
       const counts = new Map<string, number>();
       for (const r of s.rows) if (r.operator_id) counts.set(r.operator_id, (counts.get(r.operator_id) ?? 0) + 1);
       return {
-        items: [...counts].map(([id, count]) => ({ id, label: nameOf(id) ?? id, count })).sort((a, b) => a.label.localeCompare(b.label)),
-        current_operator_id: counts.has(ME) ? ME : null,
+        operators: [...counts.keys()]
+          .map((id) => ({ operator_id: id, operator_name: nameOf(id) }))
+          .sort((a, b) => (a.operator_name ?? a.operator_id).localeCompare(b.operator_name ?? b.operator_id)),
+        my_operator_id: counts.has(ME) ? ME : null,
       };
     }),
   },
@@ -665,13 +780,14 @@ export const evaluationsMocks: MockRoute[] = [
       if (conflicts.length) return fail(409, { code: 'categorization_evaluation.version_conflict', row_uids: conflicts });
       const frozen = rows.filter((r) => r!.status === 'accepted').map((r) => r!.row_uid);
       if (frozen.length) return fail(422, { message: 'An accepted evaluation is frozen', row_uids: frozen });
+      const changes = cccFields(body);
       // Validate everything before writing anything: the server update is atomic.
-      for (const r of rows) applyCcc(structuredClone(r!), body.changes ?? {});
+      for (const r of rows) applyCcc(structuredClone(r!), changes);
       for (const r of rows) {
-        applyCcc(r!, body.changes ?? {});
+        applyCcc(r!, changes);
         bump(r!);
       }
-      return { updated: rows.length, items: rows };
+      return { run_id: s.analysis.run_id, rows: rows.map((r) => toWire(r!)) };
     }),
   },
   {
@@ -681,16 +797,11 @@ export const evaluationsMocks: MockRoute[] = [
       let rows = filterRows(s, query);
       const raw = query.get('column_filters');
       if (raw) {
-        let cf: Record<string, unknown>;
         try {
-          cf = JSON.parse(raw);
+          rows = columnFiltered(rows, JSON.parse(raw));
         } catch {
           return fail(422, 'column_filters must be a JSON object');
         }
-        const flat = (r: EvaluationRow) => processedRow(r) as Record<string, unknown>;
-        rows = rows.filter((r) =>
-          Object.entries(cf).every(([col, v]) => String(flat(r)[col] ?? '').toLowerCase().includes(String(v).toLowerCase())),
-        );
       }
       const { limit, offset } = page(query);
       return {
@@ -731,14 +842,15 @@ export const evaluationsMocks: MockRoute[] = [
     handle: withStore((s, { body, params }) => {
       if (closed(s)) return CLOSED();
       const active = activeBulkJob(s);
-      if (active) return fail(409, { code: 'categorization_bulk_job_active', job: active });
-      const rows = filterRows(s, bodyFilters(body?.filters));
-      if (body?.expected_total !== rows.length) return fail(409, { code: 'categorization_bulk.total_changed', total: rows.length });
+      if (active) return fail(409, { code: 'categorization_bulk_job_active', job_id: active.job_id });
+      const rows = columnFiltered(filterRows(s, bodyFilters(body?.filters)), body?.filters?.column_filters);
+      if (body?.expected_count !== rows.length)
+        return fail(409, { code: 'categorization_bulk_selection_changed', expected: body?.expected_count, actual: rows.length });
       const decision = body?.decision as WorkflowDecision;
       if (!['ccc', 'app', 'return'].includes(decision)) return fail(422, 'unknown decision');
-      const eligible = rows.filter((r) => canDecide(r, decision, ACTOR));
+      const eligible = rows.filter((r) => canDecide(r.workflow_state, decision, ACTOR));
       return startJob(s, params[0], 'decision', eligible.length, rows.length - eligible.length, () =>
-        eligible.forEach((r) => canDecide(r, decision, ACTOR) && applyDecision(r, decision, body?.reason ?? null)),
+        eligible.forEach((r) => canDecide(r.workflow_state, decision, ACTOR) && applyDecision(r, decision, body?.reason ?? null)),
       );
     }),
   },
@@ -747,15 +859,15 @@ export const evaluationsMocks: MockRoute[] = [
     path: route(String.raw`\/decisions\/bulk`),
     handle: withStore((s, { body }) => {
       if (closed(s)) return CLOSED();
-      const uids: string[] = body?.row_uids ?? [];
+      const uids: string[] = (body?.targets ?? []).map((t: { row_uid: string }) => t.row_uid);
       const decision = body?.decision as WorkflowDecision;
       if (!['ccc', 'app', 'return'].includes(decision)) return fail(422, 'unknown decision');
-      if (!uids.length || uids.length > 100) return fail(422, 'row_uids must contain 1 to 100 occurrences');
+      if (!uids.length || uids.length > 100) return fail(422, 'targets must contain 1 to 100 occurrences');
       const rows = uids.map((u) => findRow(s, u));
-      const blocked = uids.filter((u, i) => !rows[i] || !canDecide(rows[i]!, decision, ACTOR));
+      const blocked = uids.filter((u, i) => !rows[i] || !canDecide(rows[i]!.workflow_state, decision, ACTOR));
       if (blocked.length) return fail(409, { code: 'categorization_workflow.conflict', row_uids: blocked });
       rows.forEach((r) => applyDecision(r!, decision, body?.reason ?? null));
-      return { decided: uids };
+      return { run_id: s.analysis.run_id, row_uids: uids, decision };
     }),
   },
   {
@@ -764,15 +876,17 @@ export const evaluationsMocks: MockRoute[] = [
     handle: withStore((s, { body, params }) => {
       if (closed(s)) return CLOSED();
       const active = activeBulkJob(s);
-      if (active) return fail(409, { code: 'categorization_bulk_job_active', job: active });
-      const rows = filterRows(s, bodyFilters(body?.filters));
-      if (body?.expected_total !== rows.length) return fail(409, { code: 'categorization_bulk.total_changed', total: rows.length });
+      if (active) return fail(409, { code: 'categorization_bulk_job_active', job_id: active.job_id });
+      const rows = columnFiltered(filterRows(s, bodyFilters(body?.filters)), body?.filters?.column_filters);
+      if (body?.expected_count !== rows.length)
+        return fail(409, { code: 'categorization_bulk_selection_changed', expected: body?.expected_count, actual: rows.length });
+      const changes = cccFields(body);
       const eligible = rows.filter((r) => r.status !== 'accepted');
-      if (eligible[0]) applyCcc(structuredClone(eligible[0]), body?.changes ?? {});
+      if (eligible[0]) applyCcc(structuredClone(eligible[0]), changes);
       return startJob(s, params[0], 'ccc', eligible.length, rows.length - eligible.length, () =>
         eligible.forEach((r) => {
           if (r.status === 'accepted') return;
-          applyCcc(r, body?.changes ?? {});
+          applyCcc(r, changes);
           bump(r);
         }),
       );
@@ -796,8 +910,36 @@ export const evaluationsMocks: MockRoute[] = [
   },
   {
     method: 'GET',
+    path: route(String.raw`\/([^/]+)\/revisions`),
+    handle: withStore((s, { params }) => {
+      const r = findRow(s, params[1]);
+      return r ? revisions(r) : fail(404, 'row not found');
+    }),
+  },
+  {
+    method: 'GET',
+    path: route(String.raw`\/([^/]+)\/workflow`),
+    handle: withStore((s, { params }) => {
+      const r = findRow(s, params[1]);
+      if (!r) return fail(404, 'row not found');
+      return {
+        run_id: r.run_id,
+        row_uid: r.row_uid,
+        workflow_state: r.workflow_state,
+        decision: r.decision,
+        decided_by_name: r.decided_by_name,
+        decided_at: r.decided_at,
+        author_name: r.proposed_by_name,
+      };
+    }),
+  },
+  {
+    method: 'GET',
     path: route(String.raw`\/([^/]+)`),
-    handle: withStore((s, { params }) => findRow(s, params[1]) ?? fail(404, 'row not found')),
+    handle: withStore((s, { params }) => {
+      const r = findRow(s, params[1]);
+      return r ? toWire(r) : fail(404, 'row not found');
+    }),
   },
   {
     method: 'PATCH',
@@ -823,13 +965,13 @@ export const evaluationsMocks: MockRoute[] = [
       if (body?.expected_version !== r.version)
         return fail(409, { code: 'categorization_evaluation.version_conflict', current_version: r.version });
       const changes = { ...body };
-      delete changes.profile;
+      delete changes.as_profile;
       delete changes.expected_version;
-      if (body.profile === 'ccc') applyCcc(r, changes);
-      else if (body.profile === 'datr') applyDatr(r, changes);
-      else return fail(422, 'profile must be ccc or datr');
+      if (body.as_profile === 'ccc') applyCcc(r, changes);
+      else if (body.as_profile === 'datr') applyDatr(r, changes);
+      else return fail(422, 'as_profile must be ccc or datr');
       bump(r);
-      return r;
+      return toWire(r);
     }),
   },
 ];
@@ -842,14 +984,19 @@ const SOURCE: Record<EvaluationOrigin, string> = {
   PREEXISTING: 'PREEXISTING',
   NONE: 'AI_UNRESOLVED',
 };
+const RESOLVED_BY: Record<EvaluationOrigin, string> = {
+  RULE: 'Règles passe 1',
+  Q1: 'Historique Q-1',
+  AI: 'IA',
+  ML: 'Modèle ML',
+  PREEXISTING: 'Catégorie préexistante',
+  NONE: 'Non résolue',
+};
 
-function proposal(r: EvaluationRow) {
+function proposal(r: MockRow) {
   const origin = r.origin ?? 'NONE';
-  const rand = rng(r.row_uid);
-  const complete = r.initial_macro !== null && r.initial_submacro !== null;
-  const confidence = !complete ? 'low' : origin === 'RULE' || origin === 'Q1' ? 'high' : rand() < 0.6 ? 'medium' : 'low';
   const rationale: Record<EvaluationOrigin, string> = {
-    RULE: `Account ${r.account} matches the mapping rule; label “${r.label}” is consistent with ${r.initial_macro}.`,
+    RULE: `Matched rule ${101 + (hashString(r.row_uid) % 8)}: account ${r.account} and the label “${r.label}”.`,
     Q1: 'Qualified, unambiguous Q-1 history reused after rules, without AI reevaluation.',
     AI: `The AI read the entry label “${r.label}” and the account ${r.account} (${r.account_label}) and proposed this pair.`,
     ML: 'Frozen ML model prediction above the configured threshold, without an AI call.',
@@ -857,46 +1004,65 @@ function proposal(r: EvaluationRow) {
     NONE: 'No complete categorization obtained: no rule matched and the AI proposal was rejected.',
   };
   return {
-    row_uid: r.row_uid,
-    macro: r.initial_macro,
-    submacro: r.initial_submacro,
-    origin,
-    source: SOURCE[origin],
-    confidence,
-    rule_id: origin === 'RULE' ? 101 + (hashString(r.row_uid) % 8) : null,
+    entry_key: `${r.document_nb}|${r.account}`,
     rationale: rationale[origin],
-    confidence_detail: `Confidence ${confidence}: ${complete ? 'complete pair' : 'missing component'}.`,
+    macro_category: r.initial_macro,
+    submacro_category: r.initial_submacro,
+    macro_resolved_by: RESOLVED_BY[origin],
+    submacro_resolved_by: RESOLVED_BY[origin],
+    available: true,
   };
 }
 
 const PROCESSED_COLUMNS = [
-  'Document_Nb', 'Posting_Date', 'PCI', 'Account_Label', 'Section', 'Accounting_Entity', 'Net_Amount_Base_Ccy',
-  'Accounting_Ccy', 'Description', 'Operator', 'macro_category', 'submacro_category', 'categorization_source',
-  '_control_status', 'evaluation_status', 'workflow_state', 'effective_macro', 'effective_submacro',
+  'Key', 'Document_Nb', 'Entity', 'Accounting_Date', 'PCI', 'PCI_Description', 'Accounting_Event_Code',
+  'Amount BaseCcy M€', 'Base_Ccy', 'Accounting_Entry_Comment', 'Ledger_Group', 'Activity', 'Section', 'Operator_Name',
+  'macro_category', 'submacro_category', 'categorization_source',
 ];
 
-function processedRow(r: EvaluationRow) {
+/** The entry as the processed file holds it (what the lines table shows and the panel details). */
+function processedValues(r: MockRow): Record<string, string | number | boolean | null> {
   return {
-    row_uid: r.row_uid,
+    Key: `${r.document_nb}|${r.account}`,
     Document_Nb: r.document_nb,
-    Posting_Date: r.posting_date,
+    Entity: r.entity,
+    Accounting_Date: r.posting_date,
     PCI: r.account,
-    Account_Label: r.account_label,
+    PCI_Description: r.account_label,
+    Accounting_Event_Code: ['RPRISA', 'ORDSOU', 'ACCRUE', 'FXREVL'][hashString(r.row_uid) % 4],
+    'Amount BaseCcy M€': r.amount === null ? null : Math.round(r.amount / 10) / 100,
+    Base_Ccy: r.currency,
+    Accounting_Entry_Comment: r.label,
+    Ledger_Group: hashString(r.row_uid) % 3 ? 'REEL' : 'RCLSST',
+    Activity: `AS${700 + (hashString(r.row_uid) % 90)}`,
     Section: r.section,
-    Accounting_Entity: r.entity,
-    Net_Amount_Base_Ccy: r.amount,
-    Accounting_Ccy: r.currency,
-    Description: r.label,
-    Operator: r.operator_id,
+    Operator_Name: nameOf(r.operator_id ?? null),
     macro_category: r.initial_macro ?? 'Missing',
     submacro_category: r.initial_submacro ?? 'Missing',
     categorization_source: SOURCE[r.origin ?? 'NONE'],
-    _control_status: r.initial_macro && r.initial_submacro ? (r.initial_macro === 'Others' ? 'pending' : 'ok') : 'ko',
-    evaluation_status: r.status,
-    workflow_state: r.workflow_state,
-    effective_macro: r.effective_macro,
-    effective_submacro: r.effective_submacro,
-    categories_modified: r.categories_modified,
-    version: r.version,
   };
+}
+
+function processedRow(r: MockRow) {
+  return {
+    values: processedValues(r),
+    row_uid: r.row_uid,
+    version: r.version,
+    status: r.status,
+    categories_modified: r.categories_modified,
+    linked: true,
+  };
+}
+
+/** Flat CC&C fields of a bulk body, as merge_ccc takes them. */
+function cccFields(body: Record<string, unknown> | null | undefined): CccChanges {
+  const c: CccChanges = {
+    business_macro: (body?.['business_macro'] as string) ?? null,
+    business_submacro: (body?.['business_submacro'] as string) ?? null,
+  };
+  for (const k of ['reason', 'comment_code', 'ticket_link'] as const) {
+    const v = body?.[k];
+    if (typeof v === 'string' && v.trim()) c[k] = v;
+  }
+  return c;
 }

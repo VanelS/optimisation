@@ -728,6 +728,12 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         ALTER TABLE dispositions ADD COLUMN reason_category TEXT
         """,
     ),
+    (
+        51,
+        "evaluations categorisation : proposition DATR, lien ticket KURE (distinct de celui du CC&C)",
+        # NULL sur les evaluations anterieures : un ticket saisi avant par le DATR reste dans ticket_link.
+        "ALTER TABLE categorization_evaluations ADD COLUMN datr_ticket_link TEXT;",
+    ),
 ]
 # Regex pour détecter les migrations ADD COLUMN et extraire table + colonne.
 # Couvre : ALTER TABLE <t> ADD COLUMN <col> ...
