@@ -61,7 +61,9 @@ A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.p
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/xlsx_fast_rows.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
+M  hermes_back/app/services/categorization_evaluation_processed_rows.py
 A  hermes_back/app/services/categorization_rules_import.py
+M  hermes_back/app/services/control_trace.py
 M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
 A  hermes_back/app/services/rows_explorer.py
@@ -73,6 +75,7 @@ A  hermes_back/tests/unit/test_categorization_column_rules.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
+A  hermes_back/tests/unit/test_control_trace_limits.py
 A  hermes_back/tests/unit/test_excel_engine.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
@@ -687,6 +690,27 @@ réussite, la page se recharge : la carte disparaît, le fichier apparaît dans 
 - Service `perimeters-api.ts` (+ spec) ;
 - libellés `EXECUTIONS.DETAIL.PERIMETERS_*` et `PLANNING.HISTORY.ACTIONS.perimeters_regenerated` (fr et en) ;
 - démo : le run `01M9EXCAT005` a un classeur en échec (`fixtures.ts`, `mock-executions.ts`).
+
+**Limites de la trace de contrôle et du lien de catégorisation multipliées par dix (lot du 2026-12-18).** Constaté
+sur un run réel : le run finit « réussi », mais la revue des catégories répond 409 (« les évaluations ne sont pas
+encore ouvertes ») et la table des lignes reste vide ; seules les règles s'affichent. Cause : la trace de contrôle
+(une ligne d'événement par ligne et par règle du juge) a dépassé une limite et a été marquée incomplète
+(`transform_metrics.control_trace` = `{"status": "incomplete", "reason": "budget_exceeded"}`), ou le lien vers la
+catégorisation n'a pas été écrit au-delà de 100 000 lignes. Les évaluations et la table des lignes exigent les deux.
+À reporter dans MON back :
+- `app/services/control_trace.py` :
+  - `MAX_LINK_ROWS` passe de 100 000 à 1 000 000 ;
+  - `MAX_LINK_BYTES` passe de 16 à 160 Mo ;
+  - nouvelles constantes `MAX_TRACE_BYTES` (1 280 Mo) et `MAX_HASHED_FILE_BYTES` (5 Go, au lieu de 512 Mo pour les
+    empreintes des parquets) ;
+  - `TraceLimits` : `max_events` passe de 2 à 20 millions, `max_bytes` de 128 à 1 280 Mo (`MAX_TRACE_BYTES`),
+    `max_seconds` de 30 à 300 ;
+  - `read_control_trace` relit les fichiers de trace jusqu'à `MAX_TRACE_BYTES` (au lieu de 128 Mo).
+- `app/services/categorization_evaluation_processed_rows.py` : `rows.parquet` relu jusqu'à `MAX_TRACE_BYTES`, et non
+  plus 128 Mo.
+- Test : `tests/unit/test_control_trace_limits.py`.
+
+Un run déjà terminé avec une trace incomplète ne se répare pas : il faut le relancer.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

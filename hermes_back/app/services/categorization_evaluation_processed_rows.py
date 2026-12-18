@@ -48,7 +48,7 @@ def _verified_links(root: Path, found: Mapping, run_id: str, processed: Path) ->
             raise ValueError("trace execution contract mismatch")
         rows_path = confine(manifest_path.parent, "rows.parquet")
         if not control_trace.file_matches_digest(
-            rows_path, manifest["files"].get("rows.parquet"), maximum=128 * 1024 * 1024, deadline=deadline
+            rows_path, manifest["files"].get("rows.parquet"), maximum=control_trace.MAX_TRACE_BYTES, deadline=deadline
         ):
             raise ValueError("trace artifact fingerprint mismatch")
         if not control_trace.file_matches_digest(processed, manifest["processed_sha256"], deadline=deadline):
