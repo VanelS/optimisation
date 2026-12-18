@@ -32,6 +32,7 @@ Fichiers changés par la branche (chemins relatifs à la racine) :
 ```
 M  hermes_back/.env.example
 M  hermes_back/AGENTS.md
+M  hermes_back/app/api/auth.py
 M  hermes_back/app/api/categorization_evaluation_models.py
 M  hermes_back/app/api/categorization_evaluations.py
 M  hermes_back/app/api/controls.py
@@ -81,6 +82,7 @@ A  hermes_back/tests/unit/test_excel_engine.py
 A  hermes_back/tests/unit/test_full_export_fast_writer.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
+A  hermes_back/tests/unit/test_me_profiles.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
 A  hermes_back/tests/unit/test_od_synthesis_entities.py
@@ -811,6 +813,21 @@ XML, ZIP64 refusé) ; il réussit maintenant, en 107 s.
   passent sans changement.
 - Test : `tests/unit/test_full_export_fast_writer.py` (même fichier que cellule par cellule, bloc refusé réécrit à sa
   place, montants encodés une fois, export de plus de 4 Go en ZIP64).
+
+**Profils CC&C et DATR envoyés à l'écran (lot du 2026-12-18).** Le front lit les profils de l'utilisateur dans la
+réponse de `GET /me` (`AuthService.profiles`, `isCcc`, `isDatr`), mais le back ne les y mettait pas. Résultat : avec un
+profil DATR accordé, l'écran croyait que l'utilisateur n'en avait aucun et cachait « Import Excel », « Clôturer » et
+« Rouvrir » dans la section « Évaluations ». Le serveur, lui, connaissait les profils et vérifiait les droits. En démo,
+tout marchait, car l'utilisateur fictif a les deux profils.
+
+À reporter dans MON back (fichier protégé, modification validée par moi le 2026-12-18, ligne ajoutée dans
+`AGENTS.md`) :
+- `app/api/auth.py`, route `/me` : ajoute `"profiles": list(user.get("profiles") or [])` au dictionnaire renvoyé
+  (champ ajouté, rétro-compatible). Les profils viennent déjà de `CurrentUser.profiles`, lus dans la table Hermes par
+  `get_current_user`.
+- Test : `tests/unit/test_me_profiles.py`.
+Aucun changement de front. Après la mise à jour, recharge la page : le bouton « Import Excel » apparaît pour un profil
+CC&C ou DATR, tant que l'analyse n'est pas clôturée.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

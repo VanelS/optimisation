@@ -216,6 +216,8 @@ async def me(request: Request, auth_service=Depends(get_auth_service)):
             if hasattr(user, "role") and hasattr(user.role, "value")
             else str(user.get("role", "")).lower() in ("manager", "admin")
         ),
+        # Profils métier (ccc, datr) de la table Hermes : l'écran montre les actions qui leur sont réservées.
+        "profiles": list(user.get("profiles") or []),
     }
     # Si MyCompany-PrflFedrIden n'est pas présent dans raw_payload, le renseigner depuis le rôle
     if "MyCompany-PrflFedrIden" not in data or not data["MyCompany-PrflFedrIden"]:
