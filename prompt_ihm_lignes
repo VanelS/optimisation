@@ -42,6 +42,7 @@ M  hermes_back/app/config.py
 M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
 M  hermes_back/app/domain/categorization_evaluations.py
+M  hermes_back/app/main_pipeline_control/graph/nodes.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/optional_sources.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
@@ -57,6 +58,7 @@ A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
+A  hermes_back/tests/unit/test_od_action_csv_only.py
 A  hermes_back/tests/unit/test_optional_directories.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
@@ -449,6 +451,16 @@ Front (de la branche) :
 
 À me signaler : si ma championne réelle n'a pas encore de `categorization_rules`, le lancement est bloqué tant que le
 fichier de mapping n'a pas été importé une première fois dans l'onglet Règles.
+
+**Génération OD : plus de fichier Excel, CSV seulement (lot du 2026-12-18).** La phase action écrivait toute la synthèse
+OD dans `od_data_generation_processed_<horodatage>.xlsx`, cellule par cellule : plusieurs minutes, pour des données déjà
+écrites en CSV juste après (`full_data.csv`, `synthese_od.csv`, listes PCI et périmètres, un CSV par contrôle). À
+reporter dans MON back : `app/main_pipeline_control/graph/nodes.py`, constante `CSV_ONLY_CONTROLS =
+frozenset({"od_data_generation"})` ; dans `node_action`, `write_excel` n'est appelé que hors de cette liste, `excel_path`
+n'est mis dans la sortie que si l'Excel est écrit, et `formats` vaut `["csv"]` sinon. Les autres contrôles gardent leur
+Excel. Conséquence : une exécution OD a `excel_available` à faux, le bouton « Exporter Excel » de l'écran d'exécution
+n'apparaît plus pour elle ; les CSV restent dans les fichiers produits. Test : `tests/unit/test_od_action_csv_only.py`.
+Front : seulement la démo (`fixtures.ts`, `mock-executions.ts`, `mock-controls.ts`).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
