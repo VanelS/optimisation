@@ -147,6 +147,10 @@ class Settings(BaseSettings):
     hermes_audit_resource_limits: str | None = None
     # --- Exécution ---
     max_workers: int = 4
+    # Runs computed in a separate process (spawn, one per run) so heavy controls never slow the API down;
+    # "thread" keeps them in the API process (debugger). HERMES_RUN_PROCESSES runs at a time.
+    hermes_run_isolation: Literal["process", "thread"] = "process"
+    hermes_run_processes: int = Field(default=2, ge=1)
     ingestion_agent_max_iterations: int = 12
     rule_regex_max_len: int = 200
     manual_entries_reevaluate_preexisting: bool = True

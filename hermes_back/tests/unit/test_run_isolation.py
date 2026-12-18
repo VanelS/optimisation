@@ -11,6 +11,7 @@ from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from app import config
 from app.core import control_store, repository
@@ -48,28 +49,36 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path
 # --- settings ------------------------------------------------------------------------------------------------------
 
 
-def test_runs_go_to_processes_outside_dev_mode_and_the_environment_decides(monkeypatch: pytest.MonkeyPatch):
+def test_runs_go_to_processes_by_default_even_in_dev_mode(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("HERMES_RUN_ISOLATION", raising=False)
-    monkeypatch.setattr(config.settings, "is_dev_mode", False)
+    monkeypatch.setenv("IS_DEV_MODE", "true")
+    settings = config.Settings(_env_file=None)
+    assert settings.hermes_run_isolation == "process"
+    monkeypatch.setattr(config, "settings", settings)
     assert run_isolation() == "process"
-    monkeypatch.setattr(config.settings, "is_dev_mode", True)
-    assert run_isolation() == "thread"  # tests and debugger
-    monkeypatch.setenv("HERMES_RUN_ISOLATION", "Process")
-    assert run_isolation() == "process"
+
+
+def test_the_isolation_comes_from_the_configuration(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HERMES_RUN_ISOLATION", "thread")
+    settings = config.Settings(_env_file=None)
+    monkeypatch.setattr(config, "settings", settings)
+    assert run_isolation() == "thread"
     monkeypatch.setenv("HERMES_RUN_ISOLATION", "fork")
-    with pytest.raises(ValueError):
-        run_isolation()
+    with pytest.raises(ValidationError):
+        config.Settings(_env_file=None)
 
 
-def test_two_runs_at_a_time_unless_the_environment_says_otherwise(monkeypatch: pytest.MonkeyPatch):
+def test_two_runs_at_a_time_unless_the_configuration_says_otherwise(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("HERMES_RUN_PROCESSES", raising=False)
+    monkeypatch.setattr(config, "settings", config.Settings(_env_file=None))
     assert run_processes() == 2
     monkeypatch.setenv("HERMES_RUN_PROCESSES", "1")
+    monkeypatch.setattr(config, "settings", config.Settings(_env_file=None))
     assert run_processes() == 1
     for invalid in ("0", "-1", "two"):
         monkeypatch.setenv("HERMES_RUN_PROCESSES", invalid)
-        with pytest.raises(ValueError):
-            run_processes()
+        with pytest.raises(ValidationError):
+            config.Settings(_env_file=None)
 
 
 # --- a real run in a child process -------------------------------------------------------------------------------
