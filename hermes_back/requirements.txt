@@ -25,6 +25,9 @@ scipy==1.18.1
 lightgbm==4.7.0
 python-calamine~=0.8.2
 openpyxl~=3.1.5
+# Écriture des classeurs (excel_report, perimeter_outputs). Version fixée : xlsx_fast_rows s'appuie sur l'état
+# interne de xlsxwriter ; tests/unit/test_xlsx_fast_rows.py vérifie un fichier identique octet pour octet.
+xlsxwriter==3.3.5
 pyxlsb~=1.0
 pdfplumber~=0.11
 xlrd~=2.0
