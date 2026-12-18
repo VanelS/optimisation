@@ -9,14 +9,25 @@ Chaque soumission est enveloppée par `tracking.propagate_context` : le contexte
 OpenTelemetry qui rattache les traces au run est stocké par THREAD. Sans propagation
 explicite, les traces d'un contrôle exécuté dans un worker partent hors de leur run,
 et le run a l'air tracé sans l'être (§9.1).
+
+Isolation (`HERMES_RUN_ISOLATION`) : en `process` (défaut hors mode développement), chaque
+run calcule dans un processus à part (spawn, un run par processus, `HERMES_RUN_PROCESSES`
+à la fois, 2 par défaut) : un calcul lourd (génération OD, catégorisation) ne ralentit plus
+l'API, et sa mémoire est rendue au système à la fin du run. Tout l'état durable passe déjà
+par la base, donc rien ne change pour l'API. En `thread` (défaut en mode développement :
+tests, débogueur), les runs tournent dans le pool de threads de l'API, comme avant.
 """
 import json
 import logging
+import multiprocessing
+import os
 import sqlite3
+import sys
 import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -52,6 +63,65 @@ from app.services.execution_manifest import (
     reconcile_execution_captures,
 )
 from app.services.history_store import append_event
+RUN_ISOLATION_ENV = "HERMES_RUN_ISOLATION"
+RUN_PROCESSES_ENV = "HERMES_RUN_PROCESSES"
+DEFAULT_RUN_PROCESSES = 2
+WORKER_DIED = "Le processus de calcul s'est arrêté brutalement (mémoire insuffisante ?). Relancez l'exécution."
+
+
+def run_isolation() -> str:
+    """`process` (runs in separate processes) or `thread` (in the API process). Default: thread in dev mode only."""
+    raw = os.environ.get(RUN_ISOLATION_ENV, "").strip().lower()
+    if not raw:
+        return "thread" if config.settings.is_dev_mode else "process"
+    if raw not in ("process", "thread"):
+        raise ValueError(f"{RUN_ISOLATION_ENV} doit valoir process ou thread, pas {raw!r}.")
+    return raw
+
+
+def run_processes() -> int:
+    """How many runs compute at the same time in process isolation (each in its own process)."""
+    raw = os.environ.get(RUN_PROCESSES_ENV, "").strip()
+    if not raw:
+        return DEFAULT_RUN_PROCESSES
+    if not raw.isdigit() or int(raw) < 1:
+        raise ValueError(f"{RUN_PROCESSES_ENV} doit être un entier positif, pas {raw!r}.")
+    return int(raw)
+
+
+def _child_logging() -> None:
+    """A spawned process starts with loguru's default DEBUG sink: same console format and level as the API.
+
+    The API's rotating app.log is left out: two processes rotating one file conflict (Windows). The run keeps its
+    complete `run.log` (DEBUG) through `run_log_scope`.
+    """
+    logger.remove()
+    logger.add(
+        sys.stderr,
+        level=config.settings.log_level,
+        format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{line} | {message}",
+        colorize=False,
+    )
+
+
+def _run_in_subprocess(
+    db_path: Path, controls_root: Path, params: "ControlParams", sources: dict[str, str], run_id: str, control_date: str | None
+) -> None:
+    """Entry point of a worker process: the same run body as a thread run, its outcome written to the database.
+
+    Nothing is sent back but a plain message: the state stays on disk and in the database, and a library exception
+    may not survive pickling.
+    """
+    _child_logging()
+    worker = ExecutionRunner(db_path=db_path, controls_root=controls_root, max_workers=1, isolation="thread")
+    try:
+        worker._run(params, sources, run_id, control_date)
+    except BaseException as error:  # noqa: BLE001 - already recorded by _run_body; only text crosses the boundary
+        raise RuntimeError(f"{type(error).__name__}: {error}"[:2000]) from None
+    finally:
+        worker.shutdown(wait=False)
+
+
 class SourceMappingError(ValueError):
     """Le mapping des sources ne correspond pas à celles déclarées par le contrôle.
 
@@ -196,15 +266,27 @@ class ExecutionRunner:
         db_path: Path,
         controls_root: Path,
         max_workers: int | None = None,
+        isolation: str | None = None,
     ) -> None:
         self.db_path = db_path
         self.controls_root = controls_root
+        self.isolation = isolation or run_isolation()
+        if self.isolation not in ("process", "thread"):
+            raise ValueError(f"isolation inconnue : {self.isolation!r}")
+        # Threads also carry the assistant's reserved runs (their validation is a closure) in process isolation.
         self._pool = ThreadPoolExecutor(
             max_workers=max_workers or config.MAX_WORKERS,
             thread_name_prefix="hermes-run",
         )
-        self._futures: dict[str, Future[ControlState]] = {}
+        self._futures: dict[str, Future[Any]] = {}
         self._audit_slots = _AuditSlots()
+        self._process_count = run_processes() if self.isolation == "process" else 0
+        self._processes: ProcessPoolExecutor | None = None
+        self._process_lock = threading.Lock()
+        # Arguments of each run sent to a process, kept until it ends so a run never started can be sent again.
+        self._process_args: dict[str, tuple[Any, ...]] = {}
+        # Audit slots taken here for runs computed in another process (each process counts only its own run).
+        self._process_slots: set[str] = set()
     # -- cycle de vie -------------------------------------------------------
     def sweep_interrupted(self) -> int:
         """À appeler au DÉMARRAGE. Rend le nombre d'exécutions repassées en échec."""
@@ -221,6 +303,10 @@ class ExecutionRunner:
     def shutdown(self, *, wait: bool = True) -> None:
         """Arrête le pool. `wait=True` laisse finir ce qui tourne."""
         self._pool.shutdown(wait=wait)
+        with self._process_lock:
+            processes, self._processes = self._processes, None
+        if processes is not None:
+            processes.shutdown(wait=wait)
     # -- soumission ---------------------------------------------------------
     def submit(
         self,
@@ -343,24 +429,39 @@ class ExecutionRunner:
             logger.debug("[submit] ✅ set_rules_snapshot OK — {} règle(s)", len(rules_list))
         except Exception as error:  # noqa: BLE001
             logger.warning("[submit] ⚠️ set_rules_snapshot a échoué (non bloquant) : {}", error)
+        run_sources = capture.sources if capture else confined
+        if self.isolation == "process" and capture is not None:
+            # The audit capacity is shared by every run: it is counted here, not in the worker process.
+            try:
+                if self._acquire_audit_slot(capture.manifest):
+                    self._process_slots.add(identifier)
+            except (AuditCapacityError, AuditSettingsError) as error:
+                self._record_failure(identifier, error, 0.0)
+                return SubmittedExecution(identifier, params.control_id, params.version, repository.STATUS_FAILED)
         try:
-            future = self._pool.submit(
-                # OpenTelemetry context is thread-local and needs propagation.
-                tracking.propagate_context(self._run),
-                params,
-                capture.sources if capture else confined,
-                identifier,
-                control_date,
-            )
+            if self.isolation == "process":
+                future = self._submit_to_processes(identifier, (params, run_sources, identifier, control_date))
+            else:
+                future = self._pool.submit(
+                    # OpenTelemetry context is thread-local and needs propagation.
+                    tracking.propagate_context(self._run),
+                    params,
+                    run_sources,
+                    identifier,
+                    control_date,
+                )
         except Exception as error:
+            self._release_process_slot(identifier)
             repository.mark_submission_failed(self.db_path, identifier, error=f"Pool submission failed ({type(error).__name__})")
             self._record_history_transition(identifier, "failed", "Soumission de l'exécution refusée", system=True)
             raise PoolSubmissionError(identifier) from error
         self._futures[identifier] = future
         # Callback de nettoyage : retire la future du dict après terminaison
         # pour éviter une croissance mémoire continue (constat §6).
+        # Only this future: a run sent again to a new process pool has another one.
         def _cleanup(fut: Future, *, _rid: str = identifier) -> None:
-            self._futures.pop(_rid, None)
+            if self._futures.get(_rid) is fut:
+                self._futures.pop(_rid, None)
         future.add_done_callback(_cleanup)
         logger.debug("[submit] ✅ Tâche soumise au pool — future={}", future)
         result = SubmittedExecution(
@@ -371,6 +472,80 @@ class ExecutionRunner:
         )
         logger.debug("[submit] ✅ Fin — retour : {}", vars(result))
         return result
+    # -- calcul dans des processus séparés ---------------------------------
+    def _process_pool(self) -> ProcessPoolExecutor:
+        with self._process_lock:
+            if self._processes is None:
+                # spawn: forking a threaded server (uvicorn, SQLite, MLflow) is unsafe, and Windows only spawns.
+                # One run per process: its memory goes back to the system when the run ends.
+                self._processes = ProcessPoolExecutor(
+                    max_workers=self._process_count,
+                    mp_context=multiprocessing.get_context("spawn"),
+                    max_tasks_per_child=1,
+                )
+            return self._processes
+
+    def _discard_process_pool(self, pool: ProcessPoolExecutor | None) -> None:
+        """A broken pool accepts nothing more: the next submission creates a new one."""
+        with self._process_lock:
+            if pool is None or self._processes is not pool:
+                return
+            self._processes = None
+        pool.shutdown(wait=False)
+
+    def _submit_to_processes(self, run_id: str, args: tuple[Any, ...]) -> Future[Any]:
+        pool = self._process_pool()
+        try:
+            future = pool.submit(_run_in_subprocess, self.db_path, self.controls_root, *args)
+        except BrokenProcessPool:
+            self._discard_process_pool(pool)
+            pool = self._process_pool()
+            future = pool.submit(_run_in_subprocess, self.db_path, self.controls_root, *args)
+        self._process_args[run_id] = args
+        self._futures[run_id] = future
+        def _done(done: Future[Any], *, _rid: str = run_id, _pool: ProcessPoolExecutor = pool) -> None:
+            self._on_process_done(_rid, done, _pool)
+
+        future.add_done_callback(_done)
+        return future
+
+    def _release_process_slot(self, run_id: str) -> None:
+        if run_id in self._process_slots:
+            self._process_slots.discard(run_id)
+            self._audit_slots.release()
+
+    def _on_process_done(self, run_id: str, future: Future[Any], pool: ProcessPoolExecutor | None) -> None:
+        """A run ends in its process, which records the outcome. Only a dead process is handled here.
+
+        When a worker dies (memory), the pool breaks and every run it held fails with `BrokenProcessPool`:
+        a run that had started is failed with a clear message; a run still waiting goes to a new pool.
+        """
+        args = self._process_args.pop(run_id, None)
+        requeued = False
+        try:
+            if not future.cancelled() and isinstance(future.exception(), BrokenProcessPool):
+                requeued = self._recover_dead_worker(run_id, args, pool)
+        finally:
+            if not requeued:
+                self._release_process_slot(run_id)
+
+    def _recover_dead_worker(self, run_id: str, args: tuple[Any, ...] | None, pool: ProcessPoolExecutor | None) -> bool:
+        """True when the run, never started, was sent to a new pool."""
+        self._discard_process_pool(pool)
+        try:
+            status = (repository.get_execution(self.db_path, run_id) or {}).get("status")
+            if status == repository.STATUS_QUEUED and args is not None:
+                logger.warning("exécution {} renvoyée vers un nouveau processus après l'arrêt d'un processus de calcul", run_id)
+                self._submit_to_processes(run_id, args)
+                return True
+            if status in (repository.STATUS_QUEUED, repository.STATUS_RUNNING):
+                logger.error("exécution {} : processus de calcul arrêté brutalement", run_id)
+                repository.mark_failed(self.db_path, run_id, error=WORKER_DIED)
+                self._record_history_transition(run_id, "failed", "Exécution en échec", system=True)
+        except Exception as error:  # noqa: BLE001 - a callback must not raise; the startup sweep is the last resort
+            logger.critical("exécution {} : échec non enregistré après l'arrêt du processus ({})", run_id, error)
+        return False
+
     def enqueue_reserved(
         self,
         run_id: str,
@@ -609,6 +784,7 @@ class ExecutionRunner:
         except (OSError, ValueError) as error:
             logger.warning("journal du run {} indisponible : {}", run_id, error)
         with log_scope, progress.use(progress.ProgressReporter(self.db_path, run_id)):
+            logger.info("exécution {} dans le processus {}", run_id, os.getpid())
             return self._run_body(params, sources, run_id, control_date)
     @staticmethod
     def _begin_progress() -> None:
