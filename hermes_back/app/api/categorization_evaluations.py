@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
@@ -173,7 +173,8 @@ def list_processed_rows(
     scope: Scope = Depends(get_scope),
 ):
     """Lignes traitees avec row_uid, version et statut d'evaluation, memes filtres que la liste d'evaluations.
-    ``column_filters`` : objet JSON ``{colonne: texte}`` des filtres du tableau (contient, sans casse, combines en ET).
+    ``column_filters`` : JSON des filtres du tableau, combines en ET : objet ``{colonne: texte}`` (contient, sans casse)
+    ou liste de filtres de l'explorateur des lignes (``[{column, op, ...}]``).
     """
     with _errors():
         _parameters(request, {"status", "categories_modified", "origins", "operator_id", "my_lines", "limit", "offset", "column_filters"})
@@ -204,7 +205,7 @@ def _require_category_editor(user: dict) -> None:
     """CC&C ou DATR : le DATR fait tout ce que fait le CC&C (modifier le couple, importer), et valide en plus."""
     if not (workflow.has_profile(user, "ccc") or workflow.has_profile(user, "datr")):
         raise workflow.ProfileRequired("ccc")
-def _column_filters_param(raw: str | None) -> dict[str, str]:
+def _column_filters_param(raw: str | None) -> dict[str, str] | list[dict[str, Any]]:
     from app.domain.audit_queries import AuditQueryInputError
     if raw is None:
         return {}
@@ -358,7 +359,7 @@ def _filters(filters) -> dict:
 def _bulk_population(ctx: AppContext, root, reference, run_id: str, filters, found) -> list[dict]:
     """Evaluations matching the list filters, narrowed by the data table column filters when there are any."""
     rows = bulk_by_filter.resolve_population(ctx.db_path, root, reference, run_id, _filters(filters), found)
-    column_filters = processed_rows.normalize_column_filters(filters.column_filters)
+    column_filters = processed_rows.normalize_column_filters(filters.model_dump(exclude_none=True).get("column_filters"))
     if not column_filters or not rows:
         return rows
     if not found.get("processed_path"):

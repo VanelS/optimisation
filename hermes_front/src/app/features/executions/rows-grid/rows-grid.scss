@@ -60,6 +60,47 @@
 .table td.cell {
   max-width: 320px;
 }
+/* Column title + filter button, as in the rows explorer of the judged mode. */
+.th {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 240px;
+}
+.funnel {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--d-fast),
+    background var(--d-fast),
+    color var(--d-fast);
+}
+th:hover .funnel,
+.funnel:focus-visible {
+  opacity: 1;
+}
+.funnel:hover {
+  background: var(--violet-100);
+  color: var(--violet-800);
+}
+.funnel:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 1px;
+}
+.funnel.on {
+  opacity: 1;
+  background: var(--violet-700);
+  color: #fff;
+}
 .table td.cell .truncate {
   display: block;
 }

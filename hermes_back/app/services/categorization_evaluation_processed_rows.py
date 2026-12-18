@@ -4,13 +4,14 @@ Synchronous worker-only helper. The processed Parquet is read by a bounded DuckD
 whole), linked to the audit occurrences only through the verified control trace, and filtered with the
 same population selection as the evaluation list.
 """
+import json
 import math
 import tempfile
 import threading
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 import duckdb
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -18,8 +19,9 @@ import pyarrow.parquet as pq
 from app import config_control as cc
 from app.core.utils_io import confine
 from app.domain.audit_queries import AuditQueryBudgetError, AuditQueryInputError, AuditQueryIntegrityError, AuditQueryTimeoutError
+from app.main_pipeline_control.step4_action.postprocess import rows_catalog
 from app.services import categorization_evaluations as evaluations
-from app.services import control_trace
+from app.services import control_trace, rows_explorer
 MAX_LIMIT = 500
 DEADLINE_SECONDS = 30.0
 POSITION = "__hermes_pos"
@@ -84,14 +86,22 @@ def _json_safe(value: Any) -> Any:
     return str(value)
 MAX_COLUMN_FILTERS = 30
 MAX_COLUMN_FILTER_LENGTH = 200
-def normalize_column_filters(raw: Any) -> dict[str, str]:
-    """Column filters of the data table: ``{column: text}``, case-insensitive "contains", combined with AND.
+#: Filters of the data table: the former ``{column: text}`` or the rows explorer list (``[{column, op, ...}]``).
+ColumnFilters: TypeAlias = Mapping[str, str] | list[dict[str, Any]]
+def normalize_column_filters(raw: Any) -> dict[str, str] | list[dict[str, Any]]:
+    """Column filters of the data table, combined with AND.
 
-    Blank values are dropped. Raises AuditQueryInputError for any other shape (the column names are checked against
-    the Parquet schema when the query runs).
+    Either ``{column: text}`` (case-insensitive "contains", blank values dropped) or the rows explorer list of filters
+    (``in``/``not_in``/``contains``/``between``/``empty``/``not_empty``), kept as given here and checked column by column
+    against the processed Parquet when the query runs, with the explorer's rules. Raises AuditQueryInputError for any
+    other shape.
     """
     if raw is None:
         return {}
+    if isinstance(raw, list):
+        if len(raw) > rows_explorer.MAX_FILTERS or not all(isinstance(item, Mapping) for item in raw):
+            raise AuditQueryInputError("invalid column filters")
+        return [dict(item) for item in raw]
     if not isinstance(raw, Mapping) or len(raw) > MAX_COLUMN_FILTERS:
         raise AuditQueryInputError("invalid column filters")
     filters: dict[str, str] = {}
@@ -114,6 +124,19 @@ def _column_where(column_filters: Mapping[str, str], columns: list[str], alias: 
         quoted = '"' + name.replace('"', '""') + '"'
         clauses.append(f"contains(lower(coalesce(CAST({alias}{quoted} AS VARCHAR), '')), lower(?))")
     return " WHERE " + " AND ".join(clauses), list(column_filters.values())
+def _filters_where(column_filters: ColumnFilters, processed: Path, columns: list[str]) -> tuple[str, list[Any]]:
+    """WHERE fragment (alias ``r``) of either filter form; the explorer filters reuse the explorer's catalogue and SQL."""
+    if not isinstance(column_filters, list):
+        return _column_where(column_filters, columns, "")
+    if not column_filters:
+        return "", []
+    # The judgement column is virtual (joined from the dispositions by the explorer): this table cannot filter it.
+    known = [column for column in rows_explorer.catalog_for(processed) if column.name != rows_catalog.DISPOSITION]
+    try:
+        parsed = rows_explorer.parse_filters(json.dumps(column_filters), known)
+    except (rows_explorer.ExplorerInputError, TypeError, ValueError):
+        raise AuditQueryInputError("invalid column filter") from None
+    return rows_explorer.where_clause(parsed, known)
 def join_processed(
     processed: Path,
     links: pa.Table,
@@ -123,7 +146,7 @@ def join_processed(
     limit: int | None = None,
     offset: int = 0,
     projection: tuple[str, ...] | None = None,
-    column_filters: Mapping[str, str] | None = None,
+    column_filters: ColumnFilters | None = None,
 ) -> tuple[list[str], int, list[str], list[tuple]]:
     """Processed rows in file order joined to an already read population, through a bounded DuckDB engine.
 
@@ -154,7 +177,7 @@ def join_processed(
             columns = [str(name) for name in pq.ParquetFile(processed).schema_arrow.names]
             if cc.COL_IDENTITY_KEY not in columns or POSITION in columns:
                 raise AuditQueryIntegrityError("processed identity unavailable")
-            where, where_parameters = _column_where(column_filters or {}, columns, "")
+            where, where_parameters = _filters_where(column_filters or {}, processed, columns)
             connection.register("trace_links", links)
             connection.register("evaluation_population", population)
             # CREATE VIEW cannot be prepared: expose the Parquet through the relation API (bound path), then reference it.
@@ -168,7 +191,7 @@ def join_processed(
             # Column filters are bound parameters: a view cannot hold them, so the joined selection is a reusable string.
             joined = f"""SELECT {selected}{extra},pop.row_uid AS __hermes_uid,pop.version AS __hermes_version,
                     pop.status AS __hermes_status,pop.categories_modified AS __hermes_modified
-                FROM (SELECT *,file_row_number AS {POSITION} FROM processed_source{where}) p
+                FROM (SELECT *,file_row_number AS {POSITION} FROM processed_source r{where}) p
                 {join} trace_links l ON p.{cc.COL_IDENTITY_KEY}=l.identity_key
                 {join} evaluation_population pop ON pop.row_uid=l.row_uid"""
             counted = connection.execute(f"SELECT count(*) FROM ({joined}) j", where_parameters).fetchone()
@@ -207,11 +230,11 @@ def list_processed_rows(
     my_lines: bool = False,
     limit: int = 200,
     offset: int = 0,
-    column_filters: Mapping[str, str] | None = None,
+    column_filters: ColumnFilters | None = None,
 ) -> dict:
     """One page of processed rows; any active evaluation filter hides rows that are not linked to an occurrence.
 
-    ``column_filters`` (data table column -> text) keeps only rows whose column contains the text, case-insensitively.
+    ``column_filters`` (``normalize_column_filters``) keeps only the rows that match every column filter.
     """
     if type(limit) is not int or not 1 <= limit <= MAX_LIMIT or type(offset) is not int or offset < 0:
         raise AuditQueryInputError("invalid processed rows pagination")
@@ -250,7 +273,7 @@ def list_processed_rows(
         )
     return {"run_id": run_id, "columns": columns, "total": total, "limit": limit, "offset": offset, "rows": rows}
 def matching_row_uids(
-    root: Path, found: Mapping, processed: Path, run_id: str, population: pa.Table, column_filters: Mapping[str, str]
+    root: Path, found: Mapping, processed: Path, run_id: str, population: pa.Table, column_filters: ColumnFilters
 ) -> set[str]:
     """Occurrences of ``population`` whose processed row matches the column filters (bulk-by-filter selection)."""
     root = root.resolve(strict=True)

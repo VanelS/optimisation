@@ -1,5 +1,6 @@
 import { ProcessedRow } from '../categorization-evaluations/evaluation.model';
-import { bulkTarget, isAnalysisClosed, pageColumns, rowValues } from './evaluation-rows';
+import { ExplorerColumn } from '../rows-explorer/explorer.model';
+import { bulkTarget, evaluationCatalog, isAnalysisClosed, pageColumns, rowValues, shownColumns } from './evaluation-rows';
 
 const row = (overrides: Partial<ProcessedRow> = {}): ProcessedRow => ({
   values: { Entity: 'NX000' },
@@ -28,5 +29,46 @@ describe('evaluation-rows readers', () => {
     expect(isAnalysisClosed({ status: 'cloturee' })).toBe(true);
     expect(isAnalysisClosed({ status: 'ouverte' })).toBe(false);
     expect(isAnalysisClosed(null)).toBe(false);
+  });
+});
+
+const col = (name: string, group: ExplorerColumn['group'], visible: boolean, kind: ExplorerColumn['kind'] = 'text'): ExplorerColumn => ({
+  name,
+  group,
+  kind,
+  default_visible: visible,
+});
+
+describe('columns of the categorization table', () => {
+  const catalog = [
+    col('control_status', 'control', true, 'status'),
+    col('macro_category', 'categorization', true),
+    col('Entity', 'entry', true),
+    col('Ledger_Group', 'other', false),
+  ];
+  const file = ['Ledger_Group', 'Entity', 'Unknown', 'macro_category', 'control_status'];
+
+  it('follows the explorer order and default columns; columns it does not know stay, after', () => {
+    expect(shownColumns(file, catalog, {})).toEqual(['control_status', 'macro_category', 'Entity', 'Unknown']);
+  });
+
+  it('applies the column choices', () => {
+    expect(shownColumns(file, catalog, { Ledger_Group: true, Entity: false })).toEqual([
+      'control_status',
+      'macro_category',
+      'Ledger_Group',
+      'Unknown',
+    ]);
+  });
+
+  it('keeps every column, in file order, without a catalogue', () => {
+    expect(shownColumns(file, [], {})).toEqual(file);
+  });
+
+  it('leaves the judgement column to the judged mode', () => {
+    expect(evaluationCatalog([...catalog, col('disposition', 'control', true, 'disposition')]).map((c) => c.name)).toEqual(
+      catalog.map((c) => c.name),
+    );
+    expect(evaluationCatalog(null)).toEqual([]);
   });
 });

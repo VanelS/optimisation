@@ -20,6 +20,7 @@ import {
   OperatorOption,
   RevisionItem,
   WireFilters,
+  ColumnFilters,
   WorkflowDecision,
   WorkflowRow,
   WorkflowState,
@@ -294,11 +295,17 @@ export function filtersToParams(f: EvaluationFilters, myOperatorId: string | nul
   };
 }
 
+/** Number of active column filters, whatever their form. */
+export function columnFilterCount(filters: ColumnFilters | null | undefined): number {
+  if (!filters) return 0;
+  return Array.isArray(filters) ? filters.length : Object.keys(filters).length;
+}
+
 /** The same selection as a bulk-by-filter body. */
 export function filtersToWire(
   f: EvaluationFilters,
   myOperatorId: string | null = null,
-  columnFilters: Record<string, string> | null = null,
+  columnFilters: ColumnFilters | null = null,
 ): WireFilters {
   const wire: WireFilters = {
     status: f.status,
@@ -306,7 +313,7 @@ export function filtersToWire(
     origins: f.origins.length ? f.origins.join(',') : null,
     operator_id: f.my_lines ? myOperatorId : f.operator_id,
   };
-  if (columnFilters && Object.keys(columnFilters).length) wire.column_filters = columnFilters;
+  if (columnFilterCount(columnFilters)) wire.column_filters = columnFilters;
   return wire;
 }
 

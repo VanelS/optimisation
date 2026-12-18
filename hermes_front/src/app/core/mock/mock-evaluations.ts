@@ -539,7 +539,52 @@ function bodyFilters(f: Record<string, unknown> | undefined) {
 }
 
 /** Column filters of the lines table (contains, case-insensitive), on the processed values. */
-function columnFiltered(rows: MockRow[], cf: Record<string, unknown> | null | undefined): MockRow[] {
+/** A column filter of the lines table in its rows explorer form. */
+interface MockColumnFilter {
+  column: string;
+  op: string;
+  values?: (string | boolean | null)[];
+  value?: string;
+  min?: number | string | null;
+  max?: number | string | null;
+}
+
+const blank = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
+
+/** Same reading as the back's explorer filters: `null` in a value list is an empty cell, ranges on numbers and ISO dates. */
+function matchesColumnFilter(v: unknown, f: MockColumnFilter): boolean {
+  const text = blank(v) ? '' : String(v);
+  switch (f.op) {
+    case 'in':
+    case 'not_in': {
+      const wanted = f.values ?? [];
+      const hit = (blank(v) && wanted.includes(null)) || (!blank(v) && wanted.some((w) => w !== null && String(w) === text));
+      return f.op === 'in' ? hit : !hit;
+    }
+    case 'contains':
+      return text.toLocaleLowerCase().includes(String(f.value ?? '').toLocaleLowerCase());
+    case 'between': {
+      if (blank(v)) return false;
+      const lo = f.min ?? null;
+      const hi = f.max ?? null;
+      if (typeof v === 'number') return (lo === null || v >= Number(lo)) && (hi === null || v <= Number(hi));
+      return (lo === null || text >= String(lo)) && (hi === null || text <= String(hi));
+    }
+    case 'empty':
+      return blank(v);
+    default:
+      return !blank(v);
+  }
+}
+
+function columnFiltered(rows: MockRow[], cf: Record<string, unknown> | MockColumnFilter[] | null | undefined): MockRow[] {
+  if (Array.isArray(cf)) {
+    if (!cf.length) return rows;
+    return rows.filter((r) => {
+      const values = processedValues(r);
+      return cf.every((f) => matchesColumnFilter(values[f.column], f));
+    });
+  }
   if (!cf || !Object.keys(cf).length) return rows;
   return rows.filter((r) => {
     const values = processedValues(r);

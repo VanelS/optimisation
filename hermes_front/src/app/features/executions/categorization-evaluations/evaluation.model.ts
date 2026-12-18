@@ -3,6 +3,7 @@
  * (partial reconstitution): shapes are derived from app/core/categorization_evaluations.py,
  * categorization_workflow.py, categorization_bulk_jobs.py and app/domain/categorization_evaluations.py.
  */
+import type { ExplorerFilter } from '../rows-explorer/explorer.model';
 
 export type EvaluationStatus = 'new' | 'accepted' | 'rejected' | 'to_follow';
 export type WorkflowState = 'a_traiter' | 'proposee_ccc' | 'validee';
@@ -215,13 +216,17 @@ export type EvaluationPatch = { expected_version: number; as_profile: ActingProf
 
 export type WorkflowDecision = 'ccc' | 'app' | 'return';
 
+/** Column filters of the lines table: text per column (data table) or the rows explorer filters. */
+export type ColumnFilters = Readonly<Record<string, string>> | readonly ExplorerFilter[];
+
 /** The filters as the back's bulk-by-filter bodies take them (origins as one comma list). */
 export interface WireFilters {
   status: EvaluationStatus | null;
   categories_modified: boolean | null;
   origins: string | null;
   operator_id: string | null;
-  column_filters?: Record<string, string> | null;
+  /** Lines table column filters: the former `{column: text}` or the rows explorer list, combined with AND. */
+  column_filters?: ColumnFilters | null;
 }
 
 /** CC&C fields of a bulk write: the pair is required, blank optional fields keep each row's value. */
