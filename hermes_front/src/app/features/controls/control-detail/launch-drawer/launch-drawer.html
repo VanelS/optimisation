@@ -41,16 +41,23 @@
         />
         <small class="hint muted">{{ 'CONTROLS.LAUNCH.DATE_HINT' | translate }}</small>
       </label>
-      @if (hasRulesSource()) {
-        <label class="field full">
-          <span>{{ 'CONTROLS.LAUNCH.RULES_SOURCE' | translate }}</span>
-          <select class="input" [value]="rulesSource()" (change)="setRulesSource($any($event.target).value)">
-            <option value="mapping" [selected]="rulesSource() === 'mapping'">{{ 'CONTROLS.LAUNCH.RULES_MAPPING' | translate }}</option>
-            <option value="inline" [selected]="rulesSource() === 'inline'">{{ 'CONTROLS.LAUNCH.RULES_INLINE' | translate }}</option>
-          </select>
-        </label>
-      }
     </div>
+    @if (hasRulesSource()) {
+      @let count = appRules();
+      <div class="rules-note" [class.panel-warn]="count === 'missing' || count === 0" role="status">
+        <hermes-icon [name]="count === 'missing' ? 'alert-triangle' : 'info'" [size]="16" />
+        <p>
+          @if (count === 'missing') {
+            {{ 'CONTROLS.LAUNCH.APP_RULES_MISSING' | translate: { version: version() } }}
+          } @else if (count === null) {
+            {{ 'CONTROLS.LAUNCH.APP_RULES_VERSION' | translate: { version: version() } }}
+          } @else {
+            {{ 'CONTROLS.LAUNCH.APP_RULES' | translate: { version: version(), count: count } }}
+          }
+          <button type="button" class="link-btn" (click)="openRulesTab()">{{ 'CONTROLS.LAUNCH.APP_RULES_LINK' | translate }}</button>
+        </p>
+      </div>
+    }
 
     <h3 class="eyebrow">{{ 'CONTROLS.LAUNCH.SOURCES' | translate }}</h3>
 

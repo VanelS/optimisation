@@ -19,6 +19,7 @@ import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { JudgeRule, describeConditions, isRuleEnabled, ruleConditions, ruleMode } from '../control-definition';
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { ControlDetailStore } from '../control-detail.store';
+import { MappingImport } from '../rules-import/mapping-import';
 import { writtenDescription } from '../rule-text';
 import { errorDetail } from './pane-utils';
 import { SettingsPane } from './settings-pane';
@@ -39,6 +40,7 @@ type PendingChange =
     SpinnerComponent,
     ConfirmDialogComponent,
     CategorizationRulesPanel,
+    MappingImport,
     SettingsPane,
     ...FORMAT_PIPES,
   ],
@@ -179,7 +181,13 @@ export class RulesTab {
     });
   }
 
-  private afterNewVersion(res: ControlVersionResponse): void {
+  /** The previous champion is back after an import: reload the control and its rules. */
+  protected afterRestore(res: ControlVersionResponse): void {
+    this.toast.success('CONTROLS.RULES.VERSION_CHAMPION', { version: res.version });
+    this.store.refreshControl();
+  }
+
+  protected afterNewVersion(res: ControlVersionResponse): void {
     this.toast.success(res.is_champion ? 'CONTROLS.RULES.VERSION_CHAMPION' : 'CONTROLS.RULES.VERSION_CREATED', {
       version: res.version,
     });

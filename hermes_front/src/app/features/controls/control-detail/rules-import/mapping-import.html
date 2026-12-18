@@ -1,0 +1,206 @@
+<section class="import" aria-labelledby="mapping-import-title">
+  <div class="import-head">
+    <hermes-icon name="upload" [size]="18" />
+    <div>
+      <h3 id="mapping-import-title">{{ 'CONTROLS.RULES_IMPORT.TITLE' | translate }}</h3>
+      <p class="muted small">{{ 'CONTROLS.RULES_IMPORT.HINT' | translate }}</p>
+    </div>
+  </div>
+
+  @if (phase() === 'idle') {
+    <div
+      class="drop"
+      [class.over]="over()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="over.set(false)"
+      (drop)="onDrop($event)"
+    >
+      <span class="small">{{ 'CONTROLS.RULES_IMPORT.DROP' | translate }}</span>
+      <label class="btn btn-sm">
+        <input class="sr-only" type="file" [accept]="accept" (change)="onPick($event)" />
+        {{ 'CONTROLS.RULES_IMPORT.PICK' | translate }}
+      </label>
+    </div>
+  } @else if (phase() === 'uploading' || phase() === 'compiling') {
+    <p class="progress small" role="status">
+      {{ (phase() === 'uploading' ? 'CONTROLS.RULES_IMPORT.UPLOADING' : 'CONTROLS.RULES_IMPORT.COMPILING') | translate: { name: fileName() } }}
+    </p>
+  }
+
+  @if (error() && phase() === 'idle') {
+    <div class="panel-error small" role="alert">
+      <p>{{ error()! | translate }}</p>
+      @if (diagnostics().length) {
+        <ul class="diagnostics">
+          @for (d of diagnostics().slice(0, firstRows); track $index) {
+            <li><span class="mono">{{ d.cell ?? '—' }}</span> · {{ d.message ?? d.kind }}</li>
+          }
+        </ul>
+        @if (diagnostics().length > firstRows) {
+          <p class="muted">{{ 'CONTROLS.RULES_IMPORT.MORE_ERRORS' | translate: { count: diagnostics().length - firstRows } }}</p>
+        }
+      }
+    </div>
+  }
+
+  @if (preview(); as p) {
+    @if (phase() === 'preview' || phase() === 'saving') {
+      <div class="summary">
+        <p class="summary-line">
+          <strong>{{ 'CONTROLS.RULES_IMPORT.SUMMARY' | translate: { name: fileName(), count: p.rule_count } }}</strong>
+          <span class="muted small">{{ 'CONTROLS.RULES_IMPORT.AGAINST' | translate: { version: p.champion ?? '—' } }}</span>
+        </p>
+        <ul class="counts" [attr.aria-label]="'CONTROLS.RULES_IMPORT.DIFF' | translate">
+          <li class="chip chip-ok">{{ 'CONTROLS.RULES_IMPORT.ADDED' | translate: { count: p.diff.added.length } }}</li>
+          <li class="chip chip-warn">{{ 'CONTROLS.RULES_IMPORT.CHANGED' | translate: { count: p.diff.changed.length } }}</li>
+          <li class="chip chip-ko">{{ 'CONTROLS.RULES_IMPORT.REMOVED' | translate: { count: p.diff.removed.length } }}</li>
+          <li class="chip">{{ 'CONTROLS.RULES_IMPORT.UNCHANGED' | translate: { count: p.diff.unchanged } }}</li>
+        </ul>
+      </div>
+
+      @if (unchangedAll()) {
+        <p class="panel-warn small">{{ 'CONTROLS.RULES_IMPORT.IDENTICAL' | translate }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="table">
+            <caption class="sr-only">{{ 'CONTROLS.RULES_IMPORT.DIFF' | translate }}</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.ROW' | translate }}</th>
+                <th scope="col">{{ 'CONTROLS.RULES_IMPORT.CHANGE' | translate }}</th>
+                <th scope="col">{{ 'CONTROLS.RULES_IMPORT.BEFORE' | translate }}</th>
+                <th scope="col">{{ 'CONTROLS.RULES_IMPORT.AFTER' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (d of diffRows(); track d.rule_id) {
+                <tr>
+                  <td class="num mono">{{ d.rule_id }}</td>
+                  <td>
+                    <span
+                      class="chip"
+                      [class.chip-ok]="d.kind === 'added'"
+                      [class.chip-warn]="d.kind === 'changed'"
+                      [class.chip-ko]="d.kind === 'removed'"
+                    >
+                      {{ 'CONTROLS.RULES_IMPORT.KIND.' + d.kind | translate }}
+                    </span>
+                  </td>
+                  <td [class.dim]="!d.before">
+                    @if (d.before; as b) {
+                      {{ b.macro_category }} › {{ b.submacro_category }}
+                      @if (!b.enabled) { <span class="muted small">({{ 'CONTROLS.RULES.INACTIVE' | translate }})</span> }
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td [class.dim]="!d.after">
+                    @if (d.after; as a) {
+                      {{ a.macro_category }} › {{ a.submacro_category }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (p.diff.details.length > firstRows) {
+          <button type="button" class="link-btn small" (click)="showAllDiff.set(!showAllDiff())">
+            {{ (showAllDiff() ? 'CONTROLS.RULES_IMPORT.SHOW_LESS' : 'CONTROLS.RULES_IMPORT.SHOW_ALL') | translate: { count: p.diff.details.length } }}
+          </button>
+        }
+      }
+
+      <button type="button" class="link-btn small" [attr.aria-expanded]="showRules()" (click)="showRules.set(!showRules())">
+        {{ (showRules() ? 'CONTROLS.RULES_IMPORT.HIDE_RULES' : 'CONTROLS.RULES_IMPORT.SHOW_RULES') | translate: { count: p.rule_count } }}
+      </button>
+      @if (showRules()) {
+        <div class="table-wrap rules-list">
+          <table class="table">
+            <caption class="sr-only">{{ 'CONTROLS.RULES_IMPORT.RULES' | translate }}</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.ROW' | translate }}</th>
+                <th scope="col">{{ 'CONTROLS.RULES_IMPORT.MACRO' | translate }}</th>
+                <th scope="col">{{ 'CONTROLS.RULES_IMPORT.SUBMACRO' | translate }}</th>
+                <th scope="col">{{ 'CONTROLS.RULES_IMPORT.ASSIGNS' | translate }}</th>
+                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.CONDITIONS' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of ruleRows(); track r.rule_id) {
+                <tr>
+                  <td class="num mono">{{ r.rule_id }}</td>
+                  <td>{{ r.macro_only || !r.submacro_only ? r.macro_category : '—' }}</td>
+                  <td>{{ r.submacro_only || !r.macro_only ? r.submacro_category : '—' }}</td>
+                  <td class="small">
+                    {{ (r.macro_only ? 'CONTROLS.RULES_IMPORT.MACRO_ONLY' : r.submacro_only ? 'CONTROLS.RULES_IMPORT.SUBMACRO_ONLY' : 'CONTROLS.RULES_IMPORT.BOTH') | translate }}
+                  </td>
+                  <td class="num">{{ r.conditions.length + (r.macro_conditions?.length ?? 0) + (r.submacro_conditions?.length ?? 0) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (error()) {
+        <p class="panel-error small" role="alert">{{ error()! | translate }}</p>
+      }
+      <div class="row actions">
+        <span class="muted small">{{ 'CONTROLS.RULES_IMPORT.NOTHING_SAVED' | translate }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="reset()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="button" class="btn btn-sm btn-primary" [disabled]="busy() || unchangedAll()" (click)="confirming.set('save')">
+          {{ 'CONTROLS.RULES_IMPORT.SAVE' | translate }}
+        </button>
+      </div>
+    }
+  }
+
+  @if (result(); as r) {
+    <div class="done" role="status">
+      <hermes-icon name="check-circle" [size]="18" />
+      <p>
+        {{ (r.champion ? 'CONTROLS.RULES_IMPORT.DONE_CHAMPION' : 'CONTROLS.RULES_IMPORT.DONE_VERSION') | translate: { version: r.version } }}
+      </p>
+      <span class="spacer"></span>
+      @if (r.previous && canPromote()) {
+        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="confirming.set('restore')">
+          {{ 'CONTROLS.RULES_IMPORT.RESTORE' | translate: { version: r.previous } }}
+        </button>
+      }
+      <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="reset()">{{ 'CONTROLS.RULES_IMPORT.ANOTHER' | translate }}</button>
+    </div>
+    @if (error()) {
+      <p class="panel-error small" role="alert">{{ error()! | translate }}</p>
+    }
+  }
+</section>
+
+@if (confirming() === 'save' && preview(); as p) {
+  <hermes-confirm-dialog
+    title="CONTROLS.RULES_IMPORT.CONFIRM_TITLE"
+    [message]="canPromote() ? 'CONTROLS.RULES_IMPORT.CONFIRM_MESSAGE' : 'CONTROLS.RULES_IMPORT.CONFIRM_MESSAGE_NO_PROMOTE'"
+    confirmLabel="CONTROLS.RULES_IMPORT.SAVE"
+    [optionLabel]="canPromote() ? 'CONTROLS.RULES_IMPORT.PROMOTE' : null"
+    [option]="canPromote()"
+    [params]="{ count: p.rule_count, version: p.champion ?? '—' }"
+    [busy]="busy()"
+    (confirmed)="confirmSave($event)"
+    (cancelled)="confirming.set(null)"
+  />
+}
+@if (confirming() === 'restore' && result(); as r) {
+  <hermes-confirm-dialog
+    title="CONTROLS.RULES_IMPORT.RESTORE_TITLE"
+    message="CONTROLS.RULES_IMPORT.RESTORE_MESSAGE"
+    confirmLabel="CONTROLS.RULES_IMPORT.RESTORE_CONFIRM"
+    [params]="{ version: r.previous, imported: r.version }"
+    [busy]="busy()"
+    (confirmed)="confirmRestore()"
+    (cancelled)="confirming.set(null)"
+  />
+}

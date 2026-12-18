@@ -221,6 +221,24 @@ class SourcePreviewResponse(Body):
     detected_separator: str | None = None
     declared_separator: str | None = None
     encoding: str | None = None
+class ImportCategorizationMappingRequest(Body):
+    """Corps de `POST /api/controls/{id}/categorization-rules/import[/preview]` : fichier de mapping déjà uploadé."""
+    filename: str = Field(min_length=1)
+    rules_digest: str | None = None
+    """Import : empreinte rendue par l'aperçu ; 409 si le fichier compile autrement depuis."""
+    make_champion: bool = False
+    """Import : promouvoir la nouvelle version (manager ou admin)."""
+class CategorizationImportPreview(Body):
+    """Règles compilées depuis le fichier, et leur écart avec la champion. Rien n'est enregistré."""
+    filename: str
+    champion: str | None
+    rule_count: int
+    rules_digest: str
+    rules: list[dict[str, Any]]
+    diff: dict[str, Any]
+    """`added`, `changed`, `removed` (rule_id), `unchanged` (nombre), `details` (avant / après par règle)."""
+    macro_categories: list[str] = Field(default_factory=list)
+    criteria_columns: list[dict[str, Any]] = Field(default_factory=list)
 class RerunSourceChoice(Body):
     """One explicit selection; filename is an upload reference, never a historical override."""
     action: Literal["reuse", "replace", "remove"]
