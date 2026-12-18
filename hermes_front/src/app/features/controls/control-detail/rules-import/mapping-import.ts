@@ -3,10 +3,12 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input
 import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription, switchMap, tap } from 'rxjs';
 import { Api } from '../../../../core/api';
+import { PublishedMapping } from '../../../../core/mapping-correction';
 import { ControlVersionResponse } from '../../../../core/models';
 import { AuthService } from '../../../../services/auth.service';
 import { FORMAT_PIPES } from '../../../../shared/format.pipes';
 import { IconComponent } from '../../../../shared/icon.component';
+import { MappingCorrectionPanel } from '../../../../shared/mapping-correction-panel/mapping-correction-panel';
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { errorDetail } from '../panes/pane-utils';
 import { CategorizationImportPreview, MappingDiagnostic, RulesImportApi, importError } from './rules-import-api';
@@ -21,10 +23,11 @@ type Phase = 'idle' | 'uploading' | 'compiling' | 'preview' | 'saving' | 'done';
 /**
  * Rules page of the categorization control: the mapping file becomes the rules of a new version.
  * Upload, compile (preview with the difference against the champion), save, optionally promote, roll back.
+ * Formulas that do not compile open the AI correction panel; its corrected copy is previewed in turn.
  */
 @Component({
   selector: 'hermes-mapping-import',
-  imports: [TranslatePipe, IconComponent, ConfirmDialogComponent, ...FORMAT_PIPES],
+  imports: [TranslatePipe, IconComponent, ConfirmDialogComponent, MappingCorrectionPanel, ...FORMAT_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mapping-import.html',
   styleUrl: './mapping-import.scss',
@@ -46,6 +49,8 @@ export class MappingImport {
   protected readonly phase = signal<Phase>('idle');
   protected readonly over = signal(false);
   protected readonly fileName = signal<string | null>(null);
+  /** Name of the uploaded file on the server (data/inputs), what the correction panel works on. */
+  protected readonly storedName = signal<string | null>(null);
   protected readonly preview = signal<CategorizationImportPreview | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly diagnostics = signal<MappingDiagnostic[]>([]);
@@ -96,6 +101,7 @@ export class MappingImport {
     this.sub?.unsubscribe();
     this.phase.set('idle');
     this.fileName.set(null);
+    this.storedName.set(null);
     this.preview.set(null);
     this.error.set(null);
     this.diagnostics.set([]);
@@ -113,7 +119,10 @@ export class MappingImport {
       .uploadInputChunked(file, null, id)
       .pipe(
         tap(() => this.phase.set('compiling')),
-        switchMap((stored) => this.importApi.preview(id, stored.name)),
+        switchMap((stored) => {
+          this.storedName.set(stored.name);
+          return this.importApi.preview(id, stored.name);
+        }),
       )
       .subscribe({
         next: (p) => {
@@ -122,6 +131,23 @@ export class MappingImport {
         },
         error: (e: HttpErrorResponse) => this.fail(e),
       });
+  }
+
+  /** The corrected copy of the mapping is on the server: preview it like an uploaded file. */
+  protected onCorrected(copy: PublishedMapping): void {
+    this.sub?.unsubscribe();
+    this.fileName.set(copy.name);
+    this.storedName.set(copy.name);
+    this.error.set(null);
+    this.diagnostics.set([]);
+    this.phase.set('compiling');
+    this.sub = this.importApi.preview(this.controlId(), copy.name).subscribe({
+      next: (p) => {
+        this.preview.set(p);
+        this.phase.set('preview');
+      },
+      error: (e: HttpErrorResponse) => this.fail(e),
+    });
   }
 
   protected confirmSave(makeChampion: boolean): void {

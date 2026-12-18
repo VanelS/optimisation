@@ -30,7 +30,9 @@
   @if (error() && phase() === 'idle') {
     <div class="panel-error small" role="alert">
       <p>{{ error()! | translate }}</p>
-      @if (diagnostics().length) {
+      @if (diagnostics().length && storedName()) {
+        <p class="muted">{{ 'CONTROLS.RULES_IMPORT.CORRECT_HINT' | translate }}</p>
+      } @else if (diagnostics().length) {
         <ul class="diagnostics">
           @for (d of diagnostics().slice(0, firstRows); track $index) {
             <li><span class="mono">{{ d.cell ?? '—' }}</span> · {{ d.message ?? d.kind }}</li>
@@ -41,6 +43,9 @@
         }
       }
     </div>
+    @if (diagnostics().length && storedName(); as stored) {
+      <app-mapping-correction-panel [controlId]="controlId()" [filename]="stored" [version]="champion()" (published)="onCorrected($event)" />
+    }
   }
 
   @if (preview(); as p) {

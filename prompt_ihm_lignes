@@ -37,6 +37,7 @@ M  hermes_back/app/api/categorization_evaluations.py
 M  hermes_back/app/api/controls.py
 M  hermes_back/app/api/executions.py
 M  hermes_back/app/api/inputs.py
+M  hermes_back/app/api/mapping_assistance.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
 M  hermes_back/app/config.py
@@ -65,6 +66,7 @@ A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_excel_engine.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
+A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
 A  hermes_back/tests/unit/test_optional_directories.py
@@ -547,6 +549,19 @@ feuilles) et `graph/nodes.py` (sources multi-feuilles) passent par `read_sheet` 
 catégorisation garde sa lecture openpyxl (`read_mapping_source`, formules lues comme du texte). Test :
 `tests/unit/test_excel_engine.py` (mêmes valeurs dans les quatre modes de lecture, ancien lecteur si cellule en
 erreur). Si un fichier réel donnait une valeur différente, `excel_engine` rendant `None` remet l'ancien lecteur partout.
+
+**Correction des formules par IA dans l'import du mapping (lot du 2026-12-18).** Depuis que les règles vivent dans
+l'application, le fichier de mapping n'est plus demandé au lancement : le panneau d'aide à la correction par IA
+(`shared/mapping-correction-panel`), qui vivait sous cette source dans l'écran de lancement, n'apparaissait plus nulle
+part. Il est rebranché dans l'encart d'import de l'onglet Règles (`rules-import/mapping-import.*`) : quand des formules
+ne se compilent pas, le panneau liste chaque formule en erreur (cellule, message), l'IA explique et propose une
+correction, la copie corrigée est publiée, puis l'aperçu se relance tout seul sur cette copie (`onCorrected`) ; on
+enregistre ensuite comme d'habitude. Aucune nouvelle route : `mapping-diagnostics`, `mapping-assistance` et
+`mapping-corrections` existaient déjà (contexte `filename` + `version` de la championne). À reporter dans MON back :
+`app/api/mapping_assistance.py`, `resolve_mapping` refusait un mapping `.xlsx` de plus de 3 Mo, limite oubliée lors du
+passage à 500 Mo ; elle prend maintenant `MAX_MAPPING_BYTES` de `services/mapping_correction.py` (500 Mo). Test :
+`tests/unit/test_mapping_assistance_limits.py`. Démo : un fichier dont le nom contient « erreur » donne des formules en
+erreur, les mêmes que celles du panneau. Libellé `CONTROLS.RULES_IMPORT.CORRECT_HINT` (fr et en).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

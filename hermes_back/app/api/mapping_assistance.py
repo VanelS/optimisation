@@ -26,7 +26,7 @@ from app.services.ai.mapping_assistance import MAX_BATCH, MappingAssistance
 from app.services.auth.security import get_current_user
 from app.services.execution_manifest import CONTROL_ID, MAPPING_SOURCE, ExecutionCaptureError, load_captured_execution
 from app.services.history_store import append_event
-from app.services.mapping_correction import MAX_DIAGNOSTICS, MAX_FORMULA_LENGTH, MappingCorrectionError, MappingDocument
+from app.services.mapping_correction import MAX_DIAGNOSTICS, MAX_FORMULA_LENGTH, MAX_MAPPING_BYTES, MappingCorrectionError, MappingDocument
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Context = Annotated[AppContext, Depends(context)]
@@ -113,7 +113,8 @@ def resolve_mapping(control_id: str, payload: MappingContext, ctx: AppContext, s
             selected = control_store.read_control(ctx.controls_root, f"{control_id}@{payload.version}" if payload.version else control_id)
             source = selected.params.data_ingestion.sources[MAPPING_SOURCE]
             version = selected.version
-        limit = (3 if path.suffix.lower() == ".xlsx" else 300) * 1024 * 1024
+        # Same limits as the correction itself (500 MB): the AI help must open every mapping the rules page imports.
+        limit = MAX_MAPPING_BYTES.get(path.suffix.lower(), 300 * 1024 * 1024)
         with path.open("rb") as reader:
             data = reader.read(limit + 1)
         if len(data) > limit:

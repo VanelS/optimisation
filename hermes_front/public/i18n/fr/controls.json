@@ -309,6 +309,7 @@
       "COMPILING": "Lecture des formules de {{name}}…",
       "ERROR": "Le fichier n'a pas pu être lu.",
       "MORE_ERRORS": "… et {{count}} autre(s) formule(s) en erreur.",
+      "CORRECT_HINT": "Les formules en erreur sont listées ci-dessous : demandez une explication à l'IA, corrigez-les, puis publiez la copie corrigée ; son aperçu s'affiche alors ici.",
       "SUMMARY": "{{name}} : {{count}} règles",
       "AGAINST": "comparées à la version championne {{version}}",
       "DIFF": "Écart avec la version championne",
