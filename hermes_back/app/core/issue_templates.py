@@ -37,7 +37,9 @@ def render_issue(issue: DataIssue) -> str:
             "Vérifiez les numéros de documents et de lignes, puis supprimez ou corrigez les doublons."
         ),
         IssueCode.EMPTY_SYNTHESIS: lambda: (
-            f"Aucune écriture de la source {source} ne subsiste après les filtres métier et la liste d'entités. "
+            f"Aucune écriture de la source {source} ne subsiste après les filtres métier"
+            + (" et la liste d'entités" if "n_synthesis_entities" in issue.context else "")
+            + ". "
             "Vérifiez la période du fichier OD et le périmètre du contrôle."
         ),
         IssueCode.RESOURCE_LIMIT: lambda: (

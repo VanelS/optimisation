@@ -41,6 +41,7 @@ M  hermes_back/app/api/mapping_assistance.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
 M  hermes_back/app/config.py
+M  hermes_back/app/core/issue_templates.py
 M  hermes_back/app/core/mem_debug.py
 M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
@@ -52,6 +53,7 @@ M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/excel.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/sources.py
 M  hermes_back/app/main_pipeline_control/step3_process_control/rules.py
+M  hermes_back/app/main_pipeline_control/step2_data_transformation/transform/od_data_generation.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
@@ -69,6 +71,7 @@ A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
+A  hermes_back/tests/unit/test_od_synthesis_entities.py
 A  hermes_back/tests/unit/test_optional_directories.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
@@ -562,6 +565,21 @@ enregistre ensuite comme d'habitude. Aucune nouvelle route : `mapping-diagnostic
 passage à 500 Mo ; elle prend maintenant `MAX_MAPPING_BYTES` de `services/mapping_correction.py` (500 Mo). Test :
 `tests/unit/test_mapping_assistance_limits.py`. Démo : un fichier dont le nom contient « erreur » donne des formules en
 erreur, les mêmes que celles du panneau. Libellé `CONTROLS.RULES_IMPORT.CORRECT_HINT` (fr et en).
+
+**Synthèse OD : plus de préfiltrage par liste d'entités par défaut (lot du 2026-12-18).** Retour métier : une
+entité absente de la liste avait été retirée de la Synthèse OD alors qu'elle devait y figurer. Jusqu'ici,
+`od_data_generation.build` gardait TOUJOURS les seules écritures des 12 entités de `DEFAULT_ENTITIES` (ou de
+`synthesis_entities` si le contrôle la donnait), après le filtre métier. À reporter dans MON back,
+`app/main_pipeline_control/step2_data_transformation/transform/od_data_generation.py` : nouveau paramètre mot-clé
+`filter_synthesis_entities: bool = False` ; à `False` (défaut) la synthèse garde toutes les entités qui passent le
+filtre métier, et une liste `synthesis_entities` seule n'active pas le filtre ; à `True` le filtre d'avant s'applique
+(`synthesis_entities`, sinon `DEFAULT_ENTITIES`). `_synthesis_mask` accepte `None` (toutes les entités). Les
+statistiques du run portent `synthesis_entity_filter` (vrai ou faux) ; l'anomalie « synthèse vide » ne cite la liste
+d'entités et `n_synthesis_entities` que si le filtre est actif (`app/core/issue_templates.py`). Le contrôle d'unicité
+des clés, déjà fait avant le filtre d'entités, ne change pas ; `location_apac_entities` (découpage APAC / HO des
+périmètres de la catégorisation) n'est pas concerné. Pour réactiver le filtre : nouvelle version du contrôle avec
+`"filter_synthesis_entities": true` dans `data_transformation.params`. Front : seule la description de démonstration
+du contrôle OD (`core/mock/fixtures.ts`) change. Test : `tests/unit/test_od_synthesis_entities.py`.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

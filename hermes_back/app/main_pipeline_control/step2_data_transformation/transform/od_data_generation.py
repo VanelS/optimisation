@@ -642,8 +642,10 @@ def _business_mask(df: pd.DataFrame) -> pd.Series:
         & _text(df["Entry_Type"]).ne("Auto.")
         & account_allowed
     )
-def _synthesis_mask(df: pd.DataFrame, entities: tuple[str, ...]) -> pd.Series:
-    return _business_mask(df) & _text(df["Entity"]).isin(entities)
+def _synthesis_mask(df: pd.DataFrame, entities: tuple[str, ...] | None) -> pd.Series:
+    """Filtre métier, restreint aux ``entities`` seulement si une liste est donnée (``None`` : toutes les entités)."""
+    mask = _business_mask(df)
+    return mask if entities is None else mask & _text(df["Entity"]).isin(entities)
 def _controls(
     df: pd.DataFrame,
     sources: dict[str, pd.DataFrame],
@@ -738,8 +740,13 @@ def build(
     sources: dict[str, pd.DataFrame],
     *,
     synthesis_entities: list[str] | None = None,
+    filter_synthesis_entities: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Construit Full Data, Synthèse OD et les populations de contrôle."""
+    """Construit Full Data, Synthèse OD et les populations de contrôle.
+
+    La Synthèse OD garde toutes les entités par défaut. ``filter_synthesis_entities=True`` la restreint à
+    ``synthesis_entities`` (ou, à défaut, à ``DEFAULT_ENTITIES``) ; une liste seule n'active pas le filtre.
+    """
     missing_sources = sorted(REQUIRED_SOURCES - set(sources))
     if missing_sources:
         message = f"Sources OD manquantes: {missing_sources}"
@@ -775,10 +782,15 @@ def build(
                 )
             ],
         )
-    entities = tuple(synthesis_entities or DEFAULT_ENTITIES)
+    # Préfiltrage par liste d'entités : désactivé par défaut (retour métier, une entité absente de la liste
+    # avait été retirée à tort), activable par le paramètre `filter_synthesis_entities` du contrôle.
+    entities = tuple(synthesis_entities or DEFAULT_ENTITIES) if filter_synthesis_entities else None
     synthesis = full_data.loc[_synthesis_mask(full_data, entities)].copy()
     if synthesis.empty:
         message = "Le filtre de Synthèse OD a produit 0 ligne."
+        empty_context = {"n_rows_full_data": len(full_data), "n_rows_after_business_filter": len(business_filtered)}
+        if entities is not None:
+            empty_context["n_synthesis_entities"] = len(entities)
         raise OdDataGenerationError(
             message,
             issues=[
@@ -786,11 +798,7 @@ def build(
                     IssueCode.EMPTY_SYNTHESIS,
                     source="entries_od",
                     count=0,
-                    context={
-                        "n_rows_full_data": len(full_data),
-                        "n_rows_after_business_filter": len(business_filtered),
-                        "n_synthesis_entities": len(entities),
-                    },
+                    context=empty_context,
                     technical_message=message,
                 )
             ],
@@ -842,4 +850,5 @@ def build(
         "draft": any(control_counts.values()),
         "n_rows_full_data": len(full_data),
         "n_rows_synthese_od": len(synthesis),
+        "synthesis_entity_filter": entities is not None,
     }
