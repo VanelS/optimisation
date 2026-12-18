@@ -241,7 +241,8 @@ export class Api {
   // ---------------- Inputs ----------------
   uploadInput(file: File, sheet?: string | null, controlId?: string | null): Observable<InputFileUploaded> {
     const form = new FormData();
-    form.append('file', file);
+    // Explicit name: a file picked from a folder would otherwise be sent as "folder/name.csv".
+    form.append('file', file, file.name);
     return this.http.post<InputFileUploaded>(`${this.base}/inputs`, form, {
       params: toParams({ sheet, control_id: controlId }),
     });
