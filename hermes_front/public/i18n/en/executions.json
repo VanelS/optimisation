@@ -312,7 +312,6 @@
       "CHOOSE_FILE": "Choose a file",
       "UPLOADING": "Uploading…",
       "VALID": "Valid",
-      "ACKNOWLEDGE": "Please confirm",
       "DRY_RUN": "Dry run",
       "DRY_RUN_OK": "Dry run passed on {{rows}} sample rows.",
       "DRY_RUN_KO": "Dry run failed on {{rows}} sample rows.",

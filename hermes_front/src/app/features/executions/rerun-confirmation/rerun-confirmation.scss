@@ -56,28 +56,6 @@
   opacity: 0.5;
   pointer-events: none;
 }
-.acks {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--warn-brd);
-  border-radius: var(--radius);
-  background: var(--warn-bg);
-}
-.ack {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: var(--text-sm);
-  color: var(--text);
-  cursor: pointer;
-}
-.ack input {
-  margin-top: 3px;
-  accent-color: var(--violet-700);
-}
 .panel-ok {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);

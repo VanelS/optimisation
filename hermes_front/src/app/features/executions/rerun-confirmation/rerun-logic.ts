@@ -69,6 +69,20 @@ export function buildRerunRequest(
   };
 }
 
+/**
+ * The request sent by "Confirmer la relance": confirming acknowledges the warnings the server requires
+ * (the page shows no checkbox and no warning message).
+ */
+export function confirmedRerunRequest(
+  ctx: RerunContext,
+  choices: Record<string, SourceChoice>,
+  controlDate: string | null,
+  rulesSource: RulesSource | null,
+  idempotencyKey: string,
+): RerunRequest {
+  return buildRerunRequest(ctx, choices, new Set(requiredAcks(ctx, choices)), controlDate, rulesSource, idempotencyKey);
+}
+
 /** Files referenced by a dry run of the current choices (removed sources are left out). */
 export function dryRunSources(ctx: RerunContext, choices: Record<string, SourceChoice>, rulesSource: RulesSource | null): Record<string, string> {
   const out: Record<string, string> = {};

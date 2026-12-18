@@ -34,13 +34,12 @@ import {
   SourceAction,
   SourceChoice,
   activeSources,
-  buildRerunRequest,
   canReuse,
+  confirmedRerunRequest,
   defaultChoice,
   dryRunSources,
   globalBlockers,
   clearRerunKey,
-  requiredAcks,
   rerunIdempotencyKey,
   sourceProblem,
 } from './rerun-logic';
@@ -65,7 +64,7 @@ function errorDetail(e: HttpErrorResponse): { code?: string; message?: string } 
 
 const uploadedName = (u: InputFileUploaded): string => u.name;
 
-/** Modal confirming a rerun: per-source choice, acknowledgements, optional dry run, submit. */
+/** Modal confirming a rerun: per-source choice, optional dry run, submit (which acknowledges the server warnings). */
 @Component({
   selector: 'app-rerun-confirmation',
   imports: [A11yModule, TranslatePipe, ...FORMAT_PIPES, IconComponent, SpinnerComponent],
@@ -92,7 +91,6 @@ export class RerunConfirmation {
   protected readonly loadError = signal<string | null>(null);
   protected readonly choices = signal<Record<string, SourceChoice>>({});
   protected readonly validations = signal<Record<string, ValidateSourceResult>>({});
-  protected readonly acks = signal(new Set<string>());
   protected readonly controlDate = signal('');
   protected readonly rulesSource = signal<RulesSource | null>(null);
   protected readonly uploading = signal<string | null>(null);
@@ -107,10 +105,6 @@ export class RerunConfirmation {
     const c = this.ctx();
     return c ? activeSources(c, this.rulesSource()) : [];
   });
-  protected readonly required = computed(() => {
-    const c = this.ctx();
-    return c ? requiredAcks(c, this.choices()) : [];
-  });
   protected readonly blockers = computed(() => {
     const c = this.ctx();
     return c ? globalBlockers(c) : [];
@@ -123,7 +117,6 @@ export class RerunConfirmation {
       !!this.ctx() &&
       !this.blockers().length &&
       Object.values(this.problems()).every((p) => !p) &&
-      this.required().every((code) => this.acks().has(code)) &&
       !this.uploading() &&
       !this.submitting(),
   );
@@ -149,7 +142,6 @@ export class RerunConfirmation {
           this.choices.set(Object.fromEntries(c.sources.map((s) => [s.source_name, defaultChoice(s)])));
           this.validations.set({});
           this.uploadError.set({});
-          this.acks.set(new Set());
           this.controlDate.set(c.control_date ?? '');
           this.rulesSource.set(c.rules_source ?? null);
           this.loading.set(false);
@@ -208,15 +200,6 @@ export class RerunConfirmation {
       });
   }
 
-  protected toggleAck(code: string, checked: boolean): void {
-    this.acks.update((s) => {
-      const next = new Set(s);
-      if (checked) next.add(code);
-      else next.delete(code);
-      return next;
-    });
-  }
-
   protected setRulesSource(value: RulesSource): void {
     this.rulesSource.set(value);
     this.dryRun.set(null);
@@ -249,7 +232,7 @@ export class RerunConfirmation {
   protected submit(): void {
     const c = this.ctx();
     if (!c || !this.canSubmit()) return;
-    const req = buildRerunRequest(c, this.choices(), this.acks(), this.controlDate(), this.rulesSource(), '');
+    const req = confirmedRerunRequest(c, this.choices(), this.controlDate(), this.rulesSource(), '');
     // Same payload → same key (kept in sessionStorage), so a retry can never start two runs.
     const key = rerunIdempotencyKey(this.runId(), JSON.stringify(req), sessionStorage, () => crypto.randomUUID());
     this.submitting.set(true);
@@ -278,11 +261,6 @@ export class RerunConfirmation {
   protected issueKey(issue: RerunIssue): string {
     if (issue.code.startsWith('unverifiable:')) return 'EXECUTIONS.RERUN_FORM.ISSUE.UNVERIFIABLE';
     return KNOWN_ISSUES.has(issue.code) ? `EXECUTIONS.RERUN_FORM.ISSUE.${issue.code.toUpperCase()}` : issue.message;
-  }
-
-  protected warningsFor(required: boolean): RerunIssue[] {
-    const codes = new Set(this.required());
-    return (this.ctx()?.warnings ?? []).filter((w) => codes.has(w.code) === required && (required || !w.requires_acknowledgement));
   }
 
   protected sourceBlocker(name: string): RerunIssue | undefined {

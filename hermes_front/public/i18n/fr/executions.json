@@ -312,7 +312,6 @@
       "CHOOSE_FILE": "Choisir un fichier",
       "UPLOADING": "Envoi…",
       "VALID": "Valide",
-      "ACKNOWLEDGE": "Merci de confirmer",
       "DRY_RUN": "Essai à blanc",
       "DRY_RUN_OK": "Essai à blanc réussi sur {{rows}} lignes d'échantillon.",
       "DRY_RUN_KO": "Essai à blanc en échec sur {{rows}} lignes d'échantillon.",

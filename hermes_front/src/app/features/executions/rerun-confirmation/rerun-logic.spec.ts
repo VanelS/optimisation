@@ -3,6 +3,7 @@ import {
   MAPPING_SOURCE,
   SourceChoice,
   buildRerunRequest,
+  confirmedRerunRequest,
   defaultChoice,
   dryRunSources,
   globalBlockers,
@@ -92,6 +93,16 @@ describe('rerun logic', () => {
       rules_source: null,
     });
     expect(dryRunSources(ctx, c, null)).toEqual({ setting: 'f.xlsx', rpg_fdi: 'f.xlsx', book_manager: 'book_manager_v2.xlsx' });
+  });
+
+  it('confirming the rerun acknowledges exactly the warnings the server requires (no checkbox)', () => {
+    const choices = defaults();
+    const req = confirmedRerunRequest(ctx, choices, '2026-11-30', null, 'k1');
+    expect(req.acknowledged_warnings).toEqual(requiredAcks(ctx, choices));
+    expect(req.acknowledged_warnings).toEqual(['full_execution', 'unverifiable:rpg_fdi']);
+    // A replaced source is no longer unverifiable: its warning is not sent.
+    const replaced = { ...choices, rpg_fdi: { action: 'replace' as const, filename: 'new.xlsx', valid: true } };
+    expect(confirmedRerunRequest(ctx, replaced, null, null, 'k2').acknowledged_warnings).toEqual(['full_execution']);
   });
 
   it('drops the mapping source for inline categorization reruns', () => {
