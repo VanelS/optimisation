@@ -10,6 +10,8 @@ import {
   CccChanges,
   DatrChanges,
   EvaluationFilters,
+  EvaluationImportPreview,
+  EvaluationImportPreviewWire,
   EvaluationOperators,
   EvaluationOrigin,
   EvaluationPatch,
@@ -395,6 +397,24 @@ export function validateImportFile(files: ArrayLike<File> | null | undefined): s
   if (!/\.xlsx$/i.test(f.name)) return 'IMPORT_XLSX_ONLY';
   if (f.size === 0) return 'IMPORT_EMPTY';
   return f.size > IMPORT_MAX_BYTES ? 'IMPORT_TOO_LARGE' : null;
+}
+
+/** The import preview as the dialog shows it: one change line per changed field, in the server's field order. */
+export function importPreviewView(wire: EvaluationImportPreviewWire, filename: string): EvaluationImportPreview {
+  const changes = wire.changes.flatMap((c) =>
+    Object.keys({ ...c.before, ...c.after })
+      .filter((field) => (c.before[field] ?? null) !== (c.after[field] ?? null))
+      .map((field) => ({ row_uid: c.row_uid, field, before: c.before[field] ?? null, after: c.after[field] ?? null })),
+  );
+  return {
+    preview_id: wire.preview_id,
+    filename,
+    total_rows: wire.changed + wire.unchanged,
+    changed_rows: wire.changed,
+    unchanged_rows: wire.unchanged,
+    errors: [],
+    changes,
+  };
 }
 
 export const isJobActive = (status: JobStatus): boolean => status === 'queued' || status === 'running';

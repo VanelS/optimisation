@@ -17,6 +17,7 @@ import {
   columnFilterCount,
   filtersToWire,
   finalOrigin,
+  importPreviewView,
   jobPercent,
   latestCccProposal,
   operatorOptions,
@@ -340,6 +341,43 @@ describe('files and jobs', () => {
     Object.defineProperty(big, 'size', { value: IMPORT_MAX_BYTES + 1 });
     expect(validateImportFile([big])).toBe('IMPORT_TOO_LARGE');
     expect(validateImportFile([file('ok.xlsx', 4)])).toBeNull();
+  });
+  it('reads the import preview as the server answers it: one line per changed field, no per-line errors', () => {
+    const view = importPreviewView(
+      {
+        run_id: 'R1',
+        preview_id: 'p1',
+        changed: 2,
+        unchanged: 3,
+        omitted: 1,
+        changes: [
+          {
+            row_uid: 'u1',
+            before: { business_macro: 'Fees', business_submacro: 'Brokerage', reason: null },
+            after: { business_macro: 'Payroll', business_submacro: 'Salaries', reason: null },
+          },
+          {
+            row_uid: 'u2',
+            before: { business_macro: null, business_submacro: null, reason: null },
+            after: { business_macro: null, business_submacro: null, reason: 'Vu avec le métier' },
+          },
+        ],
+      },
+      'evaluations.xlsx',
+    );
+    expect(view).toEqual({
+      preview_id: 'p1',
+      filename: 'evaluations.xlsx',
+      total_rows: 5,
+      changed_rows: 2,
+      unchanged_rows: 3,
+      errors: [],
+      changes: [
+        { row_uid: 'u1', field: 'business_macro', before: 'Fees', after: 'Payroll' },
+        { row_uid: 'u1', field: 'business_submacro', before: 'Brokerage', after: 'Salaries' },
+        { row_uid: 'u2', field: 'reason', before: null, after: 'Vu avec le métier' },
+      ],
+    });
   });
   it('computes job progress', () => {
     expect(jobPercent({ total: 0, processed: 0, status: 'queued' })).toBe(0);

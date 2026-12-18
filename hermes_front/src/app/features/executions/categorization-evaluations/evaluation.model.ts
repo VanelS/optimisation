@@ -318,6 +318,27 @@ export interface ImportError {
   message: string;
 }
 
+/** One entry of POST …/import/preview: its editable fields before and after the import. */
+export interface ImportChangeWire {
+  row_uid: string;
+  before: Record<string, string | null>;
+  after: Record<string, string | null>;
+}
+
+/**
+ * POST …/import/preview, as the server answers it. A workbook with an invalid line is refused whole (422 and its
+ * reason), so a preview never carries errors. `omitted`: exported entries missing from the workbook, left as they are.
+ */
+export interface EvaluationImportPreviewWire {
+  run_id: string;
+  preview_id: string;
+  changed: number;
+  unchanged: number;
+  omitted: number;
+  changes: ImportChangeWire[];
+}
+
+/** The import preview as the dialog shows it (built by `importPreviewView`). */
 export interface EvaluationImportPreview {
   preview_id: string;
   filename: string;
@@ -325,14 +346,16 @@ export interface EvaluationImportPreview {
   changed_rows: number;
   unchanged_rows: number;
   errors: ImportError[];
-  /** First changes only; `changed_rows` is the full count. */
+  /** One line per changed field; `changed_rows` counts the entries. */
   changes: ImportChange[];
-  expires_at: string;
+  expires_at?: string;
 }
 
+/** POST …/import/{preview_id}/commit: `applied` entries were updated. */
 export interface EvaluationImportCommit {
-  import_id: string;
-  updated: number;
+  run_id: string;
+  preview_id: string;
+  applied: number;
 }
 
 /** One processed row: the entry's values, plus its evaluation when it is linked to one. */
