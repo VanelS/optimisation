@@ -1,0 +1,36 @@
+Contexte et contrainte
+- Sur mon poste, la DSI bloque le pilotage du navigateur : le mode développeur / débogage distant d'Edge est désactivé et je ne peux pas installer Chromium. Playwright et Selenium WebDriver ne peuvent donc PAS cliquer dans le navigateur. N'essaie pas de contourner ce blocage.
+- Ce qui marche, testé aujourd'hui : l'application Selenium IDE (installée depuis le centre logiciel). Elle enregistre et rejoue les clics dans son propre panneau de navigation.
+- Cette version n'a pas de commande de capture d'écran. C'est moi qui filme : je lance l'enregistrement vidéo de l'Outil Capture Windows, je rejoue le test, puis j'arrête la vidéo. Pour une image fixe, je fais Win+Maj+S pendant une pause.
+- Hermès tourne sur http://localhost:4200. L'interface est en français.
+
+Ta mission, pour chaque ticket Jira de la liste
+1. Lis le ticket et ses critères d'acceptation. Dis ce qu'il faut montrer pour prouver qu'il est implémenté, et le type de preuve :
+   - vidéo Selenium IDE si c'est un écran ;
+   - réponse de l'API (script Python sur le back) si c'est un calcul ou des données ;
+   - étape manuelle si une action ne peut pas être automatisée, par exemple choisir un fichier à téléverser.
+2. Écris le scénario : prérequis (exécution, contrôle, données nécessaires), pages, clics et résultat attendu.
+3. Écris le test Selenium IDE correspondant (règles ci-dessous).
+4. Rédige le commentaire Jira qui accompagnera la preuve : critère par critère, ce que la vidéo montre et à quel moment.
+
+Règles pour les tests Selenium IDE
+- Un seul projet : Hermes_recette.side. Son URL de base est http://localhost:4200. Il a un test par ticket, nommé par la clé du ticket, et une suite « Recette tickets ».
+- Chaque test commence par : open | / (l'URL de base du projet), puis setWindowSize | 1440x900.
+- Avant chaque clic ou saisie, mets waitForElementVisible : l'application Angular charge ses écrans en différé. Délai d'étape du projet : 15000 ms.
+- Sélecteurs stables seulement. Prends-les dans le code du front (hermes_front/src/app/**, textes dans public/i18n/fr/*.json) : id, aria-label, ou xpath sur le texte exact d'un bouton, par exemple xpath=//button[normalize-space()='Régénérer le classeur des périmètres']. Pas de sélecteur par position, pas de classe CSS générée.
+- Vérifie chaque critère d'acceptation par une assertion (assertText, assertElementPresent, verifyText). Si la relecture passe au vert, le journal de Selenium IDE devient lui-même une preuve.
+- Aux moments clés, ajoute echo | « Capture : <ce qui est montré> » puis pause | 3000, pour me laisser le temps de capturer.
+- Mets les identifiants variables (run_id, contrôle) dans des variables : store | 01XXXX | runId, puis open | /executions/${runId}. Indique-moi lesquels remplacer.
+- Aucun mot de passe, jeton ou donnée sensible dans le fichier .side.
+- Une action impossible à automatiser (choix d'un fichier, connexion SSO) devient echo | « Étape manuelle : … » suivi d'une pause longue.
+
+Méthode
+- Commence par UN seul ticket, simple. Génère le fichier .side et attends que je l'importe et le rejoue. Le format exact du fichier peut varier selon la version de Selenium IDE ; si l'import échoue, je te donne le message d'erreur ou un projet que j'aurai enregistré à la main, pour que tu recopies son format.
+- Ensuite seulement, fais tous les autres tickets.
+- Pièges déjà rencontrés : la commande open revenait sur Google. Il faut que l'URL de base du projet soit http://localhost:4200, et la cible de open doit être /.
+
+Livrables
+- Hermes_recette.side.
+- Un tableau : ticket, preuve (vidéo, API ou manuel), prérequis, nom du test, ce qu'il faut regarder dans la vidéo.
+- Le brouillon de commentaire Jira pour chaque ticket.
+- Quand je dépose les vidéos dans un dossier par clé de ticket, tu les joins au bon ticket avec son commentaire, si tu as accès à Jira. Sinon, tu me prépares la liste.
