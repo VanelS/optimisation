@@ -15,9 +15,11 @@ export interface JudgeRule {
   any_of?: JudgeCondition[] | null;
   all_of?: JudgeCondition[] | null;
   none_of?: JudgeCondition[] | null;
-  /** Not part of the back-end rule schema; shown when a document carries it. */
-  description?: string;
+  /** What the rule does, in words: one string, or one per UI language (`Rule.description` of the back). */
+  description?: RuleDescription | null;
 }
+
+export type RuleDescription = string | { fr?: string | null; en?: string | null };
 
 export interface SourceDefinition {
   mode?: string;

@@ -13,7 +13,7 @@ import {
   supportsRulesSource,
 } from '../../../../core/execution-rules-source';
 import { PublishedMapping } from '../../../../core/mapping-correction';
-import { DryRunResult, InputFileUploaded, RulesSource, ValidateSourceResult } from '../../../../core/models';
+import { DryRunResult, InputFileUploaded, RulesSource, SourceReadOptions, ValidateSourceResult } from '../../../../core/models';
 import { ToastService } from '../../../../core/toast.service';
 import { FORMAT_PIPES } from '../../../../shared/format.pipes';
 import { IconComponent } from '../../../../shared/icon.component';
@@ -21,14 +21,16 @@ import { MappingCorrectionPanel } from '../../../../shared/mapping-correction-pa
 import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { ControlDetailStore } from '../control-detail.store';
 import { errorDetail } from '../panes/pane-utils';
+import { FileMatch, filesFromDrop, matchFiles } from './source-matching';
+import { ENCODINGS, Encoding, SEPARATORS, Separator, SourcePreview, SourcePreviewApi, readOptionsFor } from './source-preview-api';
 
-/** Formats accepted by POST /inputs, with its size limits (hermes_back inputs.py). */
+/** Formats accepted by POST /inputs, with its size limits (hermes_back inputs.py: 500 MB for every format). */
 export const INPUT_LIMITS_MB: Record<string, number> = {
-  '.xlsx': 3,
-  '.xlsm': 3,
-  '.xlsb': 100,
-  '.csv': 300,
-  '.dset': 300,
+  '.xlsx': 500,
+  '.xlsm': 500,
+  '.xlsb': 500,
+  '.csv': 500,
+  '.dset': 500,
 };
 
 type SlotState = 'uploading' | 'validating' | 'ok' | 'invalid' | 'error';
@@ -41,7 +43,28 @@ interface SourceSlot {
   state: SlotState;
   validation: ValidateSourceResult | null;
   error: string | null;
+  /** First lines as the run will read them (CSV: also the detected separator). */
+  preview?: SourcePreview | null;
+  previewOpen?: boolean;
+  previewLoading?: boolean;
+  previewError?: string | null;
+  /** Separator / encoding the user picked in the preview; null = detected or declared. */
+  separator?: Separator | null;
+  encoding?: Encoding | null;
+  /** What the launch sends for this source when it differs from the control (`source_options`). */
+  options?: SourceReadOptions | null;
 }
+
+/** One file of a multi-file drop and the source it will feed (editable before the upload). */
+interface BulkRow {
+  file: File;
+  match: FileMatch;
+  source: string | null;
+  manual: boolean;
+}
+
+/** Separator → i18n key of its name. */
+export const SEPARATOR_KEYS: Record<string, string> = { ',': 'COMMA', ';': 'SEMICOLON', '\t': 'TAB', '|': 'PIPE' };
 
 const storedName = (res: InputFileUploaded): string => res.name;
 
@@ -61,7 +84,13 @@ export class LaunchDrawerComponent {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly previewApi = inject(SourcePreviewApi);
   private readonly subs = new Map<string, Subscription>();
+  private readonly previews = new Map<string, Subscription>();
+
+  protected readonly separators = SEPARATORS;
+  protected readonly encodings = ENCODINGS;
+  protected readonly separatorKeys = SEPARATOR_KEYS;
 
   protected readonly accept = Object.keys(INPUT_LIMITS_MB).join(',');
   protected readonly mappingSource = MAPPING_SOURCE;
@@ -83,6 +112,17 @@ export class LaunchDrawerComponent {
   });
   protected readonly slots = signal<Record<string, SourceSlot>>({});
   protected readonly dragOver = signal<string | null>(null);
+
+  /** Multi-file drop: files waiting for the user to confirm which source each one feeds. */
+  protected readonly bulk = signal<BulkRow[] | null>(null);
+  protected readonly bulkOver = signal(false);
+  protected readonly bulkReady = computed(() => (this.bulk() ?? []).filter((r) => r.source && !r.match.unsupported));
+  /** Required sources the dropped files leave without a file (and without an earlier upload). */
+  protected readonly bulkMissing = computed(() => {
+    const chosen = new Set(this.bulkReady().map((r) => r.source));
+    const slots = this.slots();
+    return this.sources().filter((s) => s.required && !chosen.has(s.name) && slots[s.name]?.state !== 'ok').map((s) => s.name);
+  });
 
   protected readonly busy = computed(() =>
     Object.values(this.slots()).some((s) => s.state === 'uploading' || s.state === 'validating'),
@@ -120,7 +160,10 @@ export class LaunchDrawerComponent {
   protected readonly launchError = signal<string | null>(null);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.subs.forEach((s) => s.unsubscribe()));
+    inject(DestroyRef).onDestroy(() => {
+      this.subs.forEach((s) => s.unsubscribe());
+      this.previews.forEach((s) => s.unsubscribe());
+    });
   }
 
   protected setVersion(v: string): void {
@@ -152,8 +195,108 @@ export class LaunchDrawerComponent {
     this.dragOver.set(name);
   }
 
+  // ---------- Several files or a whole folder at once ----------
+  protected onBulkPick(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    this.startBulk(files);
+  }
+
+  protected async onBulkDrop(event: DragEvent): Promise<void> {
+    event.preventDefault();
+    this.bulkOver.set(false);
+    this.startBulk(await filesFromDrop(event.dataTransfer?.items, event.dataTransfer?.files));
+  }
+
+  protected onBulkDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.bulkOver.set(true);
+  }
+
+  private startBulk(all: File[]): void {
+    // Hidden system files of a folder (.DS_Store, ~$lock files) are never sources.
+    const files = all.filter((f) => !f.name.startsWith('.') && !f.name.startsWith('~$'));
+    if (!files.length) return;
+    const matches = matchFiles(
+      files.map((f) => f.name),
+      this.sources().map((s) => s.name),
+      Object.keys(INPUT_LIMITS_MB),
+    );
+    const rows = files.map((file, i) => ({ file, match: matches[i], source: matches[i].source, manual: false }));
+    // Recognised files first, then the ones to place by hand, unsupported last.
+    const rank = (r: BulkRow) => (r.match.unsupported ? 2 : r.source ? 0 : 1);
+    this.bulk.set(rows.sort((a, b) => rank(a) - rank(b) || a.file.name.localeCompare(b.file.name)));
+  }
+
+  /** One file per source: giving a source to a file takes it from the file that had it. */
+  protected setBulkSource(file: File, source: string): void {
+    const value = source || null;
+    this.bulk.update((rows) =>
+      (rows ?? []).map((r) =>
+        r.file === file ? { ...r, source: value, manual: true } : value && r.source === value ? { ...r, source: null, manual: true } : r,
+      ),
+    );
+  }
+
+  protected confirmBulk(): void {
+    const rows = this.bulkReady();
+    this.bulk.set(null);
+    for (const r of rows) this.upload(r.source!, r.file);
+  }
+
+  // ---------- Preview of an uploaded file ----------
+  protected togglePreview(name: string): void {
+    const slot = this.slots()[name];
+    if (!slot) return;
+    if (slot.previewOpen) return this.patch(name, { previewOpen: false });
+    this.patch(name, { previewOpen: true });
+    if (!slot.preview) this.loadPreview(name);
+  }
+
+  protected setSeparator(name: string, value: string): void {
+    this.patch(name, { separator: (value || null) as Separator | null });
+    this.loadPreview(name);
+  }
+
+  protected setEncoding(name: string, value: string): void {
+    this.patch(name, { encoding: (value || null) as Encoding | null });
+    this.loadPreview(name);
+  }
+
+  /** Also run silently after a CSV is validated: a separator other than the declared one is caught before the launch. */
+  private loadPreview(name: string): void {
+    const slot = this.slots()[name];
+    if (!slot?.filename) return;
+    this.previews.get(name)?.unsubscribe();
+    this.patch(name, { previewLoading: true, previewError: null });
+    this.resetChecks();
+    this.previews.set(
+      name,
+      this.previewApi
+        .preview(this.controlId(), {
+          source_name: name,
+          filename: slot.filename,
+          version: this.version(),
+          separator: slot.separator ?? null,
+          encoding: slot.encoding ?? null,
+        })
+        .subscribe({
+          next: (p) =>
+            this.patch(name, { preview: p, previewLoading: false, options: readOptionsFor(p, this.slots()[name]?.encoding ?? null) }),
+          error: (e: HttpErrorResponse) =>
+            this.patch(name, { previewLoading: false, previewError: errorDetail(e) ?? 'CONTROLS.LAUNCH.PREVIEW_ERROR' }),
+        }),
+    );
+  }
+
+  protected separatorName(sep: string | null | undefined): string {
+    return sep != null && SEPARATOR_KEYS[sep] ? `CONTROLS.LAUNCH.SEP.${SEPARATOR_KEYS[sep]}` : 'CONTROLS.LAUNCH.SEP.NONE';
+  }
+
   protected clear(name: string): void {
     this.subs.get(name)?.unsubscribe();
+    this.previews.get(name)?.unsubscribe();
     const { [name]: _removed, ...rest } = this.slots();
     this.slots.set(rest);
     this.resetChecks();
@@ -169,7 +312,20 @@ export class LaunchDrawerComponent {
   private upload(name: string, file: File): void {
     const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
     const limit = INPUT_LIMITS_MB[ext];
-    const base: SourceSlot = { label: file.name, filename: null, state: 'error', validation: null, error: null };
+    const base: SourceSlot = {
+      label: file.name,
+      filename: null,
+      state: 'error',
+      validation: null,
+      error: null,
+      preview: null,
+      previewOpen: false,
+      previewError: null,
+      separator: null,
+      encoding: null,
+      options: null,
+    };
+    this.previews.get(name)?.unsubscribe();
     this.resetChecks();
     if (!limit) return this.patch(name, { ...base, error: 'CONTROLS.LAUNCH.BAD_TYPE' });
     if (file.size > limit * 1024 * 1024) {
@@ -219,6 +375,8 @@ export class LaunchDrawerComponent {
 
   private applyValidation(name: string, v: ValidateSourceResult): void {
     this.patch(name, { state: v.ok ? 'ok' : 'invalid', validation: v, error: null });
+    const filename = this.slots()[name]?.filename ?? '';
+    if (v.ok && filename.toLowerCase().endsWith('.csv') && !this.slots()[name]?.preview) this.loadPreview(name);
   }
 
   /** Version and rules source change what a file must contain. */
@@ -246,10 +404,18 @@ export class LaunchDrawerComponent {
   private requestBody() {
     const id = this.controlId();
     const rulesSource = rulesSourceParam(id, this.rulesSource());
+    const ready = this.readySources();
+    const slots = this.slots();
+    const options = Object.fromEntries(
+      Object.keys(ready)
+        .filter((name) => slots[name]?.options)
+        .map((name) => [name, slots[name].options!]),
+    );
     return {
-      sources: executionSources(id, this.readySources(), rulesSource),
+      sources: executionSources(id, ready, rulesSource),
       version: this.version(),
       rules_source: rulesSource,
+      ...(Object.keys(options).length ? { source_options: options } : {}),
     };
   }
 

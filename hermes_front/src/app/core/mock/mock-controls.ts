@@ -1,5 +1,5 @@
 import { ControlSummary, Disposition, EvidenceFile, ExecutionSummary, Json } from '../models';
-import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
+import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
 import { finalCounts, simulate } from './mock-executions';
 import { MockContext, MockRoute, fail, reply } from './mock-types';
 
@@ -27,14 +27,19 @@ const controlNotFound = (id: string) => fail(404, `Control '${id}' not found`);
 
 type Cond = [column: string, op: string, value?: unknown];
 const cond = ([column, op, value]: Cond): Json => (value === undefined ? { column, op } : { column, op, value });
-const rule = (name: string, status: string, all: Cond[], description?: string): Json => ({
+/** A written rule description, one per UI language (Rule.description of the back). */
+type RuleText = string | { fr: string; en: string };
+const rule = (name: string, status: string, all: Cond[], description?: RuleText): Json => ({
   name,
   status,
   enabled: true,
   all_of: all.map(cond),
   ...(description ? { description } : {}),
 });
-const when = (text: string) => `Triggers an anomaly when ${text}`;
+const when = (en: string, fr: string): RuleText => ({
+  en: `Triggers an anomaly when ${en}`,
+  fr: `Signale une anomalie quand ${fr}`,
+});
 const NOT_SCOPED: Cond[] = [
   ['service_actual', 'ne', 'OUT_OF_SCOPE'],
   ['service_actual', 'ne', 'ASHP'],
@@ -42,30 +47,102 @@ const NOT_SCOPED: Cond[] = [
 
 /** section_setting v003: the 24 rules of the champion (descriptions as shown in the Rules tab). */
 const SS_RULES: Json[] = [
-  rule('books_incoherent', 'ko', [['books_consistent', 'eq', false]], when('accounting books consistency is not verified.')),
-  rule('service_incorrect_desactivated', 'ko', [['service_ok', 'eq', false], ['section_active', 'eq', false]], when('the assigned service of the section is incorrect and the section is deactivated.')),
-  rule('service_incorrect', 'ko', [['service_ok', 'eq', false]], when('the assigned service of the section is incorrect.')),
-  rule('unit_mgr_not_fdi', 'ko', [['unit_mgr_ok', 'eq', false], ['service_actual', 'contains', 'CMF']], when('the Unit Manager is not correctly assigned and currently assigned service contains "CMF".')),
-  rule('unit_mgr_on_hp', 'ko', [['unit_mgr_ok', 'eq', false], ['service_actual', 'eq', 'HP']], when('the Unit Manager is not correctly assigned and the assigned service is "HP".')),
-  rule('unit_mgr_missing', 'ko', [['unit_mgr_ok', 'eq', false]], when('the Unit Manager is not correctly assigned.')),
-  rule('section_mgr_not_fdi', 'ko', [['section_mgr_ok', 'eq', false], ['service_actual', 'contains', 'CMF']], when('the Section Manager is not correctly assigned and currently assigned service contains "CMF".')),
-  rule('section_mgr_on_hp', 'ko', [['section_mgr_ok', 'eq', false], ['service_actual', 'eq', 'HP']], when('the Section Manager is not correctly assigned and the assigned service is "HP".')),
-  rule('section_mgr_missing', 'ko', [['section_mgr_ok', 'eq', false]], when('the Section Manager is not correctly assigned.')),
-  rule('unit_mgr_not_authorized_paris', 'ko', [['unit_mgr_authorized', 'eq', false]], when('the Unit Manager is not on the authorized list.')),
-  rule('mgr_hierarchy_inconsistent', 'pending', [['hierarchy_ok', 'eq', false]], when('the hierarchy between Unit Manager and Section Manager is inconsistent.')),
-  rule('financing_tick_inconsistent', 'pending', [['financing_tick_ok', 'eq', false]], when('the financing tick is inconsistent.')),
-  rule('out_of_scope_missing_comment', 'ko', [['service_actual', 'eq', 'OUT_OF_SCOPE'], ['section_comment', 'is_null']], when('the assigned service is "out of scope" (OUT_OF_SCOPE) and section comment is not provided.')),
-  rule('out_of_scope_empty_comment', 'ko', [['service_actual', 'eq', 'OUT_OF_SCOPE'], ['section_comment', 'eq', '']], when('the assigned service is "out of scope" (OUT_OF_SCOPE) and section comment is (empty).')),
-  rule('ashp_missing_comment', 'ko', [['service_actual', 'eq', 'ASHP'], ['section_comment', 'is_null']], when('the assigned service is "ASHP" and section comment is not provided.')),
-  rule('ashp_empty_comment', 'ko', [['service_actual', 'eq', 'ASHP'], ['section_comment', 'eq', '']], when('the assigned service is "ASHP" and section comment is (empty).')),
-  rule('section_type_non_pilotable_in_scope', 'ko', [['section_type', 'in', ['Reporting', 'Technique', 'Accounting']], ...NOT_SCOPED], when('the section type is one of ( Reporting, Technique, Accounting ), the assigned service is not "out of scope" (OUT_OF_SCOPE) and the assigned service is not "ASHP".')),
-  rule('entity_prefix_nx_not_emea', 'ko', [['accounting_entity', 'starts_with', 'NX'], ['service_actual', 'ne', 'EMEA'], ['section_active', 'eq', true]], when('the accounting entity prefix starts with "NX", currently assigned service is not "EMEA" and the section is active.')),
-  rule('financing_tick_ko_action_required', 'ko', [['financing_tick_ok', 'eq', false], ['section_active', 'eq', true]], when('the financing tick is inconsistent and the section is active.')),
-  rule('desactivated_section_active_service', 'ko', [['section_active', 'eq', false], ...NOT_SCOPED], when('the section is deactivated, the assigned service is not "out of scope" (OUT_OF_SCOPE) and the assigned service is not "ASHP".')),
-  rule('followed_madonne_without_section_mgr', 'ko', [['followed_madonne', 'eq', true], ['section_mgr_actual', 'is_null']], when('the section is tracked in Madonne and currently assigned Section Manager is not provided.')),
-  rule('followed_madonne_without_unit_mgr', 'ko', [['followed_madonne', 'eq', true], ['unit_mgr_actual', 'is_null']], when('the section is tracked in Madonne and currently assigned Unit Manager is not provided.')),
-  rule('active_section_no_service', 'ko', [['section_active', 'eq', true], ['service_actual', 'is_null']], when('the section is active and currently assigned service is not provided.')),
-  rule('no_bu5_no_bu3_active_section', 'ko', [['section_active', 'eq', true], ['bu5_code', 'is_null'], ['bu3_code', 'is_null']], when('the section is active, BU5 code (business unit level 5) is not provided and BU3 code (business unit level 3) is not provided.')),
+  rule('books_incoherent', 'ko', [['books_consistent', 'eq', false]], when(
+    'accounting books consistency is not verified.',
+    'la cohérence des books comptables n’est pas vérifiée.',
+  )),
+  rule('service_incorrect_desactivated', 'ko', [['service_ok', 'eq', false], ['section_active', 'eq', false]], when(
+    'the assigned service of the section is incorrect and the section is deactivated.',
+    'le service affecté à la section est incorrect et la section est désactivée.',
+  )),
+  rule('service_incorrect', 'ko', [['service_ok', 'eq', false]], when(
+    'the assigned service of the section is incorrect.',
+    'le service affecté à la section est incorrect.',
+  )),
+  rule('unit_mgr_not_fdi', 'ko', [['unit_mgr_ok', 'eq', false], ['service_actual', 'contains', 'CMF']], when(
+    'the Unit Manager is not correctly assigned and currently assigned service contains "CMF".',
+    'le responsable d’unité n’est pas correctement affecté et le service actuellement affecté contient « CMF ».',
+  )),
+  rule('unit_mgr_on_hp', 'ko', [['unit_mgr_ok', 'eq', false], ['service_actual', 'eq', 'HP']], when(
+    'the Unit Manager is not correctly assigned and the assigned service is "HP".',
+    'le responsable d’unité n’est pas correctement affecté et le service affecté est « HP ».',
+  )),
+  rule('unit_mgr_missing', 'ko', [['unit_mgr_ok', 'eq', false]], when(
+    'the Unit Manager is not correctly assigned.',
+    'le responsable d’unité n’est pas correctement affecté.',
+  )),
+  rule('section_mgr_not_fdi', 'ko', [['section_mgr_ok', 'eq', false], ['service_actual', 'contains', 'CMF']], when(
+    'the Section Manager is not correctly assigned and currently assigned service contains "CMF".',
+    'le responsable de section n’est pas correctement affecté et le service actuellement affecté contient « CMF ».',
+  )),
+  rule('section_mgr_on_hp', 'ko', [['section_mgr_ok', 'eq', false], ['service_actual', 'eq', 'HP']], when(
+    'the Section Manager is not correctly assigned and the assigned service is "HP".',
+    'le responsable de section n’est pas correctement affecté et le service affecté est « HP ».',
+  )),
+  rule('section_mgr_missing', 'ko', [['section_mgr_ok', 'eq', false]], when(
+    'the Section Manager is not correctly assigned.',
+    'le responsable de section n’est pas correctement affecté.',
+  )),
+  rule('unit_mgr_not_authorized_paris', 'ko', [['unit_mgr_authorized', 'eq', false]], when(
+    'the Unit Manager is not on the authorized list.',
+    'le responsable d’unité ne figure pas dans la liste des personnes autorisées.',
+  )),
+  rule('mgr_hierarchy_inconsistent', 'pending', [['hierarchy_ok', 'eq', false]], when(
+    'the hierarchy between Unit Manager and Section Manager is inconsistent.',
+    'la hiérarchie entre le responsable d’unité et le responsable de section est incohérente.',
+  )),
+  rule('financing_tick_inconsistent', 'pending', [['financing_tick_ok', 'eq', false]], when(
+    'the financing tick is inconsistent.',
+    'la coche de financement est incohérente.',
+  )),
+  rule('out_of_scope_missing_comment', 'ko', [['service_actual', 'eq', 'OUT_OF_SCOPE'], ['section_comment', 'is_null']], when(
+    'the assigned service is "out of scope" (OUT_OF_SCOPE) and section comment is not provided.',
+    'le service affecté est « hors périmètre » (OUT_OF_SCOPE) et le commentaire de section n’est pas renseigné.',
+  )),
+  rule('out_of_scope_empty_comment', 'ko', [['service_actual', 'eq', 'OUT_OF_SCOPE'], ['section_comment', 'eq', '']], when(
+    'the assigned service is "out of scope" (OUT_OF_SCOPE) and section comment is (empty).',
+    'le service affecté est « hors périmètre » (OUT_OF_SCOPE) et le commentaire de section est vide.',
+  )),
+  rule('ashp_missing_comment', 'ko', [['service_actual', 'eq', 'ASHP'], ['section_comment', 'is_null']], when(
+    'the assigned service is "ASHP" and section comment is not provided.',
+    'le service affecté est « ASHP » et le commentaire de section n’est pas renseigné.',
+  )),
+  rule('ashp_empty_comment', 'ko', [['service_actual', 'eq', 'ASHP'], ['section_comment', 'eq', '']], when(
+    'the assigned service is "ASHP" and section comment is (empty).',
+    'le service affecté est « ASHP » et le commentaire de section est vide.',
+  )),
+  rule('section_type_non_pilotable_in_scope', 'ko', [['section_type', 'in', ['Reporting', 'Technique', 'Accounting']], ...NOT_SCOPED], when(
+    'the section type is one of ( Reporting, Technique, Accounting ), the assigned service is not "out of scope" (OUT_OF_SCOPE) and the assigned service is not "ASHP".',
+    'le type de section est Reporting, Technique ou Accounting, alors que le service affecté n’est ni « hors périmètre » (OUT_OF_SCOPE) ni « ASHP ».',
+  )),
+  rule('entity_prefix_nx_not_emea', 'ko', [['accounting_entity', 'starts_with', 'NX'], ['service_actual', 'ne', 'EMEA'], ['section_active', 'eq', true]], when(
+    'the accounting entity prefix starts with "NX", currently assigned service is not "EMEA" and the section is active.',
+    'l’entité comptable commence par « NX », le service actuellement affecté n’est pas « EMEA » et la section est active.',
+  )),
+  rule('financing_tick_ko_action_required', 'ko', [['financing_tick_ok', 'eq', false], ['section_active', 'eq', true]], when(
+    'the financing tick is inconsistent and the section is active.',
+    'la coche de financement est incohérente et la section est active.',
+  )),
+  rule('desactivated_section_active_service', 'ko', [['section_active', 'eq', false], ...NOT_SCOPED], when(
+    'the section is deactivated, the assigned service is not "out of scope" (OUT_OF_SCOPE) and the assigned service is not "ASHP".',
+    'la section est désactivée alors que le service affecté n’est ni « hors périmètre » (OUT_OF_SCOPE) ni « ASHP ».',
+  )),
+  rule('followed_madonne_without_section_mgr', 'ko', [['followed_madonne', 'eq', true], ['section_mgr_actual', 'is_null']], when(
+    'the section is tracked in Madonne and currently assigned Section Manager is not provided.',
+    'la section est suivie dans Madonne et aucun responsable de section n’est actuellement affecté.',
+  )),
+  rule('followed_madonne_without_unit_mgr', 'ko', [['followed_madonne', 'eq', true], ['unit_mgr_actual', 'is_null']], when(
+    'the section is tracked in Madonne and currently assigned Unit Manager is not provided.',
+    'la section est suivie dans Madonne et aucun responsable d’unité n’est actuellement affecté.',
+  )),
+  rule('active_section_no_service', 'ko', [['section_active', 'eq', true], ['service_actual', 'is_null']], when(
+    'the section is active and currently assigned service is not provided.',
+    'la section est active et aucun service n’est actuellement affecté.',
+  )),
+  rule('no_bu5_no_bu3_active_section', 'ko', [['section_active', 'eq', true], ['bu5_code', 'is_null'], ['bu3_code', 'is_null']], when(
+    'the section is active, BU5 code (business unit level 5) is not provided and BU3 code (business unit level 3) is not provided.',
+    'la section est active et ni le code BU5 (business unit de niveau 5) ni le code BU3 (business unit de niveau 3) ne sont renseignés.',
+  )),
 ];
 
 const ME_RULES: Json[] = [
@@ -74,13 +151,7 @@ const ME_RULES: Json[] = [
   rule('macro_mismatch_history', 'ko', [['macro_matches_history', 'eq', false]]),
   rule('missing_justification', 'ko', [['justification', 'is_null'], ['amount_eur', 'ge', 100000]]),
 ];
-const OD_RULES: Json[] = [
-  rule('account_not_mapped', 'ko', [['pci_account', 'is_null']]),
-  rule('fx_rate_missing', 'ko', [['fx_rate', 'is_null'], ['currency', 'ne', 'EUR']]),
-  rule('section_excluded', 'pending', [['section_excluded', 'eq', true]]),
-  rule('user_unknown', 'ko', [['user_department', 'is_null']]),
-  rule('entity_out_of_scope', 'ko', [['entity_in_scope', 'eq', false]]),
-];
+const OD_RULES = MOCK_OD_RULES as unknown as Json[];
 const GENERIC_RULES: Json[] = [
   rule('check_amount', 'ko', [['amount', 'gt', 1000000]]),
   rule('check_counterparty', 'ko', [['counterparty', 'is_null']]),
@@ -173,7 +244,7 @@ function seed(c: ControlSummary): Map<string, Json> {
     }
     case 'od_data_generation':
       at(['v001', 'v002', 'v003'], (i) =>
-        versionDoc(c, c.source_names.map((n) => [n, null]), ['entry_id', 'entity'], structuredClone(OD_RULES.slice(0, 3 + i))),
+        versionDoc(c, c.source_names.map((n) => [n, null]), ['entry_id', 'entity'], structuredClone(OD_RULES.slice(0, 5 + i))),
       );
       break;
     default:
@@ -436,6 +507,46 @@ function occurrences(c: ControlSummary, limit: number): Json[] {
 }
 
 // ---------------------------------------------------------------- source checks
+
+const PREVIEW_COLUMNS: Record<string, string[]> = {
+  entries_od: ['Key', 'Entity', 'Account', 'Section', 'Amount', 'Currency', 'Posting_Date', 'Operator_ID', 'Validator_ID'],
+  accounts: ['Account', 'Label', 'PCI_Classification', 'Account_Typology'],
+  fx_rates: ['Currency', 'Rate_Date', 'Rate'],
+  perimeters: ['Section', 'Service', 'T_NT', 'BU3', 'BU5'],
+};
+
+/** POST /controls/{id}/preview-source. Files with "entries" or "_fr" in their name are written with ";". */
+function previewSource(id: string, body: Json) {
+  const c = findControl(id);
+  if (!c) return controlNotFound(id);
+  const name = String(body['source_name'] ?? '');
+  const filename = String(body['filename'] ?? '');
+  const doc = docOf(c, String(body['version'] ?? c.champion ?? ''));
+  const source = ((doc?.['data_ingestion'] as Json | undefined)?.['sources'] as Record<string, Json> | undefined)?.[name];
+  if (!source) return fail(422, `Source inconnue : '${name}'.`);
+  const columns = PREVIEW_COLUMNS[name] ?? ['Code', 'Label', 'Value', 'Updated_On'];
+  const cell = (col: string, i: number): string =>
+    col === 'Amount' ? `${((hash(`${filename}${i}`) % 2_000_000) / 100 - 5000).toFixed(2).replace('.', ',')}` : `${col.split('_')[0]}-${100 + i}`;
+  const rows = Array.from({ length: 20 }, (_, i) => columns.map((col) => cell(col, i)));
+  if (!filename.toLowerCase().endsWith('.csv'))
+    return { mode: 'xlsx', columns, rows, truncated: true, sheet: (source['sheet'] as string | null) ?? 'Data' };
+  const actual = /entries|_fr/i.test(filename) ? ';' : ',';
+  const declared = (source['separator'] as string | undefined) ?? ',';
+  const chosen = (body['separator'] as string | null) ?? null;
+  const used = chosen ?? actual;
+  const csv = (row: string[]) => row.join(actual);
+  const split = (line: string) => line.split(used);
+  return {
+    mode: 'csv',
+    columns: split(csv(columns)),
+    rows: rows.map((r) => split(csv(r))),
+    truncated: true,
+    separator: used,
+    detected_separator: actual,
+    declared_separator: declared,
+    encoding: (body['encoding'] as string | null) ?? (source['encoding'] as string | undefined) ?? 'utf-8-sig',
+  };
+}
 
 function validateSource(id: string, body: Json) {
   const c = findControl(id);
@@ -716,6 +827,18 @@ export const controlsMocks: MockRoute[] = [
   },
   {
     method: 'PUT',
+    path: /^\/controls\/([^/]+)\/description$/,
+    handle: withControl((c, { body }) => {
+      const doc = championDoc(c);
+      if (!doc) return fail(404, `${c.control_id} : aucun champion`);
+      const text = String(body['description'] ?? '').trim();
+      if (text.length > 4000) return fail(422, 'La description dépasse 4000 caractères');
+      c['description'] = text || null;
+      return saveVersion(c, { ...structuredClone(doc), description: text }, body['make_champion'] !== false);
+    }),
+  },
+  {
+    method: 'PUT',
     path: /^\/controls\/([^/]+)\/champion$/,
     handle: withControl((c, { body }) => {
       const v = String(body['version'] ?? '');
@@ -743,6 +866,7 @@ export const controlsMocks: MockRoute[] = [
   // ---- Launch ----
   { method: 'POST', path: /^\/controls\/([^/]+)\/executions$/, handle: ({ params: [id], body }) => launch(id, body ?? {}) },
   { method: 'POST', path: /^\/controls\/([^/]+)\/validate-source$/, handle: ({ params: [id], body }) => validateSource(id, body ?? {}) },
+  { method: 'POST', path: /^\/controls\/([^/]+)\/preview-source$/, handle: ({ params: [id], body }) => previewSource(id, body ?? {}) },
   {
     method: 'POST',
     path: /^\/controls\/([^/]+)\/dry-run$/,

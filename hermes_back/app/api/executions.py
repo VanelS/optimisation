@@ -894,6 +894,7 @@ def rules_summary(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) 
                 pct_ko=pct_ko,
                 expected_value=expected_value,
                 current_value=current_value,
+                description=rule_defs.get(name, {}).get("description") or None,
             )
         )
 

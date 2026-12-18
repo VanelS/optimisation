@@ -27,6 +27,7 @@ import {
   RuleSummary,
   RulesSource,
   SectionSummary,
+  SourceReadOptions,
   UserProfileKind,
   UserProfileRecord,
   ValidateSourceResult,
@@ -124,7 +125,13 @@ export class Api {
   }
   dryRun(
     id: string,
-    body: { sources: Record<string, string>; version?: string; rules_source?: RulesSource; sample_rows?: number },
+    body: {
+      sources: Record<string, string>;
+      version?: string;
+      rules_source?: RulesSource;
+      sample_rows?: number;
+      source_options?: Record<string, SourceReadOptions>;
+    },
   ): Observable<DryRunResult> {
     return this.http.post<DryRunResult>(`${this.base}/controls/${enc(id)}/dry-run`, body);
   }

@@ -37,15 +37,19 @@ from app.api.schemas import (
     ExecutionRequest,
     HistoryEventResponse,
     HistoryResponse,
+    PreviewSourceRequest,
     ReferenceTablesPreview,
     ReferenceTablesResponse,
     ReferenceTablesSaveRequest,
     ResolveRequest,
     ResolveResponse,
     SetChampionRequest,
+    SourcePreviewResponse,
+    SourceReadOptions,
     SuggestRulesResponse,
     ToggleCategorizationRulesRequest,
     ToggleRulesRequest,
+    UpdateDescriptionRequest,
     UpdatePlanningRequest,
     UpsertCategorizationRuleRequest,
     ValidateSourceRequest,
@@ -68,7 +72,7 @@ from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, S
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
 from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import validate_expression
-from app.services import reference_tables
+from app.services import reference_tables, source_preview
 from app.services.auth.security import Role, get_current_user
 from app.services.execution_manifest import (
     CONTROL_ID,
@@ -130,6 +134,10 @@ def _maquette_fields(controls_root: Path, control_id: str, champion: str | None)
         "optional_source_names": optional_source_names,
         "risk_level": doc.get("risk_level"),
         "planning": doc.get("planning"),
+        # Chaînes vides du document (valeur par défaut de ControlParams) rendues None : « non renseigné ».
+        "description": doc.get("description") or None,
+        "owner": doc.get("owner") or None,
+        "created_at": doc.get("created_at") or None,
     }
 
 
@@ -391,6 +399,26 @@ def update_planning(
     return _save(ctx, control_id, doc, make_champion=payload.make_champion, action="planning_updated", user=user)
 
 
+@router.put("/{control_id}/description", response_model=ControlVersionResponse, status_code=status.HTTP_200_OK)
+def update_description(
+    control_id: str, payload: UpdateDescriptionRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]
+) -> ControlVersionResponse:
+    """Met à jour la description du contrôle.
+
+    Comme le planning : le document champion est relu, seule `description` change,
+    et une nouvelle version est créée (immuabilité §6.2) ; elle devient champion par défaut.
+    """
+    try:
+        champion = control_store.champion_version(ctx.controls_root, control_id)
+        if champion is None:
+            raise control_store.ControlNotFoundError(f"{control_id} : aucun champion")
+        doc = control_store.read_raw(ctx.controls_root, f"{control_id}@{champion}")
+    except control_store.ControlNotFoundError as error:
+        raise _not_found(error) from error
+    doc["description"] = payload.description.strip()
+    return _save(ctx, control_id, doc, make_champion=payload.make_champion, action="description_updated", user=user)
+
+
 @router.delete("/{control_id}/versions/{version}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_version_endpoint(control_id: str, version: str, ctx: Context, user: Annotated[dict, Depends(get_current_user)]) -> None:
     """Supprime une version non-champion."""
@@ -642,6 +670,14 @@ def start_execution(
         if control_id == CONTROL_ID:
             version = control_store.read_control(ctx.controls_root, _reference(control_id, payload.version))
             _prepare_request_params(version.params, dict(payload.sources), payload.rules_source)
+        # Séparateur ou encodage choisis à l'aperçu : la version stockée ne change pas, le run lit avec ces options.
+        read_options: dict[str, Any] = {}
+        if payload.source_options:
+            chosen = control_store.read_control(ctx.controls_root, _reference(control_id, payload.version))
+            read_options = {
+                "prepared_params": _with_read_options(chosen.params, payload.source_options),
+                "definition_path": chosen.path,
+            }
         submitted = ctx.runner.submit(
             _reference(control_id, payload.version),
             dict(payload.sources),
@@ -651,9 +687,12 @@ def start_execution(
             author_id=_execution_author_id(user),
             occurrence_id=occ_id,
             rules_source=payload.rules_source,
+            **read_options,
         )
         if occ_id:
             occ_service.link_run_to_occurrence(occ_id, submitted.run_id, submitted.control_version)
+        if payload.source_options:
+            _record_read_options(ctx, control_id, submitted, payload.source_options, user)
     except control_store.ControlNotFoundError as error:
         raise _not_found(error) from error
     except PoolSubmissionError as error:
@@ -679,6 +718,75 @@ def _execution_launcher_name(user: dict) -> str | None:
 def _execution_author_id(user: dict) -> str | None:
     value = user.get("sub") or user.get("email")
     return value.strip().lower() if isinstance(value, str) and value.strip() else None
+
+
+def _with_read_options(params: ControlParams, options: dict[str, SourceReadOptions]) -> ControlParams:
+    """Copie des paramètres où les sources nommées sont lues avec le séparateur ou l'encodage choisis."""
+    unknown = sorted(set(options) - set(params.data_ingestion.sources))
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Options de lecture pour des sources inconnues : {unknown}. Sources déclarées : {sorted(params.data_ingestion.sources)}",
+        )
+    prepared = params.model_copy(deep=True)
+    for name, option in options.items():
+        update = option.model_dump(exclude_none=True)
+        if update:
+            prepared.data_ingestion.sources[name] = prepared.data_ingestion.sources[name].model_copy(update=update)
+    return prepared
+
+
+def _record_read_options(ctx: AppContext, control_id: str, submitted: Any, options: dict[str, SourceReadOptions], user: dict) -> None:
+    """Trace d'audit : le run a lu ces sources autrement que ne le déclare sa version."""
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=control_id,
+        action_type="source_read_options",
+        description="Options de lecture des sources choisies au lancement",
+        result="succeeded",
+        user=user,
+        run_id=submitted.run_id,
+        control_version=submitted.control_version,
+        metadata={"source_options": {name: option.model_dump(exclude_none=True) for name, option in options.items()}},
+    )
+    conn.commit()
+
+
+@router.post("/{control_id}/preview-source", response_model=SourcePreviewResponse, status_code=status.HTTP_200_OK)
+def preview_source(control_id: str, payload: PreviewSourceRequest, ctx: Context) -> SourcePreviewResponse:
+    """Premières lignes d'un fichier uploadé, lues comme l'ingestion les lira (feuille, séparateur, encodage).
+
+    Le séparateur choisi ici n'est pas enregistré : le front le renvoie au lancement (`source_options`).
+    """
+    try:
+        version = control_store.read_control(ctx.controls_root, _reference(control_id, payload.version))
+    except control_store.ControlNotFoundError as error:
+        raise _not_found(error) from error
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    source = version.params.data_ingestion.sources.get(payload.source_name)
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Source inconnue : {payload.source_name!r}.")
+    try:
+        path = confine(ctx.inputs_root, payload.filename)
+    except (PathOutsideScopeError, InvalidIdentifierError) as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Nom de fichier {payload.filename!r} invalide.") from error
+    if not path.is_file():
+        raise _not_found(FileNotFoundError(f"Fichier {payload.filename!r} introuvable dans data/inputs/."))
+    try:
+        result = source_preview.preview(
+            path,
+            sheet=source.sheet,
+            separator=payload.separator,
+            encoding=payload.encoding or source.encoding,
+            default_separator=source.separator,
+        )
+    except source_preview.SourcePreviewError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    if result["mode"] == "csv":
+        result["declared_separator"] = source.separator
+    return SourcePreviewResponse(**result)
 
 
 def _required_sheets(control_id: str, source_name: str, source_params: Any) -> list[str]:
@@ -989,8 +1097,9 @@ def _dry_run(control_id: str, payload: DryRunRequest, ctx: Context, user: dict, 
     except control_store.ControlNotFoundError as error:
         raise _not_found(error) from error
 
+    base_params = _with_read_options(version.params, payload.source_options) if payload.source_options else version.params
     try:
-        params, sources = _prepare_request_params(version.params, dict(payload.sources), payload.rules_source)
+        params, sources = _prepare_request_params(base_params, dict(payload.sources), payload.rules_source)
         if params.control_id == CONTROL_ID:
             params.data_transformation.params["enable_ai_fallback"] = False
             if params.data_transformation.params["rules_source"] == "inline":

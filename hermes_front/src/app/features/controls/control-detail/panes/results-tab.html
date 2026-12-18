@@ -62,8 +62,10 @@
         <thead>
           <tr>
             <th scope="col">{{ 'CONTROLS.RESULTS.RULE' | translate }}</th>
-            <th scope="col">{{ 'CONTROLS.RESULTS.STATUS' | translate }}</th>
-            <th scope="col">{{ 'CONTROLS.RESULTS.EXPECTED' | translate }}</th>
+            <th scope="col" class="rule-desc">{{ 'CONTROLS.RESULTS.DESCRIPTION' | translate }}</th>
+            <th scope="col" class="rule-cond" [title]="'CONTROLS.RESULTS.CONDITION_HINT' | translate">{{ 'CONTROLS.RESULTS.CONDITION' | translate }}</th>
+            <th scope="col" [title]="'CONTROLS.RESULTS.SEVERITY_HINT' | translate">{{ 'CONTROLS.RESULTS.SEVERITY' | translate }}</th>
+            <th scope="col" [title]="'CONTROLS.RESULTS.RESULT_HINT' | translate">{{ 'CONTROLS.RESULTS.RESULT' | translate }}</th>
             <th scope="col" class="num">{{ 'CONTROLS.RESULTS.KO_LINES' | translate }}</th>
             <th scope="col" class="num">{{ 'CONTROLS.RESULTS.PCT_KO' | translate }}</th>
             <th scope="col" [title]="'CONTROLS.RESULTS.KURE_HINT' | translate">{{ 'CONTROLS.RESULTS.KURE' | translate }}</th>
@@ -73,18 +75,22 @@
           @for (r of visible(); track r.name) {
             <tr>
               <td class="rule">{{ r.name }}</td>
+              <td class="rule-desc">{{ r.description ?? '—' }}</td>
+              <td class="rule-cond">{{ r.condition ?? '—' }}</td>
               <td>
-                @if (r.outcome) {
-                  <hermes-status-badge [status]="badge[r.outcome]" />
+                @if (r.status === 'ko') {
+                  <span class="chip chip-outline-ko">{{ 'CONTROLS.RESULTS.SEVERITY_BLOCKING' | translate }}</span>
                 } @else {
-                  <span class="dim">—</span>
+                  <span class="observation">{{ 'CONTROLS.RESULTS.SEVERITY_OBSERVATION' | translate }}</span>
                 }
               </td>
               <td>
-                @if (r.status === 'ko') {
-                  <span class="chip chip-outline-ko">{{ 'CONTROLS.RESULTS.KO_EXPECTED' | translate }}</span>
+                @if (r.outcome; as o) {
+                  <span class="chip {{ result[o].chip }} result-chip">
+                    <hermes-icon [name]="result[o].icon" [size]="12" />{{ result[o].label | translate }}
+                  </span>
                 } @else {
-                  <span class="observation">{{ 'CONTROLS.RESULTS.UNDER_OBSERVATION' | translate }}</span>
+                  <span class="dim">—</span>
                 }
               </td>
               <td class="num">{{ r.summary ? (r.summary.n_ko | hNumber) : '—' }}</td>
@@ -93,7 +99,7 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="empty">{{ 'CONTROLS.RESULTS.NO_MATCH' | translate }}</td>
+              <td colspan="8" class="empty">{{ 'CONTROLS.RESULTS.NO_MATCH' | translate }}</td>
             </tr>
           }
         </tbody>

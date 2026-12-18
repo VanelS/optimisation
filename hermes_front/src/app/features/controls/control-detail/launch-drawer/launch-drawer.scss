@@ -1,5 +1,5 @@
 .drawer {
-  width: min(620px, 100vw);
+  width: min(760px, 100vw);
 }
 .drawer-head h2 {
   margin: 2px 0;
@@ -83,4 +83,119 @@ ul.panel-warn {
 .dry p {
   margin: var(--space-2) 0 0;
   font-size: var(--text-sm);
+}
+
+/* ---------- Several files at once ---------- */
+.bulk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--border-mid);
+  border-radius: var(--radius-lg);
+  background: var(--violet-50);
+  color: var(--violet-800);
+  transition:
+    border-color var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out);
+}
+.bulk.over {
+  border-color: var(--violet-600);
+  background: color-mix(in srgb, var(--violet-50) 60%, var(--violet-300));
+}
+.bulk-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.bulk-text strong {
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.bulk-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.bulk-actions .btn:focus-within {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.match {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-mid);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.match-head h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.match-head p {
+  margin: 2px 0 0;
+}
+.match .table td {
+  vertical-align: middle;
+}
+.match tr.off .file-cell .truncate {
+  color: var(--muted);
+}
+.file-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 300px;
+}
+.input-sm {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: var(--text-sm);
+}
+.match select {
+  max-width: 220px;
+}
+
+/* ---------- Preview of an uploaded file ---------- */
+.sep-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.preview-options {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.preview-options .field {
+  width: 200px;
+}
+.preview-caption {
+  margin: 0;
+}
+.preview-table {
+  max-height: 280px;
+  overflow: auto;
+}
+.preview-table .table th,
+.preview-table .table td {
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  padding: 4px 10px;
+}
+.preview-table .empty-cell {
+  color: var(--muted);
 }

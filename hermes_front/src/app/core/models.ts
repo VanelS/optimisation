@@ -138,6 +138,14 @@ export interface ExecuteRequest {
   control_date?: string;
   rules_source?: RulesSource;
   period_key?: string;
+  /** Separator or encoding chosen in the file preview; the run reads these sources with them. */
+  source_options?: Record<string, SourceReadOptions>;
+}
+
+/** hermes_back `SourceReadOptions`. */
+export interface SourceReadOptions {
+  separator?: ',' | ';' | '\t' | '|';
+  encoding?: 'utf-8' | 'utf-8-sig' | 'latin-1' | 'cp1252';
 }
 
 /** hermes_back `OccurrenceRead`. */
@@ -249,6 +257,8 @@ export interface RuleSummary {
   pct_ko: number;
   expected_value?: string | null;
   current_value?: string | null;
+  /** Written description of the rule (one string, or one per UI language), from the version that ran. */
+  description?: string | { fr?: string | null; en?: string | null } | null;
 }
 
 export interface SectionRuleResult {

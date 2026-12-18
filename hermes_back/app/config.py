@@ -154,7 +154,7 @@ class Settings(BaseSettings):
     sqlite_max_bytes: int = 52_428_800  # 50 Mo
     sql_timeout_seconds: float = 5.0
     sql_max_rows: int = 5_000
-    upload_max_bytes: int = 10_485_760  # 10 Mo
+    upload_max_bytes: int = 524_288_000  # 500 Mo, comme les sources d'une execution (validation du 2026-12-18)
     excel_max_cells: int = 2_000_000
     # --- Rapports et templates ---
     report_max_rows: int = 200

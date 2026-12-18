@@ -14,8 +14,52 @@
         <dd>{{ m.owner ?? '—' }}</dd>
         <dt>{{ 'CONTROLS.MAIN.CREATED_ON' | translate }}</dt>
         <dd>{{ m.createdAt | hDate }}</dd>
-        <dt class="full">{{ 'CONTROLS.MAIN.DESCRIPTION' | translate }}</dt>
-        <dd class="full description">{{ m.description ?? '—' }}</dd>
+        <dt class="full description-head">
+          <span>{{ 'CONTROLS.MAIN.DESCRIPTION' | translate }}</span>
+          @if (!editingDescription() && m.description) {
+            <button type="button" class="link-btn small" (click)="editDescription()">{{ 'COMMON.EDIT' | translate }}</button>
+          }
+        </dt>
+        <dd class="full description">
+          @if (editingDescription()) {
+            <form class="description-form" (submit)="$event.preventDefault(); saveDescription()">
+              <label for="description-input" class="sr-only">{{ 'CONTROLS.MAIN.DESCRIPTION' | translate }}</label>
+              <textarea
+                id="description-input"
+                class="input"
+                rows="8"
+                [attr.maxlength]="descriptionMax"
+                [value]="descriptionDraft()"
+                [placeholder]="'CONTROLS.MAIN.DESCRIPTION_PLACEHOLDER' | translate"
+                (input)="descriptionDraft.set($any($event.target).value)"
+                (keydown.escape)="editingDescription.set(false)"
+              ></textarea>
+              <div class="row">
+                <span class="muted small">{{ 'CONTROLS.MAIN.DESCRIPTION_HINT' | translate }}</span>
+                <span class="spacer"></span>
+                <span class="muted small">{{ descriptionDraft().length }} / {{ descriptionMax }}</span>
+              </div>
+              <div class="row">
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-sm" [disabled]="savingDescription()" (click)="editingDescription.set(false)">
+                  {{ 'COMMON.CANCEL' | translate }}
+                </button>
+                <button type="submit" class="btn btn-primary btn-sm" [disabled]="savingDescription() || descriptionDraft().trim() === (m.description ?? '')">
+                  {{ 'COMMON.SAVE' | translate }}
+                </button>
+              </div>
+              @if (descriptionError()) {
+                <p class="field-error" role="alert">{{ descriptionError()! | translate }}</p>
+              }
+            </form>
+          } @else if (m.description) {
+            <p class="description-text">{{ m.description }}</p>
+          } @else {
+            <button type="button" class="link-btn set-deadline" (click)="editDescription()">
+              <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.MAIN.ADD_DESCRIPTION' | translate }}
+            </button>
+          }
+        </dd>
         <dt>{{ 'CONTROLS.MAIN.FREQUENCY' | translate }}</dt>
         <dd>{{ frequencyKey() ? (frequencyKey()! | translate) : (m.frequency ?? '—') }}</dd>
       </dl>
