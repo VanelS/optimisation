@@ -302,6 +302,9 @@ class Condition(Base):
             raise InvalidOperatorError(f"regex invalide : {pattern!r} ({err})") from err
 
 
+RuleText = Annotated[str, StringConstraints(max_length=2000)]
+
+
 class Rule(Base):
     """Une règle. Un seul mode de composition, pas d'imbrication en v1."""
 
@@ -311,6 +314,9 @@ class Rule(Base):
     any_of: list[Condition] | None = None
     all_of: list[Condition] | None = None
     none_of: list[Condition] | None = None
+    description: RuleText | dict[Literal["fr", "en"], RuleText] | None = None
+    """Ce que fait la règle, en toutes lettres : une chaîne, ou une par langue de l'interface.
+    Sans elle, le front génère une phrase à partir des conditions."""
 
     @model_validator(mode="after")
     def _single_mode(self) -> Self:

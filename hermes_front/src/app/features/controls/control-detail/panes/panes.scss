@@ -45,6 +45,37 @@
   color: var(--body);
   min-width: 280px;
 }
+/* Results by rule: the full sentence, wrapped, readable next to the rule name. */
+.table .rule-desc {
+  min-width: 300px;
+  max-width: 520px;
+}
+.table td.rule-desc {
+  white-space: normal;
+  line-height: 1.45;
+  font-size: var(--text-sm);
+  color: var(--body);
+}
+/* The trigger in words: narrower, quieter than the description. */
+.table .rule-cond {
+  min-width: 200px;
+  max-width: 320px;
+}
+.table td.rule-cond {
+  white-space: normal;
+  line-height: 1.4;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.table td.num {
+  white-space: nowrap;
+}
+.result-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
 .table .ident {
   font-family: var(--font-mono);
   font-size: 11px;

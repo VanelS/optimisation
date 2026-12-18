@@ -58,6 +58,8 @@ const SS_RULES = [
 ];
 const ME_RULES = ['uncategorized_entry', 'low_confidence_ai', 'macro_mismatch_history', 'missing_justification'];
 const OD_RULES = MOCK_OD_RULES.map((r) => r.name);
+/** Written descriptions travel in the rules summary, as Rule.description does in the real back. */
+const RULE_DESCRIPTIONS = new Map(MOCK_OD_RULES.map((r) => [r.name, r.description]));
 const GENERIC_RULES = ['check_amount', 'check_counterparty'];
 
 const DETAILS: Record<string, (i: number) => string> = {
@@ -357,6 +359,7 @@ function rulesSummary(run: ExecutionSummary): RuleSummary[] {
       pct_ko: n_total ? Math.round((n_ko / n_total) * 1000) / 10 : 0,
       expected_value: EXPECTED[rule] ?? null,
       current_value: n_ko ? detailFor(rule, ri) : null,
+      description: RULE_DESCRIPTIONS.get(rule) ?? null,
     };
   });
 }

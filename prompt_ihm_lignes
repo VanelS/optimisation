@@ -38,35 +38,56 @@ M  hermes_back/app/api/executions.py
 M  hermes_back/app/api/inputs.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
+M  hermes_back/app/config.py
 M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
 M  hermes_back/app/domain/categorization_evaluations.py
+M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
+M  hermes_back/app/services/mapping_correction.py
 A  hermes_back/app/services/rows_explorer.py
+A  hermes_back/app/services/source_preview.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
+A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
+A  hermes_back/tests/unit/test_rule_description.py
+A  hermes_back/tests/unit/test_source_preview.py
 M  hermes_front/public/i18n/en/controls.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
 M  hermes_front/public/i18n/fr/controls.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
+M  hermes_front/src/app/core/api.ts
 M  hermes_front/src/app/core/mock/fixtures.ts
 M  hermes_front/src/app/core/mock/mock-audit.ts
 M  hermes_front/src/app/core/mock/mock-controls.ts
 M  hermes_front/src/app/core/mock/mock-evaluations.ts
 M  hermes_front/src/app/core/mock/mock-executions.ts
+M  hermes_front/src/app/core/models.ts
+M  hermes_front/src/app/features/controls/control-detail/control-definition.ts
 A  hermes_front/src/app/features/controls/control-detail/control-description-api.ts
+M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.html
+M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.scss
 A  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.spec.ts
 M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-matching.spec.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-matching.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-preview-api.spec.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-preview-api.ts
 M  hermes_front/src/app/features/controls/control-detail/panes/main-tab.html
 M  hermes_front/src/app/features/controls/control-detail/panes/main-tab.ts
 M  hermes_front/src/app/features/controls/control-detail/panes/panes.scss
+M  hermes_front/src/app/features/controls/control-detail/panes/results-tab.html
+M  hermes_front/src/app/features/controls/control-detail/panes/results-tab.ts
+M  hermes_front/src/app/features/controls/control-detail/panes/rules-tab.ts
+A  hermes_front/src/app/features/controls/control-detail/rule-text.spec.ts
+A  hermes_front/src/app/features/controls/control-detail/rule-text.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/bulk-by-filter.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.spec.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.ts
@@ -329,6 +350,41 @@ est lu en mémoire (plusieurs Go) ; dis-moi si le serveur de mon environnement a
 NON modifié, en attente de ma décision : `app/config.py` (fichier protégé), `upload_max_bytes = 10 Mo`, qui ne sert
 qu'à la route `/workbooks` (classeurs du module sources / mapping) ; et `app/services/mapping_correction.py`
 (correction de mapping : 3 Mo en .xlsx, 300 Mo en .csv).
+
+### Suite du lot du 2026-12-18 : import de plusieurs fichiers, aperçu, colonne Description des règles
+
+**Import de plusieurs fichiers ou d'un dossier (panneau « Lancer »).** Au-dessus des sources : « Choisir des fichiers »,
+« Choisir un dossier » (`webkitdirectory`) ou un dépôt par glisser-déposer, dossiers compris (lecture récursive).
+Chaque fichier est rapproché d'une source d'après son nom (`launch-drawer/source-matching.ts`, fonction pure testée :
+mots du nom sans dates ni versions, pluriel replié, mots proches tolérés ; un fichier par source, les meilleures paires
+d'abord). Un tableau montre le rapprochement (Reconnu / À vérifier / Non reconnu / Choisi), avec une liste pour corriger
+ou ignorer, et les sources obligatoires restées sans fichier ; « Importer N fichiers » envoie chaque fichier dans sa
+source par le chemin d'upload existant (upload découpé + validate-source). Rien côté back pour cette partie.
+
+**Aperçu et séparateur.** Back de la branche :
+- `POST /api/controls/{id}/preview-source` (`PreviewSourceRequest` → `SourcePreviewResponse`), service
+  `app/services/source_preview.py` : 20 premières lignes en texte brut ; un CSV n'est lu que sur ses 256 premiers Ko
+  (séparateur détecté parmi `,` `;` tabulation `|`), un classeur sur la feuille déclarée en s'arrêtant après 20 lignes ;
+- `ExecutionRequest.source_options` et `DryRunRequest.source_options` (facultatifs) : `{source: {separator?, encoding?}}`.
+  `_with_read_options` applique ces options à une COPIE des paramètres (la version stockée ne change pas) et le run
+  part avec `prepared_params` ; un événement d'historique `source_read_options` garde la trace (audit) ;
+- tests : `tests/unit/test_source_preview.py`.
+Front : bouton « Aperçu » par source ; pour un CSV, choix du séparateur (« Détecté (…) » par défaut) et de l'encodage ;
+avertissement « une seule colonne » ; après validation d'un CSV, l'aperçu est lu en silence et, si le séparateur détecté
+diffère de celui du contrôle, il est retenu pour ce lancement avec un message visible. Reporte route, service, schémas
+et `source_options` dans MON back (socle commun : lancement et ingestion), avec les tests ; montre-moi le diff.
+
+**Colonne « Description » des règles (onglet Résultats).** Juste à droite de « Règle » : la description rédigée de la
+règle (chaîne ou `{fr, en}`, dans la langue de l'écran), sinon une phrase écrite à partir des conditions, en français
+et en anglais (`control-detail/rule-text.ts`, testé). Back : `Rule.description` facultatif dans `control_params.py`
+(chaîne ou `{fr, en}`, ≤ 2000) — sans lui, une règle décrite était refusée (`extra="forbid"`) — et
+`RuleSummary.description` renvoyé par `rules-summary` ; test `tests/unit/test_rule_description.py`. À reporter dans
+mon back de la même façon. Les règles de démonstration ont leurs descriptions en français et en anglais.
+Même tableau, colonnes renommées pour le métier : « Statut » devient « Résultat » (En échec / Avertissement /
+Conforme, résultat de la dernière exécution), « Attendu » devient « Gravité » (Bloquante / Observation, réglage de la
+règle) ; nouvelle colonne « Condition » : ce qui déclenche la règle, en mots (`ruleCondition` de `rule-text.ts`, à
+défaut `expected_value` du serveur). Ordre : Règle, Description, Condition, Gravité, Résultat, Lignes KO, % KO, KURE.
+Rien côté back pour ces colonnes.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

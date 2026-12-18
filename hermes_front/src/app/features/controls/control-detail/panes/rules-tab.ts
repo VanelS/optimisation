@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
-import { Observable } from 'rxjs';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { Observable, map } from 'rxjs';
 import { Api } from '../../../../core/api';
 import { CategorizationRule } from '../../../../core/categorization-expression';
 import { ControlVersionResponse } from '../../../../core/models';
@@ -18,6 +19,7 @@ import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { JudgeRule, describeConditions, isRuleEnabled, ruleConditions, ruleMode } from '../control-definition';
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { ControlDetailStore } from '../control-detail.store';
+import { writtenDescription } from '../rule-text';
 import { errorDetail } from './pane-utils';
 import { SettingsPane } from './settings-pane';
 
@@ -48,11 +50,15 @@ export class RulesTab {
   protected readonly store = inject(ControlDetailStore);
   private readonly api = inject(Api);
   private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly lang = toSignal(this.translate.onLangChange.pipe(map((e) => e.lang)), {
+    initialValue: this.translate.getCurrentLang() ?? 'fr',
+  });
 
   protected readonly mode = ruleMode;
   protected readonly conditionCount = (r: JudgeRule) => ruleConditions(r).length;
   protected readonly enabled = isRuleEnabled;
-  protected readonly describe = (r: JudgeRule) => r.description ?? describeConditions(r);
+  protected readonly describe = (r: JudgeRule) => writtenDescription(r.description, this.lang()) ?? describeConditions(r);
 
   protected readonly subTab = signal<SubTab>(this.store.isCategorization() ? 'categorization' : 'analysis');
   protected readonly pending = signal<PendingChange | null>(null);

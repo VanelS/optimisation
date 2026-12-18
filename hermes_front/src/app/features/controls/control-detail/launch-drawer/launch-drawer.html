@@ -53,6 +53,105 @@
     </div>
 
     <h3 class="eyebrow">{{ 'CONTROLS.LAUNCH.SOURCES' | translate }}</h3>
+
+    @if (sources().length > 1) {
+      @if (bulk(); as rows) {
+        <section class="match" aria-labelledby="match-title">
+          <div class="match-head">
+            <h4 id="match-title">{{ 'CONTROLS.LAUNCH.MATCH_TITLE' | translate: { count: rows.length } }}</h4>
+            <p class="muted small">{{ 'CONTROLS.LAUNCH.MATCH_HINT' | translate }}</p>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <caption class="sr-only">{{ 'CONTROLS.LAUNCH.MATCH_TITLE' | translate: { count: rows.length } }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'CONTROLS.LAUNCH.MATCH_FILE' | translate }}</th>
+                  <th scope="col">{{ 'CONTROLS.LAUNCH.MATCH_SOURCE' | translate }}</th>
+                  <th scope="col">{{ 'CONTROLS.LAUNCH.MATCH_STATE' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rows; track r.file) {
+                  <tr [class.off]="r.match.unsupported || !r.source">
+                    <td class="file-cell">
+                      <span class="truncate" [title]="r.file.name">{{ r.file.name }}</span>
+                      <span class="muted small">{{ r.file.size | hBytes }}</span>
+                    </td>
+                    <td>
+                      @if (r.match.unsupported) {
+                        <span class="muted small">{{ 'CONTROLS.LAUNCH.MATCH_UNSUPPORTED' | translate }}</span>
+                      } @else {
+                        <select
+                          class="input input-sm"
+                          [attr.aria-label]="'CONTROLS.LAUNCH.MATCH_SOURCE_FOR' | translate: { name: r.file.name }"
+                          (change)="setBulkSource(r.file, $any($event.target).value)"
+                        >
+                          <option value="" [selected]="!r.source">{{ 'CONTROLS.LAUNCH.MATCH_IGNORE' | translate }}</option>
+                          @for (src of sources(); track src.name) {
+                            <option [value]="src.name" [selected]="r.source === src.name">{{ src.name | formatSource }}</option>
+                          }
+                        </select>
+                      }
+                    </td>
+                    <td>
+                      @if (r.match.unsupported) {
+                        <span class="chip">{{ 'CONTROLS.LAUNCH.MATCH_SKIPPED' | translate }}</span>
+                      } @else if (!r.source) {
+                        <span class="chip">{{ 'CONTROLS.LAUNCH.MATCH_NONE' | translate }}</span>
+                      } @else if (r.manual) {
+                        <span class="chip chip-violet">{{ 'CONTROLS.LAUNCH.MATCH_MANUAL' | translate }}</span>
+                      } @else if (r.match.confidence === 'sure') {
+                        <span class="chip chip-ok">{{ 'CONTROLS.LAUNCH.MATCH_SURE' | translate }}</span>
+                      } @else {
+                        <span class="chip chip-warn">{{ 'CONTROLS.LAUNCH.MATCH_CHECK' | translate }}</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (bulkMissing().length) {
+            <p class="panel-warn small">{{ 'CONTROLS.LAUNCH.MATCH_MISSING' | translate: { list: bulkMissing().join(', ') } }}</p>
+          }
+          <div class="row">
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="bulk.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button type="button" class="btn btn-sm btn-primary" [disabled]="!bulkReady().length" (click)="confirmBulk()">
+              <hermes-icon name="upload" [size]="14" />
+              {{ 'CONTROLS.LAUNCH.MATCH_IMPORT' | translate: { count: bulkReady().length } }}
+            </button>
+          </div>
+        </section>
+      } @else {
+        <section
+          class="bulk"
+          [class.over]="bulkOver()"
+          (dragover)="onBulkDragOver($event)"
+          (dragleave)="bulkOver.set(false)"
+          (drop)="onBulkDrop($event)"
+          [attr.aria-label]="'CONTROLS.LAUNCH.BULK_TITLE' | translate"
+        >
+          <hermes-icon name="folder" [size]="20" />
+          <div class="bulk-text">
+            <strong>{{ 'CONTROLS.LAUNCH.BULK_TITLE' | translate }}</strong>
+            <span class="muted small">{{ 'CONTROLS.LAUNCH.BULK_HINT' | translate }}</span>
+          </div>
+          <div class="bulk-actions">
+            <label class="btn btn-sm">
+              <input class="sr-only" type="file" multiple [accept]="accept" (change)="onBulkPick($event)" />
+              {{ 'CONTROLS.LAUNCH.PICK_FILES' | translate }}
+            </label>
+            <label class="btn btn-sm">
+              <input class="sr-only" type="file" webkitdirectory multiple (change)="onBulkPick($event)" />
+              {{ 'CONTROLS.LAUNCH.PICK_FOLDER' | translate }}
+            </label>
+          </div>
+        </section>
+      }
+    }
+
     @for (src of sources(); track src.name) {
       @let slot = slots()[src.name];
       <section class="source" [attr.aria-label]="src.name">
@@ -87,6 +186,17 @@
               }
             }
             <span class="spacer"></span>
+            @if (slot.filename && (slot.state === 'ok' || slot.state === 'invalid')) {
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                [attr.aria-expanded]="!!slot.previewOpen"
+                (click)="togglePreview(src.name)"
+              >
+                <hermes-icon name="eye" [size]="14" />
+                {{ (slot.previewOpen ? 'CONTROLS.LAUNCH.PREVIEW_HIDE' : 'CONTROLS.LAUNCH.PREVIEW') | translate }}
+              </button>
+            }
             <button
               type="button"
               class="btn btn-ghost btn-icon btn-sm"
@@ -119,6 +229,79 @@
           }
           @if (slot.error) {
             <p class="panel-error" role="alert">{{ slot.error | translate }}</p>
+          }
+          @if (slot.options?.separator; as used) {
+            <p class="panel-warn small sep-note">
+              <hermes-icon name="info" [size]="13" />
+              {{
+                'CONTROLS.LAUNCH.SEP_OVERRIDE'
+                  | translate: { used: (separatorName(used) | translate), declared: (separatorName(slot.preview?.declared_separator) | translate) }
+              }}
+            </p>
+          }
+          @if (slot.previewOpen) {
+            <div class="preview">
+              @if (slot.preview?.mode === 'csv') {
+                <div class="preview-options">
+                  <label class="field">
+                    <span>{{ 'CONTROLS.LAUNCH.SEPARATOR' | translate }}</span>
+                    <select class="input input-sm" (change)="setSeparator(src.name, $any($event.target).value)">
+                      <option value="" [selected]="!slot.separator">
+                        {{ 'CONTROLS.LAUNCH.SEP_AUTO' | translate: { sep: (separatorName(slot.preview?.detected_separator) | translate) } }}
+                      </option>
+                      @for (sep of separators; track sep) {
+                        <option [value]="sep" [selected]="slot.separator === sep">{{ separatorName(sep) | translate }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>{{ 'CONTROLS.LAUNCH.ENCODING' | translate }}</span>
+                    <select class="input input-sm" (change)="setEncoding(src.name, $any($event.target).value)">
+                      <option value="" [selected]="!slot.encoding">{{ 'CONTROLS.LAUNCH.ENCODING_DECLARED' | translate }}</option>
+                      @for (enc of encodings; track enc) {
+                        <option [value]="enc" [selected]="slot.encoding === enc">{{ enc }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+              }
+              @if (slot.previewLoading) {
+                <app-spinner [label]="'COMMON.LOADING' | translate" />
+              } @else if (slot.previewError) {
+                <p class="panel-error" role="alert">{{ slot.previewError | translate }}</p>
+              } @else if (slot.preview; as p) {
+                <p class="muted small preview-caption">
+                  @if (p.sheet) {
+                    {{ 'CONTROLS.LAUNCH.PREVIEW_SHEET' | translate: { sheet: p.sheet } }} ·
+                  }
+                  {{ 'CONTROLS.LAUNCH.PREVIEW_ROWS' | translate: { rows: p.rows.length, cols: p.columns.length } }}
+                </p>
+                @if (p.mode === 'csv' && p.columns.length < 2) {
+                  <p class="panel-warn small">{{ 'CONTROLS.LAUNCH.ONE_COLUMN' | translate }}</p>
+                }
+                <div class="table-wrap preview-table">
+                  <table class="table">
+                    <caption class="sr-only">{{ 'CONTROLS.LAUNCH.PREVIEW' | translate }} — {{ slot.label }}</caption>
+                    <thead>
+                      <tr>
+                        @for (c of p.columns; track $index) {
+                          <th scope="col">{{ c }}</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of p.rows; track $index) {
+                        <tr>
+                          @for (cell of row; track $index) {
+                            <td [class.empty-cell]="cell == null">{{ cell ?? '—' }}</td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
           }
           @if (src.name === mappingSource && slot.state === 'invalid' && slot.filename) {
             <app-mapping-correction-panel

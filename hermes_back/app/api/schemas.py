@@ -29,6 +29,10 @@ class HealthResponse(Body):
     mlflow_traces: bool
     mlflow_tracking_uri: str
     warnings: list[str] = Field(default_factory=list)
+class SourceReadOptions(Body):
+    """Lecture d'une source CSV choisie au lancement (aperçu du fichier) ; None garde la valeur du contrôle."""
+    separator: Literal[",", ";", "\t", "|"] | None = None
+    encoding: Literal["utf-8", "utf-8-sig", "latin-1", "cp1252"] | None = None
 class ExecutionRequest(Body):
     """Corps de `POST /api/controls/{id}/executions`.
     Le mapping des sources est OBLIGATOIRE et refusé en 422 si les clés ne
@@ -47,6 +51,8 @@ class ExecutionRequest(Body):
         default=None,
         description="Clé de période de l'occurrence (ex. 2026-09, 2026-W41).",
     )
+    source_options: dict[Identifier, SourceReadOptions] = Field(default_factory=dict)
+    """Séparateur ou encodage choisis pour une source ; tracés dans l'historique du run."""
 class ExecutionAccepted(Body):
     """Réponse 202 : un accusé, jamais un résultat."""
     run_id: str
@@ -196,6 +202,25 @@ class ValidateSourceRequest(Body):
     filename: str
     version: str | None = Field(default=None, pattern=r"^v\d{3}$")
     rules_source: Literal["mapping", "inline"] | None = None
+class PreviewSourceRequest(Body):
+    """Corps de `POST /api/controls/{id}/preview-source` : premières lignes d'un fichier déjà uploadé."""
+    source_name: str
+    filename: str
+    version: str | None = Field(default=None, pattern=r"^v\d{3}$")
+    separator: Literal[",", ";", "\t", "|"] | None = None
+    """CSV : None = séparateur détecté, à défaut celui déclaré par la source."""
+    encoding: Literal["utf-8", "utf-8-sig", "latin-1", "cp1252"] | None = None
+class SourcePreviewResponse(Body):
+    """Ce que l'ingestion lira : colonnes et premières lignes, en texte brut."""
+    mode: Literal["csv", "xlsx", "dset"]
+    columns: list[str]
+    rows: list[list[str | None]]
+    truncated: bool = False
+    sheet: str | None = None
+    separator: str | None = None
+    detected_separator: str | None = None
+    declared_separator: str | None = None
+    encoding: str | None = None
 class RerunSourceChoice(Body):
     """One explicit selection; filename is an upload reference, never a historical override."""
     action: Literal["reuse", "replace", "remove"]
@@ -276,6 +301,8 @@ class RuleSummary(Body):
     """Libellé humain de la condition attendue."""
     current_value: str | None = None
     """Valeur constatée la plus fréquente parmi les lignes KO."""
+    description: str | dict[str, str] | None = None
+    """Description rédigée de la règle (chaîne, ou {"fr": …, "en": …}), lue dans la version exécutée."""
 class ControlCreateRequest(Body):
     """`POST /api/controls` — le document complet, sans son numéro de version.
     `version` n'est PAS accepté : il est dérivé du nom de fichier écrit par le
@@ -345,6 +372,7 @@ class DryRunRequest(Body):
     version: str | None = None
     sample_rows: int = Field(default=50, ge=1, le=1000)
     rules_source: Literal["mapping", "inline"] | None = None
+    source_options: dict[Identifier, SourceReadOptions] = Field(default_factory=dict)
 class DryRunResponse(Body):
     """Ce qu'un dry-run apprend : les colonnes vues, et les manquantes.
     Ces deux vérifications ne peuvent PAS se faire au build : elles exigent la

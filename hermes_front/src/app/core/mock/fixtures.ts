@@ -36,7 +36,8 @@ export interface MockJudgeRule {
   enabled: boolean;
   all_of?: { column: string; op: string; value?: unknown; other_column?: string }[];
   any_of?: { column: string; op: string; value?: unknown; other_column?: string }[];
-  description: string;
+  /** What the rule does, in words, per UI language (Rule.description of the back). */
+  description: { fr: string; en: string };
 }
 
 /**
@@ -49,7 +50,10 @@ export const MOCK_OD_RULES: MockJudgeRule[] = [
     status: 'ko',
     enabled: true,
     all_of: [{ column: 'Section_T_NT', op: 'ne', value: 'T' }],
-    description: 'Triggers an anomaly when the section is not marked T (treated) in the perimeters, or is Missing.',
+    description: {
+      fr: 'Signale une écriture dont la section n’est pas marquée « T » (traitée) dans les périmètres, ou dont la section est introuvable (« Missing »).',
+      en: 'Flags an entry whose section is not marked "T" (treated) in the perimeters, or whose section cannot be found ("Missing").',
+    },
   },
   {
     name: 'pci_not_standard',
@@ -60,46 +64,63 @@ export const MOCK_OD_RULES: MockJudgeRule[] = [
       { column: 'Is_PCI_Excluded', op: 'eq', value: 'Missing' },
       { column: 'Account_Typology', op: 'ne', value: 'STANDARD' },
     ],
-    description:
-      'Triggers an anomaly when the account has no PCI classification, no PCI exclusion status, or a typology other than STANDARD.',
+    description: {
+      fr: 'Signale une écriture dont le compte n’a pas de classification PCI, pas de statut d’exclusion PCI, ou une typologie autre que STANDARD.',
+      en: 'Flags an entry whose account has no PCI classification, no PCI exclusion status, or a typology other than STANDARD.',
+    },
   },
   {
     name: 'entry_type_missing',
     status: 'ko',
     enabled: true,
     all_of: [{ column: 'Entry_Type', op: 'eq', value: 'Missing' }],
-    description: 'Triggers an anomaly when the entry type cannot be derived from the writing typology.',
+    description: {
+      fr: 'Signale une écriture dont le type (manuelle, automatique…) ne peut pas être déduit de sa typologie d’écriture.',
+      en: 'Flags an entry whose type (manual, automatic…) cannot be derived from its writing typology.',
+    },
   },
   {
     name: 'department_missing',
     status: 'ko',
     enabled: true,
     all_of: [{ column: 'Department', op: 'eq', value: 'Missing' }],
-    description: 'Triggers an anomaly when the entry author is not found in the directory, so no department is known.',
+    description: {
+      fr: 'Signale une écriture dont l’auteur est introuvable dans l’annuaire : son département est donc inconnu.',
+      en: 'Flags an entry whose author is not found in the directory, so their department is unknown.',
+    },
   },
   {
     name: 'bu_missing',
     status: 'ko',
     enabled: true,
     all_of: [{ column: 'BU3_BU5_ShortName', op: 'eq', value: 'Missing' }],
-    description: 'Triggers an anomaly when no BU3 / BU5 business unit is found for the section.',
+    description: {
+      fr: 'Signale une écriture dont la section n’a pas de BU3 / BU5 (unité métier) dans les périmètres.',
+      en: 'Flags an entry whose section has no BU3 / BU5 business unit in the perimeters.',
+    },
   },
   {
     name: 'app_description_missing',
     status: 'ko',
     enabled: true,
     all_of: [{ column: 'Management_Application_Description', op: 'eq', value: 'Missing' }],
-    description: 'Triggers an anomaly when the management application has no description in mapping_app_description.',
+    description: {
+      fr: 'Signale une écriture dont l’application de gestion n’a pas de description dans le mapping des applications.',
+      en: 'Flags an entry whose management application has no description in the application mapping.',
+    },
   },
   {
     name: 'operator_is_validator',
     status: 'ko',
     enabled: true,
     any_of: [
-      { column: 'Validator_ID', op: 'eq', other_column: 'Operator_ID' },
+      { column: 'Validator_ID', op: 'col_eq', other_column: 'Operator_ID' },
       { column: 'Validator_ID', op: 'is_null' },
     ],
-    description: 'Triggers an anomaly when the entry was validated by its own operator, or has no validator (four-eyes principle).',
+    description: {
+      fr: 'Signale une écriture validée par la personne qui l’a saisie, ou sans validateur : le principe des quatre yeux n’est pas respecté.',
+      en: 'Flags an entry validated by the person who entered it, or with no validator: the four-eyes principle is not met.',
+    },
   },
 ];
 
