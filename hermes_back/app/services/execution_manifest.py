@@ -216,7 +216,8 @@ def prepare_execution_params(
     if not app_config.settings.categorization_ai_enabled:
         # Interrupteur global : gelé dans les options du run, donc rejoué à l'identique par un replay.
         options["enable_ai_fallback"] = False
-    choice = rules_source if rules_source is not None else options.get("rules_source", "mapping")
+    # Default: the rules stored in the application (champion). The mapping file is imported on the rules page.
+    choice = rules_source if rules_source is not None else options.get("rules_source", "inline")
     if choice not in ("mapping", "inline"):
         raise ValueError("rules_source must be mapping or inline")
     options["rules_source"] = choice

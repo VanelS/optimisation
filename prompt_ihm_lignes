@@ -47,11 +47,14 @@ A  hermes_back/app/main_pipeline_control/optional_sources.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
+A  hermes_back/app/services/categorization_rules_import.py
+M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
+A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_optional_directories.py
@@ -89,9 +92,15 @@ M  hermes_front/src/app/features/controls/control-detail/panes/main-tab.ts
 M  hermes_front/src/app/features/controls/control-detail/panes/panes.scss
 M  hermes_front/src/app/features/controls/control-detail/panes/results-tab.html
 M  hermes_front/src/app/features/controls/control-detail/panes/results-tab.ts
+M  hermes_front/src/app/features/controls/control-detail/panes/rules-tab.html
 M  hermes_front/src/app/features/controls/control-detail/panes/rules-tab.ts
 A  hermes_front/src/app/features/controls/control-detail/rule-text.spec.ts
 A  hermes_front/src/app/features/controls/control-detail/rule-text.ts
+A  hermes_front/src/app/features/controls/control-detail/rules-import/mapping-import.html
+A  hermes_front/src/app/features/controls/control-detail/rules-import/mapping-import.scss
+A  hermes_front/src/app/features/controls/control-detail/rules-import/mapping-import.ts
+A  hermes_front/src/app/features/controls/control-detail/rules-import/rules-import-api.spec.ts
+A  hermes_front/src/app/features/controls/control-detail/rules-import/rules-import-api.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/bulk-by-filter.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.spec.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.ts
@@ -404,6 +413,42 @@ nom « dossier/fichier.csv » ; le back refuse ce nom (422, « caractères non a
 5 Mo passaient, car l'envoi par morceaux donne déjà le nom seul. Correction front uniquement, dans `core/api.ts`,
 `uploadInput` : `form.append('file', file, file.name)`. Test : `Api.uploadInput` dans `core/api.spec.ts`. Rien à
 changer dans mon back : il a raison de refuser un nom avec un chemin.
+
+## 3 quater. Règles de catégorisation dans l'application (lot du 2026-12-18)
+
+Changement demandé : on n'uploade plus les règles pour une exécution, on les uploade dans l'application. Le fichier de
+mapping (le fichier de règles) s'importe dans l'onglet Règles du contrôle `manual_entries_categorization` ; il devient
+une nouvelle version dont les règles sont inline ; chaque exécution utilise les règles de la version championne.
+
+Back (à reporter dans MON back, règle de fusion de la section 1) :
+- Nouveau service `app/services/categorization_rules_import.py` : `compile_mapping_file` lit le fichier exactement
+  comme une exécution « mapping » (`read_mapping_source` puis `compile_mapping`, strict) avec la déclaration de la source
+  `mapping_categorization` de la championne ; `diff_rules` compare à la championne par `rule_id` (ligne du mapping) ;
+  `imported_definition` met les règles dans `data_transformation.params.categorization_rules`, `rules_source: "inline"`.
+- `app/api/schemas.py` : `ImportCategorizationMappingRequest` (`filename`, `rules_digest`, `make_champion`) et
+  `CategorizationImportPreview`.
+- `app/api/controls.py` : `POST /controls/{id}/categorization-rules/import/preview` (rien n'est enregistré : règles,
+  écart, empreinte `rules_digest`) et `POST /controls/{id}/categorization-rules/import` (nouvelle version ; 409 si le
+  fichier ne donne plus l'empreinte de l'aperçu ; 403 si `make_champion` sans rôle manager ou admin ; événement
+  d'historique `categorization_rules_imported` avec fichier, empreinte et comptes). Une formule invalide donne un 422
+  dont le `detail` est `{message, diagnostics}` avec la cellule. `_save` prend en plus `description` et `metadata`,
+  facultatifs (comportement inchangé par défaut).
+- `app/services/execution_manifest.py`, `prepare_execution_params` : sans choix explicite, une exécution prend
+  `inline` (les règles de l'application) au lieu de `mapping`. L'API accepte toujours `rules_source: "mapping"`
+  (rétro-compatibilité, rejeu des anciennes exécutions).
+- Test : `tests/unit/test_categorization_rules_import.py` (12 tests).
+
+Front (de la branche) :
+- `features/controls/control-detail/rules-import/` : `MappingImport` (dépôt du fichier, aperçu avec l'écart ligne par
+  ligne et la liste des règles, enregistrement, promotion réservée aux managers et admins, retour à la championne
+  précédente) et `RulesImportApi`. Placé en tête du sous-onglet « Règles de catégorisation » (`rules-tab`).
+- Écran de lancement : plus de choix « Fichier de mapping / inline », plus de fichier de mapping demandé ; un encart
+  donne le nombre de règles de la version, et bloque le lancement si la version n'a pas encore de règles.
+- Démo (`mock-controls.ts`) : routes d'aperçu et d'import. Libellés `CONTROLS.RULES_IMPORT.*` et
+  `CONTROLS.LAUNCH.APP_RULES*` (les clés `LAUNCH.RULES_SOURCE`, `RULES_MAPPING`, `RULES_INLINE` sont retirées).
+
+À me signaler : si ma championne réelle n'a pas encore de `categorization_rules`, le lancement est bloqué tant que le
+fichier de mapping n'a pas été importé une première fois dans l'onglet Règles.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

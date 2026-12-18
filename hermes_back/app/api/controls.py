@@ -23,6 +23,7 @@ from app.api.mapping_assistance import register_mapping_routes
 from app.api.schemas import (
     CategorizationDryRunStats,
     CategorizationExpressionCondition,
+    CategorizationImportPreview,
     CategorizationRule,
     CategorizationRuleActivityRequest,
     CategorizationRuleActivityResponse,
@@ -37,6 +38,7 @@ from app.api.schemas import (
     ExecutionRequest,
     HistoryEventResponse,
     HistoryResponse,
+    ImportCategorizationMappingRequest,
     PreviewSourceRequest,
     ReferenceTablesPreview,
     ReferenceTablesResponse,
@@ -66,14 +68,14 @@ from app.core.utils_io import InvalidIdentifierError, PathOutsideScopeError, con
 from app.infrastructure.activity_decorator import log_action
 from app.infrastructure.activity_logger import LogAction
 from app.main_pipeline_control.graph.builder import FeatureNotInV1Error, InvalidDefinitionError, validate_static
-from app.main_pipeline_control.models.control_params import ControlParams
+from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
 from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS, covered_sources
 from app.main_pipeline_control.optional_sources import optional_by_design
 from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, SourceMappingError, check_sources, confine_sources
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
 from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import validate_expression
-from app.services import reference_tables, source_preview
+from app.services import categorization_rules_import, reference_tables, source_preview
 from app.services.auth.security import Role, get_current_user
 from app.services.execution_manifest import (
     CONTROL_ID,
@@ -312,7 +314,15 @@ def create_version(
 
 
 def _save(
-    ctx: AppContext, control_id: str, definition: dict[str, Any], *, make_champion: bool, user: dict, action: str = "version_created"
+    ctx: AppContext,
+    control_id: str,
+    definition: dict[str, Any],
+    *,
+    make_champion: bool,
+    user: dict,
+    action: str = "version_created",
+    description: str = "Version de contrôle créée",
+    metadata: dict[str, Any] | None = None,
 ) -> ControlVersionResponse:
     logger.debug("_save  control_id=%s  make_champion=%s", control_id, make_champion)
     try:
@@ -328,11 +338,12 @@ def _save(
         conn,
         control_id=control_id,
         action_type=action,
-        description="Version de contrôle créée",
+        description=description,
         result="succeeded",
         user=user,
         operation_id=f"{control_id}:{created.version}:{action}",
         control_version=created.version,
+        metadata=metadata,
     )
     conn.commit()
     return ControlVersionResponse(
@@ -1593,6 +1604,105 @@ def get_categorization_rule_activity(
         "rules_source": "inline",
         "choice_origin": "draft_preview",
     }
+
+
+def _compile_categorization_import(
+    ctx: AppContext, control_id: str, payload: ImportCategorizationMappingRequest
+) -> tuple[str | None, dict[str, Any], dict[str, Any]]:
+    """Champion, its document, and the rules of the uploaded mapping read with the champion's reading settings."""
+    if control_id != CONTROL_ID:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Seul le contrôle de catégorisation importe un fichier de mapping.",
+        )
+    doc = _read_champion_doc(ctx, control_id)
+    try:
+        path = confine(ctx.inputs_root, payload.filename)
+    except (PathOutsideScopeError, InvalidIdentifierError) as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Nom de fichier {payload.filename!r} invalide.") from error
+    if not path.is_file():
+        raise _not_found(FileNotFoundError(f"Fichier {payload.filename!r} introuvable dans data/inputs/."))
+    declared = ((doc.get("data_ingestion") or {}).get("sources") or {}).get(MAPPING_SOURCE)
+    source = SourceParams.model_validate(declared) if declared else categorization_rules_import.default_mapping_source(path)
+    try:
+        compiled = categorization_rules_import.compile_mapping_file(path, source)
+    except categorization_rules_import.MappingImportError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail={"message": str(error), "diagnostics": error.diagnostics}
+        ) from error
+    except (TypeError, ValueError) as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    return control_store.champion_version(ctx.controls_root, control_id), doc, compiled
+
+
+@router.post(
+    "/{control_id}/categorization-rules/import/preview",
+    response_model=CategorizationImportPreview,
+    status_code=status.HTTP_200_OK,
+)
+def preview_categorization_import(
+    control_id: str, payload: ImportCategorizationMappingRequest, ctx: Context
+) -> CategorizationImportPreview:
+    """Rules of an uploaded mapping file and their difference with the champion. Saves nothing."""
+    champion, doc, compiled = _compile_categorization_import(ctx, control_id, payload)
+    return CategorizationImportPreview(
+        filename=payload.filename,
+        champion=champion,
+        rule_count=len(compiled["rules"]),
+        rules_digest=compiled["rules_digest"],
+        rules=compiled["rules"],
+        diff=categorization_rules_import.diff_rules(_get_cat_rules(doc), compiled["rules"]),
+        macro_categories=compiled["macro_categories"],
+        criteria_columns=compiled["criteria_columns"],
+    )
+
+
+@router.post(
+    "/{control_id}/categorization-rules/import",
+    response_model=ControlVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def import_categorization_rules(
+    control_id: str,
+    payload: ImportCategorizationMappingRequest,
+    ctx: Context,
+    user: Annotated[dict, Depends(get_current_user)],
+) -> ControlVersionResponse:
+    """The rules of the mapping file become a new version (inline rules); runs use the champion's rules.
+
+    The rules saved are the ones of the preview (`rules_digest`), compiled again from the file on the server.
+    Promoting them is reserved to managers and administrators.
+    """
+    if payload.make_champion and getattr(user, "role", None) not in (Role.manager, Role.admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un manager ou un administrateur peut promouvoir les règles importées.",
+        )
+    champion, doc, compiled = _compile_categorization_import(ctx, control_id, payload)
+    if payload.rules_digest != compiled["rules_digest"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le fichier ne donne plus les règles de l'aperçu : relancez l'aperçu avant d'importer.",
+        )
+    diff = categorization_rules_import.diff_rules(_get_cat_rules(doc), compiled["rules"])
+    return _save(
+        ctx,
+        control_id,
+        categorization_rules_import.imported_definition(doc, compiled["rules"]),
+        make_champion=payload.make_champion,
+        user=user,
+        action="categorization_rules_imported",
+        description=f"Règles de catégorisation importées depuis {payload.filename}",
+        metadata={
+            "filename": payload.filename,
+            "rules_digest": compiled["rules_digest"],
+            "rule_count": len(compiled["rules"]),
+            "previous_champion": champion,
+            "added": len(diff["added"]),
+            "changed": len(diff["changed"]),
+            "removed": len(diff["removed"]),
+        },
+    )
 
 
 @router.post(

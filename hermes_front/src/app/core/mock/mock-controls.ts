@@ -302,6 +302,51 @@ function withCatRules(doc: Json, rules: Json[]): Json {
   return next;
 }
 
+// ---------------------------------------------------------------- mapping import (Rules tab)
+
+const outcome = (r: Json) => ({
+  macro_category: r['macro_category'],
+  submacro_category: r['submacro_category'],
+  enabled: r['enabled'] !== false,
+});
+
+/**
+ * Rules "compiled" from an uploaded mapping file: the demo cannot read the workbook, so it derives a plausible
+ * next mapping from the champion (one rule changed, one removed, two added), the same for the same champion.
+ */
+function importedMapping(doc: Json): { rules: Json[]; digest: string } {
+  const current = catRulesOf(doc);
+  const next = Math.max(0, ...current.map((r) => Number(r['rule_id']))) + 1;
+  const rules: Json[] = current
+    .filter((r) => r['rule_id'] !== 8)
+    .map((r) => (r['rule_id'] === 3 ? { ...structuredClone(r), submacro_category: 'FX revaluation & hedging' } : structuredClone(r)));
+  rules.push(
+    catRule(next, 'CRS', 'Cash pooling', [{ column: 'journal', op: 'eq', value: 'POOL' }]),
+    catRule(next + 1, 'PNL', 'Bank fees', [{ column: 'account', op: 'starts_with', value: '627' }]),
+  );
+  return { rules, digest: hex(JSON.stringify(rules), 32) };
+}
+
+function rulesDiff(current: Json[], proposed: Json[]): Json {
+  const before = new Map(current.map((r) => [Number(r['rule_id']), r]));
+  const after = new Map(proposed.map((r) => [Number(r['rule_id']), r]));
+  const added = [...after.keys()].filter((id) => !before.has(id)).sort((a, b) => a - b);
+  const removed = [...before.keys()].filter((id) => !after.has(id)).sort((a, b) => a - b);
+  const common = [...after.keys()].filter((id) => before.has(id)).sort((a, b) => a - b);
+  const changed = common.filter((id) => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id)));
+  return {
+    added,
+    changed,
+    removed,
+    unchanged: common.length - changed.length,
+    details: [
+      ...changed.map((id) => ({ rule_id: id, kind: 'changed', before: outcome(before.get(id)!), after: outcome(after.get(id)!) })),
+      ...added.map((id) => ({ rule_id: id, kind: 'added', before: null, after: outcome(after.get(id)!) })),
+      ...removed.map((id) => ({ rule_id: id, kind: 'removed', before: outcome(before.get(id)!), after: null })),
+    ],
+  };
+}
+
 // ---------------------------------------------------------------- categorization activity
 
 const OD_COLUMNS = ['entry_id', 'account', 'journal', 'label', 'counterparty', 'entity', 'amount_eur', 'user_department', 'currency'];
@@ -958,6 +1003,52 @@ export const controlsMocks: MockRoute[] = [
       if (!run) return fail(404, 'No succeeded execution to preview the rules on');
       const draft = Array.isArray(body['rules']);
       return ruleActivity(draft ? (body['rules'] as Json[]) : catRulesOf(championDoc(c) ?? {}), run.run_id, draft);
+    }),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/import\/preview$/,
+    handle: withControl((c, { body }) => {
+      if (c.control_id !== CATEGORIZATION) return fail(422, 'Seul le contrôle de catégorisation importe un fichier de mapping.');
+      const doc = championDoc(c);
+      if (!doc) return fail(422, "Ce contrôle n'a pas de version champion.");
+      const filename = String(body['filename'] ?? '');
+      if (/formule|broken/i.test(filename))
+        return fail(422, {
+          message: '2 formule(s) du mapping ne se compilent pas.',
+          diagnostics: [
+            { sheet: 'Mapping_Categorization_Formula', row: 14, cell: 'B14', formula_type: 'macro', kind: 'syntax', position: 31, message: 'Parenthèse fermante attendue' },
+            { sheet: 'Mapping_Categorization_Formula', row: 27, cell: 'C27', formula_type: 'submacro', kind: 'unknown_function', position: 3, message: 'Fonction inconnue : iff' },
+          ],
+        });
+      const { rules, digest } = importedMapping(doc);
+      return {
+        filename,
+        champion: c.champion,
+        rule_count: rules.length,
+        rules_digest: digest,
+        rules,
+        diff: rulesDiff(catRulesOf(doc), rules),
+        macro_categories: [...new Set(rules.map((r) => String(r['macro_category'])))].sort(),
+        criteria_columns: [],
+      };
+    }),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/import$/,
+    handle: withControl((c, { body }) => {
+      if (c.control_id !== CATEGORIZATION) return fail(422, 'Seul le contrôle de catégorisation importe un fichier de mapping.');
+      const doc = championDoc(c);
+      if (!doc) return fail(422, "Ce contrôle n'a pas de version champion.");
+      const { rules, digest } = importedMapping(doc);
+      if (body['rules_digest'] !== digest)
+        return fail(409, "Le fichier ne donne plus les règles de l'aperçu : relancez l'aperçu avant d'importer.");
+      if (body['make_champion'] && !['manager', 'admin'].includes(String(MOCK_USER.role)))
+        return fail(403, 'Seul un manager ou un administrateur peut promouvoir les règles importées.');
+      const next = withCatRules(doc, rules);
+      ((next['data_transformation'] as Json)['params'] as Json)['rules_source'] = 'inline';
+      return saveVersion(c, next, !!body['make_champion']);
     }),
   },
   {

@@ -97,7 +97,14 @@ export class LaunchDrawerComponent {
   protected readonly control = computed(() => this.store.control()!);
   protected readonly controlId = computed(() => this.control().control_id);
   protected readonly hasRulesSource = computed(() => supportsRulesSource(this.controlId()));
-  protected readonly rulesSource = signal<RulesSource>('mapping');
+  /** Runs use the rules stored in the application; the mapping file is imported on the Rules tab, not here. */
+  protected readonly rulesSource: RulesSource = 'inline';
+  /** Categorization rules of the version to run, when it is the loaded one (the champion): 'missing' blocks the run. */
+  protected readonly appRules = computed<number | 'missing' | null>(() => {
+    if (!this.hasRulesSource() || this.version() !== this.store.definitionVersion()) return null;
+    const rules = this.store.definition()?.data_transformation?.params?.['categorization_rules'];
+    return Array.isArray(rules) ? rules.length : 'missing';
+  });
   /** The selected version when it still exists, else the champion. */
   protected readonly version = computed(() => {
     const selected = this.store.selectedVersion();
@@ -108,7 +115,7 @@ export class LaunchDrawerComponent {
     const c = this.control();
     const optional = new Set(c.optional_source_names ?? []);
     const all = [...new Set([...c.source_names, ...optional])];
-    return executionSourceNames(c.control_id, all, this.rulesSource()).map((name) => ({ name, required: !optional.has(name) }));
+    return executionSourceNames(c.control_id, all, this.rulesSource).map((name) => ({ name, required: !optional.has(name) }));
   });
   protected readonly slots = signal<Record<string, SourceSlot>>({});
   protected readonly dragOver = signal<string | null>(null);
@@ -147,6 +154,7 @@ export class LaunchDrawerComponent {
     const visible = this.sources();
     return (
       !this.busy() &&
+      this.appRules() !== 'missing' &&
       visible.every((s) => !s.required || slots[s.name]?.state === 'ok') &&
       visible.every((s) => !slots[s.name] || slots[s.name].state === 'ok') &&
       Object.keys(this.readySources()).length > 0
@@ -171,9 +179,9 @@ export class LaunchDrawerComponent {
     this.revalidateAll();
   }
 
-  protected setRulesSource(v: RulesSource): void {
-    this.rulesSource.set(v);
-    this.revalidateAll();
+  protected openRulesTab(): void {
+    this.closed.emit();
+    void this.router.navigate(['/controls', this.controlId(), 'regles']);
   }
 
   protected onPick(name: string, event: Event): void {
@@ -369,7 +377,7 @@ export class LaunchDrawerComponent {
       source_name: name,
       filename,
       version: this.version(),
-      rules_source: rulesSourceParam(this.controlId(), this.rulesSource()),
+      rules_source: rulesSourceParam(this.controlId(), this.rulesSource),
     };
   }
 
@@ -403,7 +411,7 @@ export class LaunchDrawerComponent {
 
   private requestBody() {
     const id = this.controlId();
-    const rulesSource = rulesSourceParam(id, this.rulesSource());
+    const rulesSource = rulesSourceParam(id, this.rulesSource);
     const ready = this.readySources();
     const slots = this.slots();
     const options = Object.fromEntries(

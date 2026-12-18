@@ -90,6 +90,12 @@
       }
     }
   } @else if (subTab() === 'categorization') {
+    <hermes-mapping-import
+      [controlId]="store.controlId()"
+      [champion]="store.champion()"
+      (imported)="afterNewVersion($event)"
+      (restored)="afterRestore($event)"
+    />
     @if (catError()) {
       <div class="panel-error row" role="alert">
         <span>{{ 'CONTROLS.CATEGORIZATION_RULES.LOAD_ERROR' | translate }}</span>
