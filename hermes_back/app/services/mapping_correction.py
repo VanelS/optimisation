@@ -16,7 +16,10 @@ MAX_FORMULA_LENGTH = 16_000
 MAX_DIAGNOSTICS = 100
 MAX_ROWS = 100_000
 MAX_CELLS = 1_000_000
-MAX_EXPANDED_BYTES = 32 * 1024 * 1024
+# 500 Mo par fichier, comme les sources d'une execution ; les plafonds de lignes et de cellules restent la vraie borne.
+MAX_MAPPING_BYTES = {".xlsx": 500 * 1024 * 1024, ".csv": 500 * 1024 * 1024}
+# Environ dix fois la taille du fichier une fois decompresse (garde-fou contre les archives piegees).
+MAX_EXPANDED_BYTES = 5000 * 1024 * 1024
 class MappingCorrectionError(ValueError):
     """A mapping is not safely correctable or remains invalid."""
     def __init__(self, message: str, diagnostics: list[dict[str, Any]] | None = None):
@@ -31,8 +34,7 @@ class MappingDocument:
         self.sheet = source.sheet or "Mapping_Categorization_Formula"
         if suffix not in (".csv", ".xlsx"):
             raise MappingCorrectionError("Correction disponible uniquement pour CSV et XLSX sans macros.")
-        limit = (3 if suffix == ".xlsx" else 300) * 1024 * 1024
-        if len(data) > limit:
+        if len(data) > MAX_MAPPING_BYTES[suffix]:
             raise MappingCorrectionError("Mapping trop volumineux.")
         self.rows = self._read_rows()
         if not self.rows or len(self.rows) > MAX_ROWS or sum(len(row) for row in self.rows) > MAX_CELLS:
