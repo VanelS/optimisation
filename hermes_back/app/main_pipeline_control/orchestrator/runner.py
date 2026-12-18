@@ -10,12 +10,12 @@ OpenTelemetry qui rattache les traces au run est stocké par THREAD. Sans propag
 explicite, les traces d'un contrôle exécuté dans un worker partent hors de leur run,
 et le run a l'air tracé sans l'être (§9.1).
 
-Isolation (`HERMES_RUN_ISOLATION`) : en `process` (défaut hors mode développement), chaque
-run calcule dans un processus à part (spawn, un run par processus, `HERMES_RUN_PROCESSES`
-à la fois, 2 par défaut) : un calcul lourd (génération OD, catégorisation) ne ralentit plus
-l'API, et sa mémoire est rendue au système à la fin du run. Tout l'état durable passe déjà
-par la base, donc rien ne change pour l'API. En `thread` (défaut en mode développement :
-tests, débogueur), les runs tournent dans le pool de threads de l'API, comme avant.
+Isolation (`HERMES_RUN_ISOLATION`, config.py) : en `process` (défaut), chaque run calcule
+dans un processus à part (spawn, un run par processus, `HERMES_RUN_PROCESSES` à la fois, 2
+par défaut) : un calcul lourd (génération OD, catégorisation) ne ralentit plus l'API, et sa
+mémoire est rendue au système à la fin du run. Tout l'état durable passe déjà par la base,
+donc rien ne change pour l'API. En `thread` (débogueur), les runs tournent dans le pool de
+threads de l'API, comme avant.
 """
 import json
 import logging
@@ -63,30 +63,17 @@ from app.services.execution_manifest import (
     reconcile_execution_captures,
 )
 from app.services.history_store import append_event
-RUN_ISOLATION_ENV = "HERMES_RUN_ISOLATION"
-RUN_PROCESSES_ENV = "HERMES_RUN_PROCESSES"
-DEFAULT_RUN_PROCESSES = 2
 WORKER_DIED = "Le processus de calcul s'est arrêté brutalement (mémoire insuffisante ?). Relancez l'exécution."
 
 
 def run_isolation() -> str:
-    """`process` (runs in separate processes) or `thread` (in the API process). Default: thread in dev mode only."""
-    raw = os.environ.get(RUN_ISOLATION_ENV, "").strip().lower()
-    if not raw:
-        return "thread" if config.settings.is_dev_mode else "process"
-    if raw not in ("process", "thread"):
-        raise ValueError(f"{RUN_ISOLATION_ENV} doit valoir process ou thread, pas {raw!r}.")
-    return raw
+    """`process` (runs in separate processes, default) or `thread` (in the API process): HERMES_RUN_ISOLATION."""
+    return config.settings.hermes_run_isolation
 
 
 def run_processes() -> int:
-    """How many runs compute at the same time in process isolation (each in its own process)."""
-    raw = os.environ.get(RUN_PROCESSES_ENV, "").strip()
-    if not raw:
-        return DEFAULT_RUN_PROCESSES
-    if not raw.isdigit() or int(raw) < 1:
-        raise ValueError(f"{RUN_PROCESSES_ENV} doit être un entier positif, pas {raw!r}.")
-    return int(raw)
+    """How many runs compute at the same time in process isolation (each in its own process): HERMES_RUN_PROCESSES."""
+    return config.settings.hermes_run_processes
 
 
 def _child_logging() -> None:

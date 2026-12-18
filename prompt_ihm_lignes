@@ -30,6 +30,7 @@ zip. Tu travailles par comparaison de fichiers :
 Fichiers changés par la branche (chemins relatifs à la racine) :
 
 ```
+M  hermes_back/.env.example
 M  hermes_back/AGENTS.md
 M  hermes_back/app/api/categorization_evaluation_models.py
 M  hermes_back/app/api/categorization_evaluations.py
@@ -467,11 +468,17 @@ Front : seulement la démo (`fixtures.ts`, `mock-executions.ts`, `mock-controls.
 **Calculs dans un processus séparé (lot du 2026-12-18).** Les exécutions tournaient dans un pool de 4 threads du
 processus de l'API : un calcul pandas lourd (génération OD, catégorisation) freinait toute l'API, et la mémoire des runs
 s'additionnait dans le même processus. À reporter dans MON back, fichier
-`app/main_pipeline_control/orchestrator/runner.py` (aucun fichier protégé touché) :
-- `run_isolation()` : `HERMES_RUN_ISOLATION` = `process` ou `thread` ; sans la variable, `process` hors mode
-  développement, `thread` en mode développement (tests, débogueur). `run_processes()` : `HERMES_RUN_PROCESSES`,
-  2 runs à la fois par défaut. Ce sont des variables d'environnement lues par `os.environ` : une ligne dans `.env` ne
-  suffit pas (le `.env` n'alimente que `Settings`, fichier protégé).
+`app/main_pipeline_control/orchestrator/runner.py`, plus deux réglages dans `app/config.py` (fichier protégé :
+modification validée par moi le 2026-12-18, ligne ajoutée dans `AGENTS.md`) :
+- `app/config.py`, bloc « Exécution » : `hermes_run_isolation: Literal["process", "thread"] = "process"` et
+  `hermes_run_processes: int = Field(default=2, ge=1)`. Réglables par l'environnement ou le `.env`
+  (`HERMES_RUN_ISOLATION`, `HERMES_RUN_PROCESSES`, documentés dans `.env.example`) ; une valeur invalide empêche le
+  démarrage.
+- `run_isolation()` et `run_processes()` lisent UNIQUEMENT `config.settings` (jamais `os.environ`), pour qu'un test
+  puisse fixer la valeur. `process` par défaut, y compris en mode développement : si des tests de mon dépôt complet
+  supposent que les runs tournent dans le processus de pytest (transformation enregistrée par le test, monkeypatch du
+  worker), ils doivent passer `isolation="thread"` à `ExecutionRunner` ou fixer `HERMES_RUN_ISOLATION=thread` ;
+  signale-moi ceux qui échouent pour cette raison avant de les modifier.
 - En `process`, `submit` envoie le run à un `ProcessPoolExecutor` (contexte `spawn`, `max_tasks_per_child=1` : un
   processus neuf par run, mémoire rendue au système à la fin) via `_run_in_subprocess`, qui exécute le même `_run`
   qu'un thread ; tout l'état durable (statut, progression, résultats, historique) passe déjà par la base SQLite (WAL).
@@ -485,8 +492,8 @@ s'additionnait dans le même processus. À reporter dans MON back, fichier
 - `_run` journalise « exécution <id> dans le processus <pid> ».
 - Test : `tests/unit/test_run_isolation.py` (7 tests, dont un vrai run dans un processus enfant).
 Mesure (250 000 lignes × 30 colonnes, run de 41 s) : pendant le run, l'API répondait en 82 ms en médiane et jusqu'à
-3,5 s en threads ; en processus, 4 ms en médiane, 12 ms au plus. À vérifier chez moi sous Windows avec
-`$env:HERMES_RUN_ISOLATION="process"` avant de lancer uvicorn.
+3,5 s en threads ; en processus, 4 ms en médiane, 12 ms au plus. À vérifier chez moi sous Windows : lancer un run
+et voir « exécution <id> dans le processus <pid> » dans son `run.log`, avec un pid différent de celui de l'API.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
