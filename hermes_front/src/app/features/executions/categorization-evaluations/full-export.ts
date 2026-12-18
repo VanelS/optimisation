@@ -20,7 +20,13 @@ class JobFailed extends Error {}
   imports: [TranslatePipe, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="start()">
+    <button
+      type="button"
+      class="btn btn-sm"
+      [attr.title]="'EVALUATIONS.EXPORT.FULL_HINT' | translate"
+      [disabled]="busy()"
+      (click)="start()"
+    >
       <hermes-icon name="download" [size]="14" />
       {{ 'EVALUATIONS.EXPORT.FULL' | translate }}
     </button>

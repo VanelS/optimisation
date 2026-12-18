@@ -168,14 +168,16 @@
     },
     "EXPORT": {
       "EXCEL": "Export Excel",
+      "EXCEL_HINT": "Classeur modifiable, à réimporter avec « Import Excel ». 20 000 lignes au plus : filtrez la liste au besoin.",
       "EXPORTING": "Export…",
       "FULL": "Export complet",
+      "FULL_HINT": "Toutes les lignes filtrées, pour l’analyse. Ce classeur ne se réimporte pas : pour modifier des lignes, utilisez « Export Excel ».",
       "RUNNING": "Préparation… {{percent}} %",
       "DOWNLOADING": "Téléchargement…",
       "DONE": "Classeur prêt ({{count}} lignes)",
       "FAILED": "Échec de l’export ({{code}})",
       "ERROR": "Export impossible. Veuillez réessayer.",
-      "TOO_LARGE": "Trop de lignes pour un export direct : utilisez l’export complet."
+      "TOO_LARGE": "Trop de lignes pour l’export Excel (20 000 au plus). Filtrez la liste pour modifier puis réimporter, ou utilisez l’export complet, qui ne se réimporte pas."
     },
     "IMPORT": {
       "OPEN": "Import Excel",
@@ -183,7 +185,7 @@
       "TITLE": "Importer des évaluations",
       "LEAD": "Déposez un classeur exporté de cette exécution. Vous vérifierez les changements avant tout enregistrement.",
       "DROP": "Déposez le fichier .xlsx ici ou cliquez pour le choisir",
-      "LIMITS": "Un seul fichier .xlsx, 64 Mio au plus.",
+      "LIMITS": "Un seul fichier .xlsx, 64 Mio au plus. Seul un classeur « Export Excel » se réimporte : l’export complet ne se réimporte pas.",
       "PREVIEW": "Prévisualiser",
       "TOTAL_ROWS": "Lignes lues",
       "CHANGED_ROWS": "Lignes modifiées",
