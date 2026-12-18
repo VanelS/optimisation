@@ -22,8 +22,14 @@ from app.domain.audit_identity import occurrence_uid
 SCHEMA_VERSION = "control-trace@1"
 LINK_VERSION = "categorization-output-link@1"
 LINK_FILENAME = "categorization-output-link.json"
-MAX_LINK_BYTES = 16 * 1024 * 1024
-MAX_LINK_ROWS = 100_000
+# Limites multipliées par dix le 2026-12-18 : au-delà, la trace est incomplète ou le lien absent, et les
+# évaluations de la catégorisation ne s'ouvrent pas (409) alors que le run est réussi.
+MAX_LINK_BYTES = 160 * 1024 * 1024
+MAX_LINK_ROWS = 1_000_000
+#: Taille maximale d'un fichier de trace, à l'écriture (``TraceLimits.max_bytes``) comme à la relecture.
+MAX_TRACE_BYTES = 1280 * 1024 * 1024
+#: Taille maximale d'un parquet du run (transformé, jugé) dont la trace vérifie l'empreinte.
+MAX_HASHED_FILE_BYTES = 5 * 1024 * 1024 * 1024
 EVENT_SCHEMA = pa.schema(
     [
         ("output_position", pa.int64()),
@@ -53,9 +59,9 @@ ROW_SCHEMA = pa.schema(
 class TraceLimits:
     batch_rows: int = 512
     batch_bytes: int = 1024 * 1024
-    max_events: int = 2_000_000
-    max_bytes: int = 128 * 1024 * 1024
-    max_seconds: float = 30.0
+    max_events: int = 20_000_000
+    max_bytes: int = MAX_TRACE_BYTES
+    max_seconds: float = 300.0
 def _json(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 def _condition_matches(conditions: list[pd.Series], count: int) -> pa.Array:
@@ -182,7 +188,7 @@ def _read_json(path: Path, maximum: int) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise TypeError("trace JSON contract")
     return value
-def _file_hash(path: Path, *, maximum: int = 512 * 1024 * 1024, deadline: float | None = None) -> str:
+def _file_hash(path: Path, *, maximum: int = MAX_HASHED_FILE_BYTES, deadline: float | None = None) -> str:
     if path.stat().st_size > maximum:
         raise ValueError("trace file byte budget")
     digest = hashlib.sha256()
@@ -195,7 +201,7 @@ def _file_hash(path: Path, *, maximum: int = 512 * 1024 * 1024, deadline: float 
 TRUSTED_FILES_CACHE_SIZE = 256
 _trusted_lock = threading.Lock()
 _trusted: OrderedDict[tuple[str, str, int, int, int], None] = OrderedDict()
-def file_matches_digest(path: Path, expected: Any, *, maximum: int = 512 * 1024 * 1024, deadline: float | None = None) -> bool:
+def file_matches_digest(path: Path, expected: Any, *, maximum: int = MAX_HASHED_FILE_BYTES, deadline: float | None = None) -> bool:
     """True when the file hashes to ``expected``; a positive answer is cached per process.
 
     The key binds the resolved path, the expected digest, the size and the modification time: a file is
@@ -420,7 +426,7 @@ def read_control_trace(
     ):
         raise ValueError("trace execution contract mismatch")
     for name in ("rows.parquet", "events.parquet", "snapshot.json"):
-        if not file_matches_digest(confine(path.parent, name), manifest["files"].get(name), maximum=128 * 1024 * 1024, deadline=deadline):
+        if not file_matches_digest(confine(path.parent, name), manifest["files"].get(name), maximum=MAX_TRACE_BYTES, deadline=deadline):
             raise ValueError("trace artifact fingerprint mismatch")
     processed = confine(root, str(processed_path))
     transformed = confine(root, str(transformed_path)) if transformed_path is not None else None
