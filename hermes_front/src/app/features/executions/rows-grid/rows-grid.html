@@ -17,6 +17,14 @@
     />
   </div>
   <p class="combine small muted">{{ 'EXECUTIONS.GRID.FILTERS_COMBINE' | translate }}</p>
+  <hermes-column-tools
+    [runId]="runId()"
+    [catalog]="catalog()"
+    [filters]="columnFilters()"
+    [overrides]="overrides()"
+    (filtersChange)="setColumnFilters($event)"
+    (overridesChange)="setOverrides($event)"
+  />
 
   <div class="lot">
     <span class="lot-count" aria-live="polite">
@@ -65,7 +73,13 @@
   } @else if (!evalPage() && loading()) {
     <app-spinner [overlay]="true" />
   } @else if (evalPage() && !evalRows().length) {
-    <hermes-empty-state icon="filter" title="EXECUTIONS.GRID.EVAL_EMPTY_TITLE" message="EXECUTIONS.GRID.EVAL_EMPTY" />
+    <hermes-empty-state icon="filter" title="EXECUTIONS.GRID.EVAL_EMPTY_TITLE" message="EXECUTIONS.GRID.EVAL_EMPTY">
+      @if (columnFilters().length) {
+        <button type="button" class="btn btn-sm" (click)="setColumnFilters([])">
+          {{ 'EXECUTIONS.EXPLORER.CLEAR_FILTERS' | translate }}
+        </button>
+      }
+    </hermes-empty-state>
   } @else if (evalPage()) {
     <ng-container *ngTemplateOutlet="pagerTpl" />
     <div class="table-wrap" hermesTopScroll [class.busy]="loading()">
@@ -82,8 +96,25 @@
               />
             </th>
             <th scope="col">{{ 'EVALUATIONS.COLS.STATUS' | translate }}</th>
-            @for (c of evalColumns(); track c) {
-              <th scope="col">{{ c | formatLabel }}</th>
+            @for (c of shownColumns(); track c) {
+              <th scope="col">
+                <div class="th">
+                  <span class="truncate" [title]="c">{{ label(c) }}</span>
+                  @if (filterable(c)) {
+                    <button
+                      type="button"
+                      class="funnel"
+                      [class.on]="hasColumnFilter(c)"
+                      [attr.aria-pressed]="hasColumnFilter(c)"
+                      aria-haspopup="dialog"
+                      [attr.aria-label]="'EXECUTIONS.EXPLORER.FILTER' | translate: { column: label(c) }"
+                      (click)="openColumnFilter(c, $event)"
+                    >
+                      <hermes-icon name="filter" [size]="12" />
+                    </button>
+                  }
+                </div>
+              </th>
             }
             <th scope="col" class="actions"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
           </tr>
@@ -111,7 +142,7 @@
                   <span class="muted small">{{ 'EXECUTIONS.GRID.NOT_LINKED' | translate }}</span>
                 }
               </td>
-              @for (c of evalColumns(); track c) {
+              @for (c of shownColumns(); track c) {
                 <td class="cell"><span class="truncate" [title]="values[c] | formatCell">{{ values[c] | formatCell }}</span></td>
               }
               <td class="actions">
@@ -131,6 +162,7 @@
     <hermes-bulk-by-filter
       [runId]="runId()"
       [filters]="filters()"
+      [columnFilters]="columnFilters()"
       [myOperatorId]="myOperatorId()"
       [total]="total()"
       [actor]="actor()"

@@ -14,6 +14,7 @@ import {
   draftFromRow,
   effectiveCategories,
   filtersToParams,
+  columnFilterCount,
   filtersToWire,
   finalOrigin,
   jobPercent,
@@ -286,6 +287,17 @@ describe('filters', () => {
     });
     expect(activeFilterCount(f)).toBe(4);
     expect(activeFilterCount(EMPTY_FILTERS)).toBe(0);
+  });
+  it('sends the lines table column filters in the rows explorer form, and none when the list is empty', () => {
+    const columns = [
+      { column: 'Entity', op: 'in' as const, values: ['NX000', null] },
+      { column: 'Amount BaseCcy M€', op: 'between' as const, min: 0, max: null },
+    ];
+    expect(filtersToWire(EMPTY_FILTERS, null, columns).column_filters).toEqual(columns);
+    expect('column_filters' in filtersToWire(EMPTY_FILTERS, null, [])).toBe(false);
+    expect(columnFilterCount(columns)).toBe(2);
+    expect(columnFilterCount({ Entity: 'NX' })).toBe(1);
+    expect(columnFilterCount(null)).toBe(0);
   });
   it('reads operators and origins as the back sends them', () => {
     expect(operatorOptions({ operators: [{ operator_id: 'o1', operator_name: null }], my_operator_id: null })).toEqual([

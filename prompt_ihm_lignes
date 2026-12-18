@@ -85,6 +85,7 @@ A  hermes_back/tests/unit/test_od_synthesis_entities.py
 A  hermes_back/tests/unit/test_optional_directories.py
 M  hermes_back/tests/unit/test_perimeter_outputs.py
 A  hermes_back/tests/unit/test_perimeters_regeneration.py
+A  hermes_back/tests/unit/test_processed_rows_column_filters.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
@@ -177,6 +178,9 @@ A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.html
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.scss
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.service.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.ts
+A  hermes_front/src/app/features/executions/rows-grid/column-tools.html
+A  hermes_front/src/app/features/executions/rows-grid/column-tools.scss
+A  hermes_front/src/app/features/executions/rows-grid/column-tools.ts
 M  hermes_front/src/app/features/executions/rows-grid/evaluation-rows.ts
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.html
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.scss
@@ -711,6 +715,40 @@ catégorisation n'a pas été écrit au-delà de 100 000 lignes. Les évaluation
 - Test : `tests/unit/test_control_trace_limits.py`.
 
 Un run déjà terminé avec une trace incomplète ne se répare pas : il faut le relancer.
+
+**Filtres par colonne dans la vue « Catégorisation » de la table des lignes (lot du 2026-12-18).** La vue « Anomalies »
+(explorateur des lignes) avait déjà, par colonne, des filtres : liste de valeurs avec leur nombre, texte « contient »,
+plage pour les nombres et les dates, vide ou renseigné. Elle avait aussi le choix des colonnes. La vue « Catégorisation »
+n'avait que ses filtres globaux (origine, statut, catégorie, opérateur, mes écritures). Elle reçoit les mêmes filtres
+par colonne et le même choix de colonnes, en plus de ses filtres globaux. La sélection « toutes les lignes filtrées » et
+« Analyser les N lignes filtrées » (lot par filtre) en tiennent compte.
+
+À reporter dans MON back (le front est à reprendre de la branche) :
+- `app/services/rows_explorer.py` : nouvelle fonction publique `where_clause(filters, columns)`, la clause WHERE des seuls
+  filtres de colonnes (alias `r`), pour un autre tableau qui lit le même parquet jugé.
+- `app/services/categorization_evaluation_processed_rows.py` :
+  - `normalize_column_filters` accepte, en plus de l'ancien `{colonne: texte}`, la liste de filtres de l'explorateur
+    (`[{column, op, values|value|min|max}]`, 40 au plus) ;
+  - `_filters_where` vérifie ces filtres avec le catalogue et les règles de l'explorateur (`catalog_for`,
+    `parse_filters`, dates Excel comprises), sans la colonne virtuelle `disposition`, et construit le même SQL ;
+  - `join_processed` lit `processed_source r` et applique l'une ou l'autre forme. Un filtre invalide donne une 422.
+- `app/api/categorization_evaluation_models.py` : `ColumnFilterSpec` ; `EvaluationFilters.column_filters` accepte les
+  deux formes (rétro-compatible).
+- `app/api/categorization_evaluations.py` : le paramètre `column_filters` de `/processed-rows` accepte les deux formes ;
+  la population du lot par filtre lit `filters.model_dump(exclude_none=True)`.
+- Test : `tests/unit/test_processed_rows_column_filters.py` (valeurs, vides, exclusion, contient, plage de nombres et de
+  dates Excel, combinaison en ET, ancienne forme inchangée, refus des filtres invalides, modèle du lot).
+
+Front, à reprendre de la branche :
+- nouveau composant `rows-grid/column-tools.*` : choix des colonnes, interrupteurs de groupe, puces des filtres actifs
+  et fenêtre de filtre ; il réutilise `ColumnFilter` et `ColumnPicker` de l'explorateur ;
+- `rows-grid.*` : en-têtes filtrables, colonnes dans l'ordre et selon les choix de l'explorateur (mémorisés par contrôle,
+  clé `<contrôle>.categorization`), catalogue lu par `/rows-explorer` ;
+- `evaluation-rows.ts` : `shownColumns` et `evaluationCatalog` (+ spec) ;
+- `filtersToWire`, `columnFilterCount` et `bulk-by-filter` : les deux formes ;
+- démo : `mock-evaluations.ts`.
+Les nombres affichés dans la liste de valeurs d'un filtre sont ceux des lignes du run qui passent les autres filtres de
+colonne, comme dans la vue « Anomalies ». Ils ne tiennent pas compte des filtres globaux.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

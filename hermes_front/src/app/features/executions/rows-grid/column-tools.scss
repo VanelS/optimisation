@@ -1,0 +1,206 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Same bars, chips and popover as the rows explorer (rows-explorer.scss). */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+/* Opens the column picker; also names the group switches that follow it. */
+.picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: 600 11px / 1 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background var(--d-fast),
+    color var(--d-fast);
+}
+.picker-btn:hover,
+.picker-btn[aria-expanded='true'] {
+  background: var(--violet-50);
+  color: var(--violet-800);
+}
+.picker-btn:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.picker-btn .n {
+  letter-spacing: 0;
+}
+.groups {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.group-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--muted);
+  font: 500 var(--text-xs) / 1 var(--font-body);
+  cursor: pointer;
+  transition:
+    background var(--d-fast),
+    border-color var(--d-fast),
+    color var(--d-fast);
+}
+.group-pill:hover {
+  border-color: var(--violet-300);
+  color: var(--violet-800);
+}
+.group-pill:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.group-pill .tick {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-mid);
+  color: transparent;
+  transition: all var(--d-fast);
+}
+.group-pill.on {
+  border-color: var(--violet-300);
+  background: var(--violet-50);
+  color: var(--violet-800);
+}
+.group-pill.on .tick {
+  border-color: transparent;
+  background: var(--violet-700);
+  color: #fff;
+}
+.group-pill.part .tick {
+  background: var(--violet-300);
+}
+.n {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.group-pill.on .n {
+  color: var(--violet-600);
+}
+
+/* Active filters: each chip reopens its filter; the cross removes it. */
+.filters {
+  gap: 6px;
+}
+.fchip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 380px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--violet-50);
+  border: 1px solid var(--violet-100);
+  color: var(--violet-800);
+  font-size: var(--text-xs);
+  animation: chip-in var(--d-fast) var(--ease-out) both;
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.fchip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: none;
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fchip-body strong {
+  flex: none;
+  font-weight: 600;
+}
+.fchip-body .truncate {
+  color: var(--text);
+}
+.fchip-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  border: none;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+  background: none;
+  color: var(--violet-700);
+  cursor: pointer;
+}
+.fchip-body:hover,
+.fchip-x:hover {
+  background: var(--violet-100);
+}
+.fchip-body:focus-visible,
+.fchip-x:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: -2px;
+}
+
+.pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  border: 1px solid var(--glass-brd);
+  border-radius: var(--radius-lg);
+  background: var(--glass-strong);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px var(--border-soft);
+  color: var(--text);
+}
+.pop:popover-open {
+  animation: pop-in 0.16s var(--ease-out);
+}
+.pop::backdrop {
+  background: transparent;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop:popover-open,
+  .fchip {
+    animation: none;
+  }
+}

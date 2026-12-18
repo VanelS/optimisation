@@ -15,8 +15,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { TranslatePipe } from '@ngx-translate/core';
-import { Subscription, catchError, of } from 'rxjs';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { Subscription, catchError, map, of } from 'rxjs';
 import { Api } from '../../../core/api';
 import { JudgedRow } from '../../../core/models';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
@@ -38,16 +38,31 @@ import {
   STATUS_CHIP,
   TaxonomyMacro,
 } from '../categorization-evaluations/evaluation.model';
+import {
+  COUNT_ONLY,
+  ExplorerColumn,
+  ExplorerFilter,
+  Overrides,
+  columnLabel,
+  filterOf,
+  isFilterable,
+  readOverrides,
+  writeOverrides,
+} from '../rows-explorer/explorer.model';
 import { RowsExplorer } from '../rows-explorer/rows-explorer';
+import { RowsExplorerApi } from '../rows-explorer/rows-explorer.service';
+import { ColumnTools } from './column-tools';
 import {
   EvaluateRequest,
   ProcessedRow,
   ProcessedRowsPage,
   bulkTarget,
+  evaluationCatalog,
   isAnalysisClosed,
   pageColumns,
   pageRows,
   rowValues,
+  shownColumns,
 } from './evaluation-rows';
 
 export const EVAL_PAGE_SIZE = 100;
@@ -71,6 +86,7 @@ export const EVAL_PAGE_SIZE = 100;
     EvaluationFiltersBar,
     EvaluationBulk,
     BulkByFilter,
+    ColumnTools,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.compact]': 'isManualEntries()' },
@@ -79,6 +95,8 @@ export const EVAL_PAGE_SIZE = 100;
 })
 export class RowsGrid {
   private readonly api = inject(Api);
+  private readonly explorerApi = inject(RowsExplorerApi);
+  private readonly translate = inject(TranslateService);
 
   readonly runId = input.required<string>();
   readonly isManualEntries = input(false);
@@ -96,13 +114,16 @@ export class RowsGrid {
   readonly evaluationsChanged = output<void>();
 
   private readonly explorer = viewChild(RowsExplorer);
+  private readonly tools = viewChild(ColumnTools);
   protected readonly actor = injectActor();
   protected readonly statusChip = STATUS_CHIP;
 
   // ---- categorization mode ----
   protected readonly filters = signal<EvaluationFilters>(EMPTY_FILTERS);
+  /** Column filters of the table, the rows explorer's (values, text, range, empties); combined with the filters above. */
+  protected readonly columnFilters = signal<ExplorerFilter[]>([]);
   /** Back to the first page when the filters or the mode change. */
-  protected readonly pageIndex = linkedSignal(() => (this.evaluationMode(), this.filters(), 0));
+  protected readonly pageIndex = linkedSignal(() => (this.evaluationMode(), this.filters(), this.columnFilters(), 0));
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   private readonly reloadTick = signal(0);
@@ -111,6 +132,23 @@ export class RowsGrid {
   protected readonly evalPage = signal<ProcessedRowsPage | null>(null);
   protected readonly evalRows = computed(() => pageRows(this.evalPage()));
   protected readonly evalColumns = computed(() => pageColumns(this.evalPage()));
+
+  // Catalogue of the processed file (kinds, groups, default columns), as the rows explorer reads it: without it the
+  // table keeps every column and offers no column filter.
+  private readonly catalogRes = rxResource({
+    params: () => (this.evaluationMode() ? this.runId() : undefined),
+    stream: ({ params }) =>
+      this.explorerApi.page(params, { ...COUNT_ONLY }).pipe(
+        map((p) => ({ controlId: p.control_id, columns: evaluationCatalog(p.columns) })),
+        catchError(() => of(null)),
+      ),
+  });
+  private readonly catalogData = computed(() => (this.catalogRes.hasValue() ? this.catalogRes.value() : null));
+  protected readonly catalog = computed<ExplorerColumn[]>(() => this.catalogData()?.columns ?? []);
+  private readonly catalogByName = computed(() => new Map(this.catalog().map((c) => [c.name, c])));
+  protected readonly overrides = signal<Overrides>({});
+  private prefsFor: string | null = null;
+  protected readonly shownColumns = computed(() => shownColumns(this.evalColumns(), this.catalog(), this.overrides()));
   protected readonly rowValues = rowValues;
   protected readonly pageSize = signal(EVAL_PAGE_SIZE);
   protected readonly total = computed(() => this.evalPage()?.total ?? 0);
@@ -165,11 +203,24 @@ export class RowsGrid {
   protected readonly offerAll = computed(() => this.pageAllSelected() && this.total() > this.selection().size);
 
   constructor() {
+    // Column choices are remembered per control and per table, in this browser only.
+    effect(() => {
+      const controlId = this.catalogData()?.controlId;
+      if (!controlId || controlId === this.prefsFor) return;
+      this.prefsFor = controlId;
+      untracked(() => this.overrides.set(readOverrides(`${controlId}.categorization`)));
+    });
+    effect(() => {
+      const overrides = this.overrides();
+      if (this.prefsFor) writeOverrides(`${this.prefsFor}.categorization`, overrides);
+    });
     effect(() => {
       if (!this.evaluationMode()) return;
       const runId = this.runId();
+      const columnFilters = this.columnFilters();
       const params = {
         ...filtersToParams(this.filters(), this.myOperatorId()),
+        column_filters: columnFilters.length ? JSON.stringify(columnFilters) : null,
         limit: EVAL_PAGE_SIZE,
         offset: this.pageIndex() * EVAL_PAGE_SIZE,
       };
@@ -218,6 +269,36 @@ export class RowsGrid {
   protected setFilters(f: EvaluationFilters): void {
     this.clearSelection();
     this.filters.set(f);
+  }
+
+  protected setColumnFilters(filters: ExplorerFilter[]): void {
+    this.clearSelection();
+    this.columnFilters.set(filters);
+  }
+
+  protected setOverrides(overrides: Overrides): void {
+    this.overrides.set(overrides);
+  }
+
+  // ---- column headers ----
+  private t = (key: string, params?: Record<string, unknown>): string => this.translate.instant(key, params) as string;
+
+  protected label(name: string): string {
+    return columnLabel(name, this.t);
+  }
+
+  protected filterable(name: string): boolean {
+    const column = this.catalogByName().get(name);
+    return !!column && isFilterable(column);
+  }
+
+  protected hasColumnFilter(name: string): boolean {
+    return !!filterOf(this.columnFilters(), name);
+  }
+
+  protected openColumnFilter(name: string, event: Event): void {
+    const column = this.catalogByName().get(name);
+    if (column) this.tools()?.openFilter(column, event);
   }
 
   protected goTo(index: number): void {

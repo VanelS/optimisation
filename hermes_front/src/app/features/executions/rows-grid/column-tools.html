@@ -1,0 +1,98 @@
+<!-- Which columns -->
+@if (groups().length) {
+  <div class="bar view">
+    <button
+      type="button"
+      class="picker-btn"
+      [attr.aria-expanded]="pop()?.kind === 'columns'"
+      aria-haspopup="dialog"
+      [title]="'EXECUTIONS.EXPLORER.COLUMNS' | translate"
+      (click)="openColumns($event)"
+    >
+      <hermes-icon name="layers" [size]="14" />
+      <span id="evaluation-groups">{{ 'EXECUTIONS.EXPLORER.GROUPS' | translate }}</span>
+      <span class="n">{{ shownCount() }}/{{ catalog().length }}</span>
+      <hermes-icon name="chevron-down" [size]="12" />
+    </button>
+    <div class="groups" role="group" aria-labelledby="evaluation-groups">
+      @for (g of groups(); track g.group) {
+        <button
+          type="button"
+          class="group-pill"
+          [class.on]="g.shown > 0"
+          [class.part]="g.shown > 0 && g.shown < g.columns.length"
+          [attr.aria-pressed]="g.shown > 0"
+          [title]="
+            'EXECUTIONS.EXPLORER.GROUP_HINT'
+              | translate: { shown: g.shown, total: g.columns.length }
+          "
+          (click)="toggleGroup(g.columns, g.shown)"
+        >
+          <span class="tick" aria-hidden="true"><hermes-icon name="check" [size]="11" /></span>
+          {{ 'EXECUTIONS.EXPLORER.GROUP.' + g.group | translate }}
+          <span class="n">{{ g.columns.length }}</span>
+        </button>
+      }
+    </div>
+  </div>
+}
+
+<!-- Active column filters -->
+@if (filters().length) {
+  <div
+    class="bar filters"
+    role="list"
+    [attr.aria-label]="'EXECUTIONS.EXPLORER.ACTIVE_FILTERS' | translate"
+  >
+    @for (f of filters(); track f.column) {
+      <span class="fchip" role="listitem">
+        <button
+          type="button"
+          class="fchip-body"
+          aria-haspopup="dialog"
+          (click)="openChip(f, $event)"
+        >
+          <strong>{{ label(f.column) }}</strong>
+          <span class="truncate">{{ chipText(f) }}</span>
+        </button>
+        <button
+          type="button"
+          class="fchip-x"
+          [attr.aria-label]="
+            'EXECUTIONS.EXPLORER.REMOVE_FILTER' | translate: { column: label(f.column) }
+          "
+          (click)="applyFilter(f.column, null)"
+        >
+          <hermes-icon name="x" [size]="12" />
+        </button>
+      </span>
+    }
+    <button type="button" class="link-btn small" (click)="clearFilters()">
+      {{ 'EXECUTIONS.EXPLORER.CLEAR_FILTERS' | translate }}
+    </button>
+  </div>
+}
+
+<!-- One popover for every column filter and the column picker: in the top layer, never clipped by the table. -->
+<div #popover popover="auto" class="pop" (toggle)="onPopToggle($event)">
+  @if (pop(); as p) {
+    @if (p.kind === 'filter') {
+      <hermes-column-filter
+        [runId]="runId()"
+        [column]="p.column"
+        [label]="label(p.column.name)"
+        [current]="filterOf(p.column.name)"
+        [scope]="scope()"
+        (applied)="applyFilter(p.column.name, $event)"
+        (cancelled)="closePop()"
+      />
+    } @else {
+      <hermes-column-picker
+        [columns]="columns()"
+        [overrides]="overrides()"
+        [pinned]="null"
+        (changed)="overridesChange.emit($event)"
+      />
+    }
+  }
+</div>

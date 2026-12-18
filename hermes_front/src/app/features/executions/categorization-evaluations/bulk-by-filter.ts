@@ -19,10 +19,19 @@ import { Json } from '../../../core/models';
 import { ToastService } from '../../../core/toast.service';
 import { httpErrorDetail, httpErrorObject, httpStatus } from '../../../execution-audit/audit-utils';
 import { IconComponent } from '../../../shared/icon.component';
-import { Actor, activeFilterCount, canEditCategories, filtersToWire, isJobActive, jobPercent } from './categorization-evaluation-logic';
+import {
+  Actor,
+  activeFilterCount,
+  canEditCategories,
+  columnFilterCount,
+  filtersToWire,
+  isJobActive,
+  jobPercent,
+} from './categorization-evaluation-logic';
 import { BulkAction, EvaluationBulkForm } from './evaluation-bulk-form';
 import {
   BulkJob,
+  ColumnFilters,
   CommentOption,
   EvaluationBulkByFilterRequest,
   EvaluationFilters,
@@ -210,8 +219,8 @@ export class BulkByFilter {
   readonly comments = input<CommentOption[]>([]);
   /** Operator the back matched to the user, sent for « my lines ». */
   readonly myOperatorId = input<string | null>(null);
-  /** Text filters of the lines table columns ({column: text}), applied on top of the filters. */
-  readonly columnFilters = input<Record<string, string> | null>(null);
+  /** Column filters of the lines table (text per column, or the rows explorer filters), applied on top of the filters. */
+  readonly columnFilters = input<ColumnFilters | null>(null);
   readonly closed = output<void>();
   readonly completed = output<void>();
 
@@ -231,7 +240,7 @@ export class BulkByFilter {
   protected readonly expectedTotal = computed(() => this.serverTotal() ?? this.total());
   protected readonly needsConfirm = computed(() => this.expectedTotal() > CONFIRM_THRESHOLD);
   protected readonly filterCount = computed(() => activeFilterCount(this.filters()));
-  protected readonly columnFilterCount = computed(() => Object.keys(this.columnFilters() ?? {}).length);
+  protected readonly columnFilterCount = computed(() => columnFilterCount(this.columnFilters()));
   protected readonly canEdit = computed(() => canEditCategories(this.actor()));
   protected readonly running = computed(() => !!this.job() && isJobActive(this.job()!.status));
   protected readonly percent = computed(() => (this.job() ? jobPercent(this.job()!) : 0));

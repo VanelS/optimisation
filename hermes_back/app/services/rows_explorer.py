@@ -267,6 +267,11 @@ def _where(query: ExplorerQuery, columns: Mapping[str, catalog.ColumnInfo], skip
     return (" WHERE " + " AND ".join(clauses)) if clauses else "", parameters
 
 
+def where_clause(filters: Sequence[Filter], columns: Sequence[catalog.ColumnInfo]) -> tuple[str, list[Any]]:
+    """Clause WHERE (alias ``r``) des seuls filtres de colonnes, pour un autre tableau qui lit le même parquet jugé."""
+    return _where(ExplorerQuery(filters=tuple(filters)), {column.name: column for column in columns})
+
+
 def _judgeable(columns: Mapping[str, catalog.ColumnInfo]) -> str:
     """Même règle que `isJudgeable` côté front : une clé, une règle, pas OK, pas de jugement actif."""
     if cc.COL_IDENTITY_KEY not in columns or cc.COL_CONTROL_RULE not in columns:

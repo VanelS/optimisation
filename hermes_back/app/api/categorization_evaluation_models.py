@@ -1,5 +1,5 @@
 """Dedicated API contracts for per-occurrence categorization evaluations."""
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 class EvaluationPatch(BaseModel):
     """Partial update; callers must dump with exclude_unset=True before merging."""
@@ -228,6 +228,16 @@ class EvaluationBulk(BaseModel):
 class EvaluationBulkResponse(_EvaluationModel):
     run_id: str
     rows: list[EvaluationRow]
+class ColumnFilterSpec(BaseModel):
+    """One filter of the lines table, the rows explorer's form; checked column by column against the processed file."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    column: str = Field(min_length=1, max_length=200)
+    op: Literal["in", "not_in", "contains", "between", "empty", "not_empty"]
+    # ``null`` in the list stands for empty cells, as in the explorer.
+    values: list[str | bool | None] | None = Field(default=None, max_length=1000)
+    value: str | None = Field(default=None, max_length=200)
+    min: float | str | None = None
+    max: float | str | None = None
 class EvaluationFilters(BaseModel):
     """Same filters as the evaluation list; they select the whole matching population server-side."""
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
@@ -235,8 +245,9 @@ class EvaluationFilters(BaseModel):
     categories_modified: bool | None = None
     origins: str | None = Field(default=None, max_length=30)
     operator_id: str | None = Field(default=None, min_length=1, max_length=200)
-    # Data table column filters ({column: text}, case-insensitive contains, AND); validated against the processed file.
-    column_filters: dict[str, str] | None = Field(default=None, max_length=30)
+    # Data table column filters, AND: the former {column: text} (case-insensitive contains) or the rows explorer list;
+    # validated against the processed file.
+    column_filters: Annotated[dict[str, str], Field(max_length=30)] | Annotated[list[ColumnFilterSpec], Field(max_length=40)] | None = None
 class EvaluationBulkByFilter(BaseModel):
     """CC&C edit of every evaluation matching ``filters``; ``expected_count`` is the count the user confirmed."""
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
