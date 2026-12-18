@@ -141,7 +141,29 @@ def _rule_mask(df: pd.DataFrame, rule: Rule, *, condition_masks: list[pd.Series]
         combined = combined & m
     return combined if rule.mode == "all_of" else ~combined
 def _row_detail(df: pd.DataFrame, rule: Rule, index: pd.Index) -> pd.Series:
-    """Construit `control_detail` pour les lignes retenues par une règle."""
+    """Construit `control_detail` pour les lignes retenues par une règle.
+
+    Each condition is evaluated once on the whole frame (elementwise, so the same answer per row as on a one-row
+    frame), then the text of each row is written by `_label`, exactly as the row-by-row computation wrote it.
+    """
+    if rule.mode == "none_of":
+        label = f"aucune de : {', '.join(c.column + ' ' + c.op.value for c in rule.conditions)}"
+        return pd.Series(label, index=index, dtype="object")
+    if not df.index.is_unique:
+        return _row_detail_by_row(df, rule, index)
+    bitten = []
+    for cond in rule.conditions:
+        flags = _apply_condition(df, cond, rule.name).loc[index].to_numpy(dtype=bool)
+        # The column is read only if the condition bites somewhere (an absent review flag never does).
+        bitten.append((cond, df[cond.column] if flags.any() else pd.Series(dtype="object"), flags))
+    separator = " et " if rule.mode == "all_of" else " ; "
+    details = [
+        separator.join(_label(cond, series, idx) for cond, series, flags in bitten if flags[position])
+        for position, idx in enumerate(index)
+    ]
+    return pd.Series(details, index=index, dtype="object")
+def _row_detail_by_row(df: pd.DataFrame, rule: Rule, index: pd.Index) -> pd.Series:
+    """The reference computation, one row at a time (index with repeated labels, and tests)."""
     if rule.mode == "none_of":
         label = f"aucune de : {', '.join(c.column + ' ' + c.op.value for c in rule.conditions)}"
         return pd.Series(label, index=index, dtype="object")

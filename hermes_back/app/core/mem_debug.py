@@ -44,11 +44,22 @@ def get_mem_mb() -> dict[str, int]:
     if not metrics:
         metrics = _read_psutil()
     return metrics
+def mem_debug_enabled() -> bool:
+    """Debug mode only (LOG_LEVEL=DEBUG): the measurements walk whole DataFrames and force garbage collections,
+    which costs seconds on every run."""
+    from app import config  # pylint: disable=import-outside-toplevel
+
+    return str(config.settings.log_level).strip().upper() == "DEBUG"
+
+
 def log_mem(label: str, *, collect: bool = False) -> dict[str, int]:
     """Log les métriques mémoire avec un label descriptif.
     Si `collect=True`, force un gc.collect() avant la mesure pour
     distinguer la mémoire réellement retenue de celle en attente de GC.
+    Hors mode debug : rien n'est mesuré, rend {}.
     """
+    if not mem_debug_enabled():
+        return {}
     if collect:
         gc.collect()
     metrics = get_mem_mb()
@@ -59,7 +70,9 @@ def log_mem(label: str, *, collect: bool = False) -> dict[str, int]:
         logger.warning(f"[MEM_DEBUG] {label} → (mesure indisponible)")
     return metrics
 def log_dataframe_mem(label: str, df: "object") -> None:
-    """Log la taille mémoire d'un DataFrame pandas."""
+    """Log la taille mémoire d'un DataFrame pandas (mode debug seulement)."""
+    if not mem_debug_enabled():
+        return
     try:
         import pandas as pd  # pylint: disable=import-outside-toplevel
         if isinstance(df, pd.DataFrame):
