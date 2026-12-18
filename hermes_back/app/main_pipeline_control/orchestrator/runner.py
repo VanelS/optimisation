@@ -284,6 +284,12 @@ class ExecutionRunner:
             if (manifest := execution.get("execution_manifest")) and manifest.get("capture_root")
         }
         reconcile_execution_captures(config.get_untracked_dir() / "execution_captures", referenced, db_path=self.db_path)
+        from app.services import od_chain
+
+        try:
+            od_chain.resume_pending(self, inputs_root=config.get_data_dir() / "inputs", untracked_dir=config.get_untracked_dir())
+        except Exception:  # noqa: BLE001 - chain resumption must never block the server start
+            logger.exception("reprise des enchaînements OD → catégorisation impossible")
         if swept:
             logger.warning("{} exécution(s) interrompue(s) par un redémarrage", swept)
         return swept

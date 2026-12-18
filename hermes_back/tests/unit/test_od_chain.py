@@ -395,3 +395,50 @@ def test_a_run_of_another_control_does_not_trigger_the_chain(setup, monkeypatch)
     runner._on_process_done("01CAT", future, None)
 
     assert not done.wait(0.3) and seen == []
+
+
+# --- au démarrage du serveur ---------------------------------------------------------------------------------------
+
+
+def test_pending_chains_of_finished_ods_resume_at_startup(od):
+    od.finish()
+    runner = _Runner(od.db, od.controls)
+
+    assert od_chain.resume_pending(runner, inputs_root=od.inputs, untracked_dir=od.untracked) == 1
+    assert (repository.get_execution(od.db, "01OD") or {})["transform_metrics"]["chain"]["status"] == "launched"
+    assert od_chain.resume_pending(runner, inputs_root=od.inputs, untracked_dir=od.untracked) == 0
+
+
+def test_an_od_interrupted_by_a_restart_skips_its_chain(od):
+    repository.mark_running(od.db, "01OD")
+    repository.sweep_interrupted(od.db)
+    runner = _Runner(od.db, od.controls)
+
+    od_chain.resume_pending(runner, inputs_root=od.inputs, untracked_dir=od.untracked)
+
+    assert (repository.get_execution(od.db, "01OD") or {})["transform_metrics"]["chain"]["status"] == "skipped"
+    assert runner.calls == []
+
+
+def test_a_launch_interrupted_by_a_restart_is_refused_with_a_reason(od):
+    od.finish()
+    repository.reserve_chain(od.db, "01OD")
+
+    od_chain.resume_pending(_Runner(od.db, od.controls), inputs_root=od.inputs, untracked_dir=od.untracked)
+
+    chain = (repository.get_execution(od.db, "01OD") or {})["transform_metrics"]["chain"]
+    assert chain["status"] == "refused" and "redémarrage" in chain["error"]
+
+
+def test_the_startup_sweep_resumes_the_chains(setup, monkeypatch):
+    from app import config as app_config
+    from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+
+    controls, _, db = setup
+    monkeypatch.setattr(app_config, "get_untracked_dir", lambda: db.parent / "untracked")
+    resumed = []
+    monkeypatch.setattr(od_chain, "resume_pending", lambda runner, **kwargs: resumed.append(kwargs) or 0)
+
+    ExecutionRunner(db_path=db, controls_root=controls, isolation="thread").sweep_interrupted()
+
+    assert len(resumed) == 1

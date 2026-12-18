@@ -97,6 +97,30 @@ def after_run(runner: Any, run_id: str, *, inputs_root: Path, untracked_dir: Pat
         logger.exception("enchaînement OD → catégorisation : échec inattendu pour {}", run_id)
 
 
+INTERRUPTED = "Lancement interrompu par un redémarrage du serveur : lancez la catégorisation à la main."
+
+
+def resume_pending(runner: Any, *, inputs_root: Path, untracked_dir: Path) -> int:
+    """Au démarrage : reprend les enchaînements des OD terminés ; rend le nombre de runs OD traités.
+
+    ``pending`` : traité comme à la fin du run (lancé, ``skipped`` ou laissé si l'OD tourne encore). ``launching`` : le
+    serveur s'est arrêté pendant le lancement, on ne sait pas s'il a abouti ; refusé avec un motif plutôt que relancé.
+    """
+    handled = 0
+    for run_id in repository.list_open_chains(runner.db_path, SOURCE_CONTROL):
+        found = repository.get_execution(runner.db_path, run_id) or {}
+        if found.get("status") not in (repository.STATUS_SUCCEEDED, repository.STATUS_FAILED):
+            continue
+        chain = (found.get("transform_metrics") or {}).get("chain") or {}
+        if chain.get("status") == "launching":
+            repository.set_chain(runner.db_path, run_id, {"status": "refused", "error": INTERRUPTED})
+            _event(runner.db_path, found, "chain_refused", "Catégorisation à la suite non lancée", "failed", {"error": INTERRUPTED})
+        else:
+            after_run(runner, run_id, inputs_root=inputs_root, untracked_dir=untracked_dir)
+        handled += 1
+    return handled
+
+
 def _after_run(runner: Any, run_id: str, *, inputs_root: Path, untracked_dir: Path) -> None:
     db_path = runner.db_path
     found = repository.get_execution(db_path, run_id)

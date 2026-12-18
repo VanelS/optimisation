@@ -68,6 +68,7 @@ A  hermes_back/app/services/categorization_rules_import.py
 M  hermes_back/app/services/control_trace.py
 M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
+A  hermes_back/app/services/od_chain.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
 M  hermes_back/requirements.txt
@@ -85,6 +86,7 @@ A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_me_profiles.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
+A  hermes_back/tests/unit/test_od_chain.py
 A  hermes_back/tests/unit/test_od_synthesis_entities.py
 A  hermes_back/tests/unit/test_optional_directories.py
 M  hermes_back/tests/unit/test_perimeter_outputs.py
@@ -852,6 +854,34 @@ Front, à reprendre de la branche (aucun changement de back) :
   dans `evaluation-view.html` et `full-export.ts`.
 Dans MON back, vérifie que `POST …/import/preview` et `POST …/import/{preview_id}/commit` répondent bien ces formats
 (`categorization_evaluation_excel.preview_excel` et `commit_excel`) ; montre-moi tout écart.
+
+**Enchaînement enrichissement OD → catégorisation (lot du 2026-12-18, back).** Au lancement de l'OD, le métier peut
+demander la catégorisation à la suite. Si l'OD réussit, elle démarre seule avec les octets exacts de son
+`synthese_od.csv` (même empreinte SHA-256), lus comme le dépôt manuel (`;`, `utf-8-sig`). Deux exécutions distinctes,
+liées dans les deux sens. Design et plan : `docs/superpowers/specs/2026-12-18-enchainement-od-categorisation-design.md`,
+`docs/superpowers/plans/2026-12-18-enchainement-od-categorisation.md`.
+
+À reporter dans MON back (aucun fichier protégé, aucune migration) :
+- `app/api/schemas.py` : `ChainRequest {control_id: "manual_entries_categorization", version?, sources, source_options}`
+  et `ExecutionRequest.chain` (facultatif, rétro-compatible) ;
+- `app/api/controls.py`, `start_execution` : `od_chain.validate_request` AVANT tout effet (occurrence, capture, run),
+  422 avec le motif sinon ; `chain=` transmis à `runner.submit` ;
+- `app/services/od_chain.py` (nouveau) : `validate_request` (OD seulement ; ni `synthese_od` ni mapping dans les
+  sources ; mêmes contrôles qu'un lancement de catégorisation : version, sources requises, confinement, existence,
+  `validate_static`, règles de l'application), `after_run` (fin d'un run OD : `skipped` si échec ; sinon réservation
+  unique, copie sous `inputs/chained/<run OD>/synthese_od.csv`, `submit` avec la synthèse en `csv` / `;` /
+  `utf-8-sig`, `rules_source="inline"`, même date, auteur et occurrence ; `launched` + `chained_from {run_id, sha256}`
+  sur la catégorisation, ou `refused` + motif ; ne lève jamais), `resume_pending` (au démarrage) ;
+- `app/core/repository.py` : `set_chain`, `set_chained_from`, `reserve_chain` (`pending` → `launching`,
+  `BEGIN IMMEDIATE`), `list_open_chains` ; tout est dans `transform_metrics` (`chain`, `chained_from`) ;
+- `app/main_pipeline_control/orchestrator/runner.py` : `submit(..., chain=None)` stocke la demande juste après
+  `create_execution` ; `_after_run_chain` (thread à part) appelé à la fin d'un run OD (callback du pool en mode
+  thread, `_on_process_done` en mode processus quand le run n'est pas renvoyé dans un nouveau pool) ;
+  `sweep_interrupted` appelle `od_chain.resume_pending` ;
+- historique : `chain_launched`, `chain_refused` (run OD), `chained_from_od` (catégorisation) ;
+- test : `tests/unit/test_od_chain.py`.
+Vérifie dans MON back que l'OD écrit bien `synthese_od.csv` à la racine de son répertoire de run
+(`nodes._write_od_outputs`) et que la version de catégorisation déclare la source `synthese_od` ; montre-moi tout écart.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

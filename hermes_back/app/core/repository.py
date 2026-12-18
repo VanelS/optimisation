@@ -289,6 +289,16 @@ def set_chained_from(path: Path, run_id: str, origin: dict[str, Any]) -> None:
         "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
         (json.dumps({"chained_from": origin}, ensure_ascii=False), run_id),
     )
+def list_open_chains(path: Path, control_id: str) -> list[str]:
+    """Runs of ``control_id`` whose chain is still ``pending`` or ``launching`` (startup resumption)."""
+    database.initialize_raw_db(path)
+    rows = database.fetch_all(
+        path,
+        "SELECT run_id FROM executions WHERE control_id = ? "
+        "AND json_extract(transform_metrics_json, '$.chain.status') IN ('pending', 'launching') ORDER BY started_at",
+        (control_id,),
+    )
+    return [row["run_id"] for row in rows]
 def reserve_chain(path: Path, run_id: str) -> dict[str, Any] | None:
     """Passe l'enchaînement de ``pending`` à ``launching`` et le rend ; None s'il est absent ou déjà réservé.
 
