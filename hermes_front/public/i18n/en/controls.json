@@ -309,6 +309,7 @@
       "COMPILING": "Reading the formulas of {{name}}…",
       "ERROR": "The file could not be read.",
       "MORE_ERRORS": "… and {{count}} more formula(s) in error.",
+      "CORRECT_HINT": "The formulas in error are listed below: ask the AI for an explanation, fix them, then publish the corrected copy; its preview then shows here.",
       "SUMMARY": "{{name}}: {{count}} rules",
       "AGAINST": "compared with the champion version {{version}}",
       "DIFF": "Difference with the champion version",

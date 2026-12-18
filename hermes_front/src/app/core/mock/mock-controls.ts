@@ -1013,13 +1013,12 @@ export const controlsMocks: MockRoute[] = [
       const doc = championDoc(c);
       if (!doc) return fail(422, "Ce contrôle n'a pas de version champion.");
       const filename = String(body['filename'] ?? '');
-      if (/formule|broken/i.test(filename))
+      // A file named "…erreur…" / "…broken…" has formulas in error: the same ones the correction panel lists.
+      const failing = /erreur|formule|broken/i.test(filename) ? mappingDiagnostics({ filename, version: c.champion }).diagnostics : [];
+      if (failing.length)
         return fail(422, {
-          message: '2 formule(s) du mapping ne se compilent pas.',
-          diagnostics: [
-            { sheet: 'Mapping_Categorization_Formula', row: 14, cell: 'B14', formula_type: 'macro', kind: 'syntax', position: 31, message: 'Parenthèse fermante attendue' },
-            { sheet: 'Mapping_Categorization_Formula', row: 27, cell: 'C27', formula_type: 'submacro', kind: 'unknown_function', position: 3, message: 'Fonction inconnue : iff' },
-          ],
+          message: `${failing.length} formule(s) du mapping ne se compilent pas.`,
+          diagnostics: failing.map(({ sheet, row, cell, formula_type, kind, position, message }) => ({ sheet, row, cell, formula_type, kind, position, message })),
         });
       const { rules, digest } = importedMapping(doc);
       return {
