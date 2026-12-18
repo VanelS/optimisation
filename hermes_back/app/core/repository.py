@@ -306,6 +306,19 @@ def set_processed_path(path: Path, run_id: str, *, processed_path: str) -> None:
         "UPDATE executions SET processed_path = ? WHERE run_id = ?",
         (processed_path, run_id),
     )
+def set_perimeters_workbook(path: Path, run_id: str, *, workbook: dict[str, Any], excel_available: bool | None = None) -> None:
+    """État du classeur des périmètres d'un run terminé, fusionné dans ses métriques (``json_patch`` : une clé à
+    ``None`` est retirée) ; ``excel_available`` est mis à jour quand il est donné, laissé tel quel sinon."""
+    database.execute(
+        path,
+        "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?), "
+        "excel_available = COALESCE(?, excel_available) WHERE run_id = ?",
+        (
+            json.dumps({"perimeters_workbook": workbook}, ensure_ascii=False),
+            None if excel_available is None else int(excel_available),
+            run_id,
+        ),
+    )
 def set_rules_snapshot(path: Path, run_id: str, *, rules: list[dict]) -> None:
     """Snapshot des règles actives au moment du lancement du run."""
     database.execute(

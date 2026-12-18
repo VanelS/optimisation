@@ -445,6 +445,9 @@ class ArtifactEntry(Body):
     path: str
     size: int | None = None
     is_dir: bool = False
+class PerimetersRegenerated(Body):
+    """Réponse de `POST /api/executions/{run_id}/perimeters` : le classeur des périmètres réécrit."""
+    file: str
 class RowSource(Body):
     """Où retrouver la ligne dans le classeur d'origine.
     `row` est le numéro de ligne DANS le classeur, pas l'index du DataFrame : c'est

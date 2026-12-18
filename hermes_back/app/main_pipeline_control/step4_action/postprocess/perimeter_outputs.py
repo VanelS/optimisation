@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 import xlsxwriter
 from loguru import logger
+from xlsxwriter.exceptions import XlsxWriterException
 from app.core.utils_io import clean_filename, output_name
 from app.main_pipeline_control.step4_action.postprocess.xlsx_fast_rows import write_data_rows
 ENTITY: Final = "Entity"
@@ -143,8 +144,16 @@ CCC_COLUMNS: Final[tuple[str, ...]] = (
 )
 _HEADER_FORMAT: Final = {"bold": True, "font_color": "#FFFFFF", "bg_color": "#581D74", "align": "center", "valign": "vcenter"}
 _COLUMN_WIDTH: Final = 18
+#: Clé des métriques du run qui dit où en est le classeur des périmètres : ``failed`` (avec ``error``) ou ``regenerated``.
+PERIMETERS_METRIC: Final = "perimeters_workbook"
+#: Erreurs de données ou d'écriture du classeur : le run reste réussi, l'échec est enregistré, le classeur se régénère.
+PERIMETER_WRITE_ERRORS: Final = (OSError, ValueError, LookupError, TypeError, AttributeError, XlsxWriterException)
+_FAILURE_MESSAGE_LIMIT: Final = 500
 class PerimeterOutputsError(ValueError):
     """Les colonnes nécessaires au découpage par périmètre sont absentes."""
+def perimeters_failure(error: BaseException) -> dict[str, str]:
+    """État « en échec » du classeur des périmètres, avec sa cause lisible (type et message, bornés)."""
+    return {"status": "failed", "error": f"{type(error).__name__}: {error}"[:_FAILURE_MESSAGE_LIMIT]}
 @dataclass(frozen=True, slots=True)
 class PerimeterTables:
     apac: pd.DataFrame

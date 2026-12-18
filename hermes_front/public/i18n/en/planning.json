@@ -111,6 +111,7 @@
         "disposition_revoked": "Judgement revoked",
         "export_excel": "Excel export",
         "artifact_downloaded": "Artifact downloaded",
+        "perimeters_regenerated": "Perimeter workbook regenerated",
         "assistant_execution_submitted": "Assistant execution",
         "reference_tables_updated": "Settings changed"
       },

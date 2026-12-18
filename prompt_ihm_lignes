@@ -81,6 +81,7 @@ A  hermes_back/tests/unit/test_od_action_csv_only.py
 A  hermes_back/tests/unit/test_od_synthesis_entities.py
 A  hermes_back/tests/unit/test_optional_directories.py
 M  hermes_back/tests/unit/test_perimeter_outputs.py
+A  hermes_back/tests/unit/test_perimeters_regeneration.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
@@ -92,9 +93,11 @@ M  hermes_front/public/env.js
 M  hermes_front/public/i18n/en/controls.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
+M  hermes_front/public/i18n/en/planning.json
 M  hermes_front/public/i18n/fr/controls.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
+M  hermes_front/public/i18n/fr/planning.json
 M  hermes_front/src/app/core/api.spec.ts
 M  hermes_front/src/app/core/api.ts
 M  hermes_front/src/app/core/mock/fixtures.ts
@@ -149,6 +152,8 @@ A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
+A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.ts
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.html
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.scss
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.ts
@@ -652,6 +657,36 @@ rapide des classeurs, lot précédent) s'appuie sur l'état interne de xlsxwrite
 `xlsxwriter==3.3.5` sous `openpyxl`, avec son commentaire, puis la ligne de validation dans MON `AGENTS.md`. Après
 `pip install -r requirements.txt`, lance `tests/unit/test_xlsx_fast_rows.py` : il compare octet pour octet le
 classeur écrit par le chemin rapide et celui écrit cellule par cellule.
+
+**Classeur des périmètres : échec signalé et régénération (lot du 2026-12-18).** C'est le seul Excel de la
+catégorisation. S'il ne peut pas être écrit, le run reste RÉUSSI (ses résultats sont dans le parquet jugé), mais
+l'échec n'est plus silencieux. À reporter dans MON back :
+- `step4_action/postprocess/perimeter_outputs.py` : `PERIMETERS_METRIC = "perimeters_workbook"`,
+  `PERIMETER_WRITE_ERRORS` (erreurs de données ou d'écriture interceptées) et `perimeters_failure(error)`, qui rend
+  `{"status": "failed", "error": "<Type>: <message>"}` (500 caractères au plus).
+- `graph/nodes.py` : `_write_perimeter_outputs` rend `(chemins, échec ou None)`. En cas d'échec, `node_action` met
+  `transform_metrics["perimeters_workbook"]` à cet état : il arrive en base avec les métriques du run.
+- `core/repository.py` : `set_perimeters_workbook(path, run_id, *, workbook, excel_available=None)` fusionne l'état
+  dans `transform_metrics_json` (`json_patch` : une clé à `None` est retirée) et met `excel_available` à jour s'il est
+  donné. Pas de migration.
+- `api/schemas.py` : `PerimetersRegenerated { file }`.
+- `api/executions.py` : `POST /api/executions/{run_id}/perimeters` (route synchrone, donc hors de la boucle).
+  - Elle relit le parquet jugé du run et `location_apac_entities` de SA version de contrôle.
+  - Elle réécrit le classeur sous le nom que le run lui aurait donné, sans relancer ni les règles ni l'IA.
+  - Ensuite : `perimeters_workbook = {"status": "regenerated", "file", "regenerated_at", "regenerated_by"}`
+    (l'ancienne cause est effacée), `excel_available = 1`, et un événement d'historique `perimeters_regenerated`.
+  - 409 si le run n'est pas une catégorisation réussie ou si son classeur existe déjà (verrou contre les doubles
+    clics).
+  - 500 avec la cause si l'écriture échoue encore ; l'échec reste alors enregistré avec sa nouvelle cause.
+- Test : `tests/unit/test_perimeters_regeneration.py`.
+
+Front (à reprendre de la branche), page d'une exécution (`execution-detail.*`) : quand
+`transform_metrics.perimeters_workbook.status` vaut `failed`, une carte d'avertissement « Classeur des périmètres non
+écrit » affiche la cause dans « Détail technique » et le bouton « Régénérer le classeur des périmètres ». En cas de
+réussite, la page se recharge : la carte disparaît, le fichier apparaît dans les artefacts et « Export Excel » revient.
+- Service `perimeters-api.ts` (+ spec) ;
+- libellés `EXECUTIONS.DETAIL.PERIMETERS_*` et `PLANNING.HISTORY.ACTIONS.perimeters_regenerated` (fr et en) ;
+- démo : le run `01M9EXCAT005` a un classeur en échec (`fixtures.ts`, `mock-executions.ts`).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
