@@ -19,6 +19,8 @@ from app.main_pipeline_control.step1_data_ingestion.excel import (
     decompose_range,
     read_anchored,
     read_range,
+    read_sheet,
+    sheet_names,
 )
 from app.main_pipeline_control.step1_data_ingestion.observation import ReadObserver, observe_read
 class SourceUnavailableError(NotImplementedError):
@@ -91,7 +93,7 @@ class ExcelDataSource:
             # Pas de plage ni d'ancre, mais un onglet est spécifié :
             # lire la feuille entière avec pandas (mode "full sheet").
             sheet = params.sheet
-            available = pd.ExcelFile(path).sheet_names
+            available = sheet_names(path)
             if sheet not in available:
                 candidate = sheet  # valeur par défaut si rien ne matche
                 # 1. Fallbacks de renommage métier connus (ex: BU_Eligible ↔ DefaultService)
@@ -125,7 +127,7 @@ class ExcelDataSource:
                         if fuzzy:
                             candidate = fuzzy[0]
                 sheet = candidate
-            data = pd.read_excel(
+            data = read_sheet(
                 path,
                 sheet_name=sheet,
                 header=0 if params.header.rows >= 1 else None,

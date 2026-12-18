@@ -6,13 +6,59 @@ a presque toujours une cellule vide au niveau supérieur, ce qui produit
 « nan / Filiale » si on concatène naïvement.
 """
 import re
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 import pandas as pd
 from openpyxl.utils import column_index_from_string
 from app.main_pipeline_control.step1_data_ingestion.observation import ReadDisposition, ReadObserver, observe_read
 RANGE_PATTERN = re.compile(r"^([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$")
+# A cell holding an Excel error (#N/A, #DIV/0!…) in the worksheet XML. The attribute exists only on cells.
+_ERROR_CELL_MARKERS = (b't="e"', b"t='e'")
+_SCAN_CHUNK = 1 << 20
+
+
+def _has_error_cells(path: Path) -> bool:
+    """True when a worksheet of the workbook holds an error cell (a byte search, no XML parsing)."""
+    with zipfile.ZipFile(path) as book:
+        for name in book.namelist():
+            if not (name.startswith("xl/worksheets/") and name.endswith(".xml")):
+                continue
+            with book.open(name) as sheet:
+                tail = b""
+                while chunk := sheet.read(_SCAN_CHUNK):
+                    window = tail + chunk
+                    if any(marker in window for marker in _ERROR_CELL_MARKERS):
+                        return True
+                    tail = chunk[-8:]
+    return False
+
+
+def excel_engine(path: Path) -> Literal["calamine"] | None:
+    """Reader of an Excel source: calamine (about 3 times faster) or None, pandas' default reader as before.
+
+    calamine gives the same values as openpyxl for every cell type but Excel error cells: openpyxl reads them as
+    missing, calamine as an empty string. A workbook holding one keeps the old reader, so values never change.
+    Other formats (.xlsb, .xls) and unreadable files also keep the old reader, which reports errors as before.
+    """
+    if Path(path).suffix.lower() not in (".xlsx", ".xlsm"):
+        return None
+    try:
+        return None if _has_error_cells(Path(path)) else "calamine"
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return None
+
+
+def read_sheet(path: Path, *, sheet_name: str | int, **options: Any) -> pd.DataFrame:
+    """`pd.read_excel` of one sheet with the reader chosen by `excel_engine`."""
+    return pd.read_excel(path, sheet_name=sheet_name, engine=excel_engine(path), **options)
+
+
+def sheet_names(path: Path) -> list[str]:
+    """Sheet names of a workbook, the file closed afterwards."""
+    with pd.ExcelFile(path, engine=excel_engine(path)) as book:
+        return [str(name) for name in book.sheet_names]
 class DuplicateColumnsError(ValueError):
     """Deux colonnes portent le même nom après concaténation des en-têtes.
 
@@ -93,7 +139,7 @@ def read_range(
         usecols=range(col_start - 1, col_end),
         skiprows=row_start - 1,
         nrows=row_end - row_start + 1,
-        engine="openpyxl",
+        engine=excel_engine(path) or "openpyxl",
     )
     if raw.empty:
         raise InvalidRangeError(
@@ -160,7 +206,7 @@ def read_anchored(path: Path, reading: AnchoredReading, *, observer: ReadObserve
         header=None,
         usecols=range(col_start - 1, col_end),
         skiprows=header_row - 1,
-        engine="openpyxl",
+        engine=excel_engine(path) or "openpyxl",
     )
     names = _flatten_headers(raw, reading.header_rows, reading.separator)
     data = raw.iloc[reading.header_rows :].copy()
