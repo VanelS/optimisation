@@ -163,6 +163,13 @@ def _encode_column(series: pd.Series, encoder: _Encoder) -> list[str | None]:
             table[: len(values)] = [encode(value) for value in values]
             table[len(values)] = None if encoder.semantics == "typed" else encoder.blank()
             return list(table[codes])
+    if series.dtype == np.float64:
+        # Montants : une valeur distincte n'est encodée qu'une fois. La clé est le motif binaire du nombre, qui garde
+        # -0.0 et 0.0 distincts ; chaque valeur distincte passe par le même aiguillage que valeur par valeur.
+        positions, patterns = pd.factorize(series.to_numpy().view(np.int64), use_na_sentinel=False)
+        encoded = np.empty(len(patterns), dtype=object)
+        encoded[:] = [encoder.value(value) for value in patterns.view(np.float64).tolist()]
+        return list(encoded[positions])
     # Itération du Series, comme itertuples : mêmes objets Python que le chemin cellule par cellule.
     return [encoder.value(value) for value in series]
 
