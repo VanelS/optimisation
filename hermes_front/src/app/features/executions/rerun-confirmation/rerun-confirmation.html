@@ -100,9 +100,6 @@
                 @for (err of v.errors; track $index) {
                   <p class="field-error">{{ err }}</p>
                 }
-                @for (w of v.warnings; track $index) {
-                  <p class="small text-warn">{{ w }}</p>
-                }
               }
               @if (uploadError()[s.source_name]; as u) {
                 <p class="field-error">{{ u | translate }}</p>
@@ -116,21 +113,6 @@
           <li class="muted small">{{ 'EXECUTIONS.RERUN_FORM.NO_SOURCES' | translate }}</li>
         }
       </ul>
-
-      @if (warningsFor(true).length) {
-        <fieldset class="acks">
-          <legend class="label">{{ 'EXECUTIONS.RERUN_FORM.ACKNOWLEDGE' | translate }}</legend>
-          @for (w of warningsFor(true); track w.code) {
-            <label class="ack">
-              <input type="checkbox" [checked]="acks().has(w.code)" (change)="toggleAck(w.code, $any($event.target).checked)" />
-              <span>{{ issueKey(w) | translate: { source: w.source_name } }}</span>
-            </label>
-          }
-        </fieldset>
-      }
-      @for (w of warningsFor(false); track w.code) {
-        <p class="panel-warn small">{{ issueKey(w) | translate: { source: w.source_name } }}</p>
-      }
 
       @if (dryRun(); as d) {
         <div [class]="d.ok ? 'panel-ok small' : 'panel-error small'" role="status">

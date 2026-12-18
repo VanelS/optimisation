@@ -132,6 +132,11 @@ A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
+M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.html
+M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.scss
+M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.ts
+M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-logic.spec.ts
+M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-logic.ts
 A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.html
 A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.scss
 A  hermes_front/src/app/features/executions/rows-explorer/batch-judge-dialog.ts
@@ -516,6 +521,14 @@ tableau (opérations élément par élément : même réponse par ligne), puis �
 chemin pris si l'index a des libellés répétés, cas que la pipeline ne produit pas). Résultat : 0,13 s au lieu d'environ
 18 s, texte identique. Test : `tests/unit/test_rule_detail_speed.py` (texte identique pour tous les opérateurs, dates,
 nombres, vides, drapeau de revue absent ; une seule évaluation par condition ; `apply_control` complet identique).
+
+**Relance d'une exécution sans cases à cocher ni avertissements (lot du 2026-12-18).** Front seulement
+(`features/executions/rerun-confirmation/`). La fenêtre de relance n'affiche plus les cases « Merci de confirmer » ni
+les messages d'avertissement (avertissements du contexte et de la validation d'un fichier remplacé) : seulement les
+boutons Annuler, Essai à blanc, Confirmer la relance. Les erreurs bloquantes restent affichées. Le back exige toujours
+`acknowledged_warnings` égal à la liste des avertissements à reconnaître : `confirmedRerunRequest` (`rerun-logic.ts`)
+les envoie tous, cliquer sur « Confirmer la relance » vaut reconnaissance. Clé `EXECUTIONS.RERUN_FORM.ACKNOWLEDGE`
+retirée (fr et en). Rien à changer dans mon back. Test : `rerun-logic.spec.ts`.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
