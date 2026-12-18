@@ -16,7 +16,7 @@ import threading
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -50,6 +50,7 @@ from app.api.schemas import (
     RerunContextResponse,
     RerunRequest,
     RowsPageResponse,
+    RunSourceEntry,
     RuleSummary,
     SectionRuleResult,
     SectionSummary,
@@ -88,7 +89,7 @@ from app.schemas.ai import (
     ChatContextServiceBreakdown,
     ChatContextSummary,
 )
-from app.services import audit_queries, row_audit_detail, rows_explorer
+from app.services import audit_queries, control_trace, row_audit_detail, rows_explorer
 from app.services.audit_availability import audit_available
 from app.services.auth.security import get_current_user
 from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION_CONTROL_ID
@@ -1828,6 +1829,110 @@ def download_artifact(
         )
         conn.commit()
     return FileResponse(target, filename=target.name)
+
+
+class _RunSource(NamedTuple):
+    name: str
+    path: Path
+    filename: str
+    sha256: str | None
+    size_bytes: int | None
+    root: Path
+
+
+def _run_sources(ctx: AppContext, found: dict[str, Any]) -> dict[str, _RunSource]:
+    """Les fichiers sources d'une exécution, tels qu'elle les a lus.
+
+    Un run de catégorisation a copié ses entrées à son lancement (capture) : c'est cette copie qui est servie, sous
+    le nom du fichier d'origine. Pour les autres, c'est le fichier du dépôt des entrées, avec l'empreinte lue par
+    le run : il peut avoir été remplacé depuis, `_source_available` le vérifie.
+    """
+    sources: dict[str, _RunSource] = {}
+    manifest = (found.get("transform_metrics") or {}).get("execution_manifest")
+    if isinstance(manifest, dict) and isinstance(manifest.get("inputs"), dict) and isinstance(manifest.get("capture_root"), str):
+        capture_root = Path(manifest["capture_root"])
+        for name, entry in manifest["inputs"].items():
+            if isinstance(entry, dict) and isinstance(entry.get("archived_path"), str):
+                path = Path(entry["archived_path"])
+                filename = str(entry.get("original_reference") or path.name)
+                sources[str(name)] = _RunSource(
+                    str(name), path, Path(filename).name, entry.get("sha256"), entry.get("size_bytes"), capture_root
+                )
+    shas = found.get("sources_sha") or {}
+    for name, raw in (found.get("sources") or {}).items():
+        if str(name) not in sources and isinstance(raw, str):
+            path = Path(raw)
+            sources[str(name)] = _RunSource(str(name), path, path.name, shas.get(name), None, ctx.inputs_root)
+    return sources
+
+
+def _source_available(source: _RunSource) -> bool:
+    """Le fichier existe, sous son dossier, et a encore l'empreinte (et la taille) que le run a lue."""
+    try:
+        if source.path.is_symlink():
+            return False
+        resolved = source.path.resolve(strict=True)
+        resolved.relative_to(source.root.resolve())
+        if not resolved.is_file():
+            return False
+        if source.size_bytes is not None and resolved.stat().st_size != source.size_bytes:
+            return False
+        # Empreinte gardée en cache par fichier (taille, date) : un même fichier n'est relu qu'une fois.
+        return source.sha256 is None or control_trace.file_matches_digest(resolved, source.sha256)
+    except (OSError, ValueError):
+        return False
+
+
+@router.get("/{run_id}/sources", response_model=list[RunSourceEntry], status_code=status.HTTP_200_OK)
+def list_run_sources(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) -> list[RunSourceEntry]:
+    """Les sources de l'exécution, avec leur fichier d'origine, leur taille et leur empreinte SHA-256 : deux runs qui
+    ont la même empreinte pour une source ont lu le même fichier. Route synchrone : hors de la boucle d'événements."""
+    found, _ = _run_context(ctx, run_id, scope)
+    entries = []
+    for source in _run_sources(ctx, found).values():
+        available = _source_available(source)
+        size = source.size_bytes
+        if size is None and available:
+            size = source.path.resolve().stat().st_size
+        entries.append(
+            RunSourceEntry(name=source.name, filename=source.filename, size_bytes=size, sha256=source.sha256, available=available)
+        )
+    return entries
+
+
+@router.get("/{run_id}/sources/{name}", status_code=status.HTTP_200_OK)
+def download_run_source(
+    run_id: str, name: str, ctx: Context, user: Annotated[dict, Depends(get_current_user)], scope: Scope = Depends(get_scope)
+) -> FileResponse:
+    """Le fichier source `name` tel que l'exécution l'a lu, sous son nom d'origine.
+
+    404 si l'exécution n'a pas cette source ; 410 si le fichier a été supprimé ou remplacé depuis (empreinte
+    différente) : il n'est jamais servi à la place de celui que le run a lu.
+    """
+    found, _ = _run_context(ctx, run_id, scope)
+    source = _run_sources(ctx, found).get(name)
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"source {name} inconnue pour ce run")
+    if not _source_available(source):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Le fichier source de cette exécution n'est plus disponible : il a été supprimé ou remplacé depuis.",
+        )
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=str(found["control_id"]),
+        action_type="source_downloaded",
+        description="Fichier source fourni",
+        result="succeeded",
+        user=user,
+        operation_id=occurrence_id(run_id, "source", name),
+        run_id=run_id,
+        control_version=str(found["control_version"]),
+        metadata={"source": name, "filename": source.filename},
+    )
+    conn.commit()
+    return FileResponse(source.path.resolve(), filename=source.filename)
 
 
 # Deux clics simultanés n'écrivent pas deux classeurs : la vérification « absent » et l'écriture vont ensemble.

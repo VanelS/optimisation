@@ -83,7 +83,7 @@
     }
 
     @if (hasManifest()) {
-      <app-execution-manifest [manifest]="a.execution_manifest" [replayAvailable]="a.replay_available" />
+      <app-execution-manifest [manifest]="a.execution_manifest" [replayAvailable]="a.replay_available" [runId]="a.run_id" />
     }
 
     @if (a.rules_snapshot.length) {

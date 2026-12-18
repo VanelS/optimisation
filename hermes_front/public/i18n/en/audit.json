@@ -55,6 +55,7 @@
       "INPUTS": "Inputs",
       "SOURCE": "Source",
       "FILE": "File",
+      "DOWNLOAD": "Download the file the execution read",
       "MODE": "Format",
       "SIZE": "Size",
       "NO_INPUTS": "No input recorded.",

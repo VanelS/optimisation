@@ -445,6 +445,15 @@ class ArtifactEntry(Body):
     path: str
     size: int | None = None
     is_dir: bool = False
+class RunSourceEntry(Body):
+    """Une source de `GET /api/executions/{run_id}/sources` : le fichier lu par le run et son empreinte.
+    `available` : le fichier peut encore être téléchargé tel que le run l'a lu (empreinte vérifiée).
+    """
+    name: str
+    filename: str
+    size_bytes: int | None = None
+    sha256: str | None = None
+    available: bool = False
 class PerimetersRegenerated(Body):
     """Réponse de `POST /api/executions/{run_id}/perimeters` : le classeur des périmètres réécrit."""
     file: str

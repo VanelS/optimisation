@@ -55,6 +55,7 @@
       "INPUTS": "Entrées",
       "SOURCE": "Source",
       "FILE": "Fichier",
+      "DOWNLOAD": "Télécharger le fichier lu par l’exécution",
       "MODE": "Format",
       "SIZE": "Taille",
       "NO_INPUTS": "Aucune entrée enregistrée.",

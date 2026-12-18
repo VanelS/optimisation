@@ -193,6 +193,7 @@
         @if (isCategorization()) {
           <button type="button" class="pill" (click)="jump('evaluations')">{{ 'EVALUATIONS.TITLE' | translate }}</button>
         }
+        <button type="button" class="pill" (click)="jump('sources')">{{ 'EXECUTIONS.DETAIL.SOURCES' | translate }}</button>
         <button type="button" class="pill" (click)="jump('artifacts')">{{ 'EXECUTIONS.DETAIL.ARTIFACTS' | translate }}</button>
       </nav>
       @if (isSectionSetting()) {
@@ -413,6 +414,47 @@
     }
 
     @if (e.is_terminal) {
+      <section class="card" id="sources">
+        <div class="card-head">
+          <div>
+            <h2>{{ 'EXECUTIONS.DETAIL.SOURCES' | translate }}</h2>
+            <p class="sub">{{ 'EXECUTIONS.DETAIL.SOURCES_SUB' | translate }}</p>
+          </div>
+        </div>
+        @if (sources().error) {
+          <div class="panel-error row" role="alert">
+            <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+          </div>
+        } @else if (!sources().data) {
+          <app-spinner [overlay]="true" />
+        } @else if (!sources().data!.length) {
+          <p class="muted small">{{ 'EXECUTIONS.DETAIL.NO_SOURCES' | translate }}</p>
+        } @else {
+          <ul class="artifacts sources">
+            @for (s of sources().data!; track s.name) {
+              <li>
+                <hermes-icon name="file" [size]="16" />
+                <span class="source-name mono small muted">{{ s.name }}</span>
+                @if (s.available) {
+                  <a class="truncate" [href]="sourcesApi.url(e.run_id, s.name)" download [title]="s.filename">{{ s.filename }}</a>
+                } @else {
+                  <span class="truncate muted" [title]="s.filename">{{ s.filename }}</span>
+                  <span class="chip chip-warn" [title]="'EXECUTIONS.DETAIL.SOURCE_GONE_HINT' | translate">
+                    {{ 'EXECUTIONS.DETAIL.SOURCE_GONE' | translate }}
+                  </span>
+                }
+                <span class="spacer"></span>
+                <span class="small muted">{{ s.size_bytes | hBytes }}</span>
+                <span class="sha mono small" [title]="s.sha256 || ''" [attr.aria-label]="'SHA-256 ' + (s.sha256 || '—')">
+                  {{ shortSha(s.sha256) }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
       <section class="card" id="artifacts">
         <div class="card-head"><h2>{{ 'EXECUTIONS.DETAIL.ARTIFACTS' | translate }}</h2></div>
         @if (artifacts().error) {

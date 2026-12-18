@@ -111,6 +111,7 @@
         "disposition_revoked": "Jugement révoqué",
         "export_excel": "Export Excel",
         "artifact_downloaded": "Artefact téléchargé",
+        "source_downloaded": "Source téléchargée",
         "perimeters_regenerated": "Classeur des périmètres régénéré",
         "assistant_execution_submitted": "Exécution via l’assistant",
         "reference_tables_updated": "Paramétrage modifié"

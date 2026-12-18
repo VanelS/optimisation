@@ -41,6 +41,7 @@ import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
 import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
+import { RunSource, RunSourcesApi, shortSha } from './run-sources-api';
 
 const POLL_MS = 2000;
 /** Rules shown in the synthesis, worst first. */
@@ -100,6 +101,8 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
 export class ExecutionDetail {
   protected readonly api = inject(Api);
   private readonly perimetersApi = inject(PerimetersApi);
+  protected readonly sourcesApi = inject(RunSourcesApi);
+  protected readonly shortSha = shortSha;
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
   /** Back to where the user came from, not always the executions list. */
   protected readonly backUrl = inject(Router).parseUrl(inject(UrlStateService).executionBackUrl());
@@ -113,6 +116,8 @@ export class ExecutionDetail {
   protected readonly controlLabel = signal('');
   protected readonly loadError = signal<string | null>(null);
   protected readonly artifacts = signal<Load<ArtifactEntry[]>>({ data: null, error: false });
+  /** Files the run read, with their fingerprint: to compare runs and hand the same files back. */
+  protected readonly sources = signal<Load<RunSource[]>>({ data: null, error: false });
   protected readonly rules = signal<Load<RuleSummary[]>>({ data: null, error: false });
 
   protected readonly panelRows = signal<JudgedRow[] | null>(null);
@@ -172,6 +177,7 @@ export class ExecutionDetail {
     this.controlLabel.set('');
     this.loadError.set(null);
     this.artifacts.set({ data: null, error: false });
+    this.sources.set({ data: null, error: false });
     this.rules.set({ data: null, error: false });
     this.panelRows.set(null);
     this.evaluating.set(null);
@@ -215,6 +221,7 @@ export class ExecutionDetail {
 
   private loadResults(d: ExecutionDetailModel): void {
     this.fetchInto(this.api.listArtifacts(d.run_id), this.artifacts);
+    this.fetchInto(this.sourcesApi.list(d.run_id), this.sources);
     // A failed run has no judged parquet: its summaries answer 404, so do not ask.
     if (d.status !== 'succeeded') return;
     this.fetchInto(this.api.getRulesSummary(d.run_id), this.rules);

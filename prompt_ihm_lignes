@@ -91,13 +91,16 @@ A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
 A  hermes_back/tests/unit/test_rule_detail_speed.py
 A  hermes_back/tests/unit/test_run_isolation.py
+A  hermes_back/tests/unit/test_run_sources_download.py
 A  hermes_back/tests/unit/test_source_preview.py
 A  hermes_back/tests/unit/test_xlsx_fast_rows.py
 M  hermes_front/public/env.js
+M  hermes_front/public/i18n/en/audit.json
 M  hermes_front/public/i18n/en/controls.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
 M  hermes_front/public/i18n/en/planning.json
+M  hermes_front/public/i18n/fr/audit.json
 M  hermes_front/public/i18n/fr/controls.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
@@ -110,6 +113,8 @@ M  hermes_front/src/app/core/mock/mock-controls.ts
 M  hermes_front/src/app/core/mock/mock-evaluations.ts
 M  hermes_front/src/app/core/mock/mock-executions.ts
 M  hermes_front/src/app/core/models.ts
+M  hermes_front/src/app/execution-audit/components/execution-manifest.component.ts
+M  hermes_front/src/app/execution-audit/execution-audit.component.html
 M  hermes_front/src/app/features/controls/control-detail/control-definition.ts
 A  hermes_front/src/app/features/controls/control-detail/control-description-api.ts
 M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.html
@@ -158,6 +163,8 @@ M  hermes_front/src/app/features/executions/execution-detail/execution-detail.sc
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.ts
+A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.ts
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.html
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.scss
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.ts
@@ -749,6 +756,39 @@ Front, à reprendre de la branche :
 - démo : `mock-evaluations.ts`.
 Les nombres affichés dans la liste de valeurs d'un filtre sont ceux des lignes du run qui passent les autres filtres de
 colonne, comme dans la vue « Anomalies ». Ils ne tiennent pas compte des filtres globaux.
+
+**Télécharger les sources d'une exécution (lot du 2026-12-18, besoin du PO).** Le but est de comparer des exécutions et
+de vérifier qu'elles ont lu les mêmes fichiers. La page d'une exécution terminée a une carte « Sources ». Pour chaque
+source, elle montre le nom, le fichier d'origine (lien de téléchargement), la taille et l'empreinte SHA-256. Deux runs
+qui ont la même empreinte pour une source ont lu le même fichier. Dans la page Audit, le nom du fichier de chaque entrée
+du manifeste est aussi un lien de téléchargement.
+
+À reporter dans MON back :
+- `app/api/schemas.py` : `RunSourceEntry { name, filename, size_bytes, sha256, available }`.
+- `app/api/executions.py` : `_RunSource`, `_run_sources`, `_source_available`, et deux routes synchrones (hors de la
+  boucle) :
+  - `GET /api/executions/{run_id}/sources` : la liste des sources ;
+  - `GET /api/executions/{run_id}/sources/{name}` : le fichier, sous son nom d'origine.
+- Quel fichier est servi :
+  - un run de catégorisation sert la copie archivée à son lancement (`execution_manifest.inputs[*].archived_path`,
+    nom `original_reference`, empreinte et taille de la capture) ;
+  - les autres servent le fichier du dépôt des entrées (`sources`), avec l'empreinte lue à l'ingestion (`sources_sha`).
+- Vérifications avant de servir :
+  - le fichier doit rester sous son dossier (capture ou dépôt), sans lien symbolique, avec la même taille et la même
+    empreinte (hachage mis en cache par `control_trace.file_matches_digest`) ;
+  - sinon : `available: false` dans la liste et 410 au téléchargement (« supprimé ou remplacé depuis »), jamais un
+    autre fichier à la place ;
+  - 404 pour une source inconnue.
+- Chaque téléchargement écrit un événement d'historique `source_downloaded`.
+- Test : `tests/unit/test_run_sources_download.py`.
+
+Front (à reprendre de la branche) :
+- `execution-detail/run-sources-api.ts` (+ spec) et la carte « Sources » de `execution-detail.*`, avec la pastille
+  « Plus disponible » quand le fichier a changé ;
+- `execution-manifest.component.ts` : nouvelle entrée `runId`, les noms de fichier deviennent des liens ;
+- libellés `EXECUTIONS.DETAIL.SOURCES*`, `NO_SOURCES`, `SOURCE_GONE*`, `AUDIT.MANIFEST.DOWNLOAD`,
+  `PLANNING.HISTORY.ACTIONS.source_downloaded` (fr et en) ;
+- démo : `mock-executions.ts`.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
