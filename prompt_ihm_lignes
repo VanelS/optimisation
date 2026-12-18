@@ -41,6 +41,7 @@ M  hermes_back/app/api/mapping_assistance.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
 M  hermes_back/app/config.py
+M  hermes_back/app/core/issue_templates.py
 M  hermes_back/app/core/mem_debug.py
 M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
@@ -51,6 +52,8 @@ A  hermes_back/app/main_pipeline_control/optional_sources.py
 M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/excel.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/sources.py
+M  hermes_back/app/main_pipeline_control/step2_data_transformation/transform/manual_entries_categorization.py
+M  hermes_back/app/main_pipeline_control/step2_data_transformation/transform/od_data_generation.py
 M  hermes_back/app/main_pipeline_control/step3_process_control/rules.py
 M  hermes_back/app/main_pipeline_control/step4_action/postprocess/excel_report.py
 M  hermes_back/app/main_pipeline_control/step4_action/postprocess/perimeter_outputs.py
@@ -65,6 +68,7 @@ A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
 A  hermes_back/tests/unit/test_categorization_action_excel.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
+A  hermes_back/tests/unit/test_categorization_column_rules.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
@@ -73,6 +77,7 @@ A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
+A  hermes_back/tests/unit/test_od_synthesis_entities.py
 A  hermes_back/tests/unit/test_optional_directories.py
 M  hermes_back/tests/unit/test_perimeter_outputs.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
@@ -568,6 +573,43 @@ enregistre ensuite comme d'habitude. Aucune nouvelle route : `mapping-diagnostic
 passage à 500 Mo ; elle prend maintenant `MAX_MAPPING_BYTES` de `services/mapping_correction.py` (500 Mo). Test :
 `tests/unit/test_mapping_assistance_limits.py`. Démo : un fichier dont le nom contient « erreur » donne des formules en
 erreur, les mêmes que celles du panneau. Libellé `CONTROLS.RULES_IMPORT.CORRECT_HINT` (fr et en).
+
+**Passes 1 et 2 des règles de catégorisation évaluées par colonne (lot du 2026-12-18).** Les règles compilées depuis
+le mapping portent toutes une affectation complète (`macro_assignment_expression` / `submacro_assignment_expression`,
+`if(condition, sortie, [Macro_Category])`) : elles échappaient au chemin rapide par colonne, réservé aux règles
+« legacy », et étaient évaluées ligne par ligne (environ 10 µs par règle et par ligne). À reporter dans MON back,
+`app/main_pipeline_control/step2_data_transformation/transform/manual_entries_categorization.py`, sans toucher au
+reste du fichier : import de `_cell_value` depuis `easymorph_expression`, constante `_SHADOW_SAMPLE = 16`, fonctions
+`_referenced_columns`, `_leaf_values`, `_node_truth`, `_node_values`, `_assignment_values`, `_vectorized_assignments`
+et classe `_GroupedRows` (juste avant `_evaluate_pass`), puis dans `_evaluate_pass` le bloc `assignments = ...` placé
+entre le chemin legacy par colonne et la boucle ligne à ligne. Principe : la formule entière est validée comme avant ;
+`if`, `and`, `or` et `not` sont répartis entre les lignes avec la même paresse que l'interpréteur (une branche n'est
+calculée que sur les lignes qui la prennent) ; tout autre nœud est évalué PAR L'INTERPRÉTEUR EXISTANT une fois par
+combinaison distincte des colonnes qu'il lit (même valeur après `_cell_value` ET même type : 1, 1.0 et True restent
+distincts), puis recopié sur les lignes de la combinaison. À chaque run et pour chaque règle, 16 lignes éligibles
+réparties sur le fichier sont recalculées ligne à ligne : à la moindre différence, la règle repasse au ligne à ligne
+et un avertissement est journalisé. Toute erreur d'évaluation, colonne absente ou cellule non hachable fait aussi
+repasser la règle au ligne à ligne, qui lève l'erreur d'avant, au même endroit. Le chemin avec audit reste ligne à
+ligne, `_VECTORIZED_RULES_ENABLED = False` remet tout en ligne à ligne. Mesures (catégorisation complète, résultats
+identiques vérifiés) : 20 000 lignes × 300 règles, 2,4 s au lieu de 38 s ; 100 000 lignes × 300 règles, 11 s au lieu
+d'environ 3 minutes. Test : `tests/unit/test_categorization_column_rules.py` (même résultat et mêmes statistiques que
+le ligne à ligne sur les deux passes, tous les nœuds et fonctions, types mêlés ; même erreur pour un nombre dans un
+texte, une colonne absente ou une cellule non hachable ; repli et avertissement si l'échantillon diffère).
+
+**Synthèse OD : plus de préfiltrage par liste d'entités par défaut (lot du 2026-12-18).** Retour métier : une
+entité absente de la liste avait été retirée de la Synthèse OD alors qu'elle devait y figurer. Jusqu'ici,
+`od_data_generation.build` gardait TOUJOURS les seules écritures des 12 entités de `DEFAULT_ENTITIES` (ou de
+`synthesis_entities` si le contrôle la donnait), après le filtre métier. À reporter dans MON back,
+`app/main_pipeline_control/step2_data_transformation/transform/od_data_generation.py` : nouveau paramètre mot-clé
+`filter_synthesis_entities: bool = False` ; à `False` (défaut) la synthèse garde toutes les entités qui passent le
+filtre métier, et une liste `synthesis_entities` seule n'active pas le filtre ; à `True` le filtre d'avant s'applique
+(`synthesis_entities`, sinon `DEFAULT_ENTITIES`). `_synthesis_mask` accepte `None` (toutes les entités). Les
+statistiques du run portent `synthesis_entity_filter` (vrai ou faux) ; l'anomalie « synthèse vide » ne cite la liste
+d'entités et `n_synthesis_entities` que si le filtre est actif (`app/core/issue_templates.py`). Le contrôle d'unicité
+des clés, déjà fait avant le filtre d'entités, ne change pas ; `location_apac_entities` (découpage APAC / HO des
+périmètres de la catégorisation) n'est pas concerné. Pour réactiver le filtre : nouvelle version du contrôle avec
+`"filter_synthesis_entities": true` dans `data_transformation.params`. Front : seule la description de démonstration
+du contrôle OD (`core/mock/fixtures.ts`) change. Test : `tests/unit/test_od_synthesis_entities.py`.
 
 **Catégorisation : un seul classeur, celui des périmètres, avec une feuille Global ; écriture accélérée (lot du
 2026-12-18).** Demande du PO : toutes les données dans le classeur des périmètres, plus de fichier à part ni de petits
