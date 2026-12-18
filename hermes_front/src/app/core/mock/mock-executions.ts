@@ -596,6 +596,25 @@ function artifactsOf(run: ExecutionSummary): ArtifactEntry[] {
   ];
 }
 
+// ---------------------------------------------------------------- sources
+
+/** A stable fake SHA-256: runs of the same month read the « same » file, and show the same fingerprint. */
+const fakeSha = (text: string) =>
+  Array.from({ length: 8 }, (_, i) => (hash(`${text}:${i}`) >>> 0).toString(16).padStart(8, '0')).join('');
+
+function sourcesOf(run: ExecutionSummary) {
+  if (!TERMINAL.has(run.status)) return [];
+  return rerunContext(run)
+    .sources.filter((s) => s.filename)
+    .map((s) => ({
+      name: s.source_name,
+      filename: s.filename!,
+      size_bytes: 40_000 + (hash(s.filename!) % 900_000),
+      sha256: s.state === 'unverifiable' ? null : fakeSha(s.filename!),
+      available: s.state === 'available' || s.state === 'unverifiable',
+    }));
+}
+
 // ---------------------------------------------------------------- rerun
 
 const OPTIONAL_SOURCES = new Set(['excluded_sections', 'ematch_correction_details', 'mapping_app_description']);
@@ -1069,6 +1088,14 @@ export const executionsMocks: MockRoute[] = [
     method: 'POST',
     path: /^\/executions\/([^/]+)\/perimeters$/,
     handle: ({ params: [id] }) => regeneratePerimeters(id),
+  },
+  {
+    method: 'GET',
+    path: /^\/executions\/([^/]+)\/sources$/,
+    handle: ({ params: [id] }) => {
+      const run = findRun(id);
+      return run ? sourcesOf(run) : notFound(id);
+    },
   },
   {
     method: 'GET',

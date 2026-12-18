@@ -316,6 +316,24 @@
 .artifacts li:last-child {
   border-bottom: none;
 }
+/* Sources: source name, file (download), size and fingerprint; two runs with the same fingerprint read the same file. */
+.sources .source-name {
+  flex: none;
+  width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sources .truncate {
+  min-width: 0;
+}
+.sources .sha {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--violet-50);
+  color: var(--violet-800);
+}
 // Parquet, archives and the like: kept within reach, folded out of the business view.
 .tech-files {
   margin-top: var(--space-3);

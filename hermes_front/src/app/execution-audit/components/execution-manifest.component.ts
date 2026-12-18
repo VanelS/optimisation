@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { Api } from '../../core/api';
+import { runSourceUrl } from '../../features/executions/execution-detail/run-sources-api';
 import { FORMAT_PIPES } from '../../shared/format.pipes';
 import { IconComponent } from '../../shared/icon.component';
 import { scalarOptions, supportedManifest } from '../audit-utils';
@@ -69,7 +71,14 @@ import { ExecutionManifest } from '../models/audit.model';
                 @for (i of inputs(); track i.key) {
                   <tr>
                     <td class="mono">{{ i.key }}</td>
-                    <td>{{ i.value.original_reference || '—' }}</td>
+                    <td>
+                      @if (i.value.original_reference && runId()) {
+                        <!-- The copy archived at launch, served while its fingerprint is unchanged. -->
+                        <a [href]="sourceUrl(i.key)" download [title]="'AUDIT.MANIFEST.DOWNLOAD' | translate">{{ i.value.original_reference }}</a>
+                      } @else {
+                        {{ i.value.original_reference || '—' }}
+                      }
+                    </td>
                     <td>
                       {{ i.value.source_params?.mode || '—' }}
                       @if (i.value.source_params?.sheet) {
@@ -215,13 +224,20 @@ import { ExecutionManifest } from '../models/audit.model';
   `,
 })
 export class ExecutionManifestComponent {
+  private readonly api = inject(Api);
   readonly manifest = input<ExecutionManifest | null | undefined>(null);
   readonly replayAvailable = input(false);
+  /** Run whose source files the names download; without it they stay plain text. */
+  readonly runId = input<string | null>(null);
 
   protected readonly m = computed(() => supportedManifest(this.manifest()));
   protected readonly inputs = computed(() => Object.entries(this.m()?.inputs ?? {}).map(([key, value]) => ({ key, value })));
   protected readonly options = computed(() => scalarOptions(this.m()?.options));
   protected readonly showRules = signal(false);
+
+  protected sourceUrl(name: string): string {
+    return runSourceUrl(this.api.base, this.runId() ?? '', name);
+  }
 
   protected short(hash: string | null | undefined): string {
     return hash ? `${hash.slice(0, 12)}…` : '—';
