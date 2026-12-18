@@ -66,6 +66,7 @@ M  hermes_front/public/i18n/en/executions.json
 M  hermes_front/public/i18n/fr/controls.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
+M  hermes_front/src/app/core/api.spec.ts
 M  hermes_front/src/app/core/api.ts
 M  hermes_front/src/app/core/mock/fixtures.ts
 M  hermes_front/src/app/core/mock/mock-audit.ts
@@ -397,6 +398,12 @@ alors de `mapping_user_department`). Test : `tests/unit/test_optional_directorie
 
 **Mode démonstration.** `public/env.js` passe à `mock: false` par défaut : le front appelle le back (`apiUrl`). Pour
 travailler sans back, remets `mock: true` en local, sans le committer.
+
+**Import d'un dossier : un seul fichier arrivait.** Avec « Choisir un dossier », Chrome envoie chaque fichier sous le
+nom « dossier/fichier.csv » ; le back refuse ce nom (422, « caractères non autorisés »). Seuls les fichiers de plus de
+5 Mo passaient, car l'envoi par morceaux donne déjà le nom seul. Correction front uniquement, dans `core/api.ts`,
+`uploadInput` : `form.append('file', file, file.name)`. Test : `Api.uploadInput` dans `core/api.spec.ts`. Rien à
+changer dans mon back : il a raison de refuser un nom avec un chemin.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

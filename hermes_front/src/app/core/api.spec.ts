@@ -15,3 +15,21 @@ describe('Api.deleteCategorizationRule', () => {
     http.verify();
   });
 });
+
+describe('Api.uploadInput', () => {
+  it('sends the bare file name, never the folder path a folder picker gives the browser', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const api = TestBed.inject(Api);
+    const http = TestBed.inject(HttpTestingController);
+    const append = vi.spyOn(FormData.prototype, 'append');
+    const file = new File(['a;b\n1;2\n'], 'accounts.csv', { type: 'text/csv' });
+    // Chrome names a file picked with <input webkitdirectory> "folder/accounts.csv" in the
+    // multipart body unless the name is given explicitly; the back end rejects names with a "/".
+    Object.defineProperty(file, 'webkitRelativePath', { value: 'OD_2026_11/accounts.csv' });
+    api.uploadInput(file, null, 'od_data_generation').subscribe();
+    expect(append).toHaveBeenCalledWith('file', file, 'accounts.csv');
+    http.expectOne((r) => r.url.endsWith('/inputs')).flush({});
+    http.verify();
+    append.mockRestore();
+  });
+});
