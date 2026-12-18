@@ -382,7 +382,7 @@ class ProcessControlParams(Base):
 # Nœud 4 — action
 # ---------------------------------------------------------------------------
 class ActionParams(Base):
-    """Le bloc de restitution. L'Excel est écrit quoi qu'il arrive."""
+    """Le bloc de restitution. L'Excel est écrit quoi qu'il arrive, sauf contrôles en CSV seul (nodes.CSV_ONLY_CONTROLS)."""
 
     action: bool = False
     create_report: bool = False

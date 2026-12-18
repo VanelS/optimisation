@@ -548,8 +548,16 @@ function artifactsOf(run: ExecutionSummary): ArtifactEntry[] {
   if (run.status === 'failed')
     return [log, { name: 'diagnostics.json', path: 'diagnostics.json', size: 3_904, is_dir: false }];
   const rows = run.n_rows ?? 0;
+  // The OD generation writes its results as CSV only (no Excel workbook).
+  const results =
+    run.control_id === 'od_data_generation'
+      ? [
+          { name: 'full_data.csv', path: 'full_data.csv', size: 90_000 + rows * 64, is_dir: false },
+          { name: 'synthese_od.csv', path: 'synthese_od.csv', size: 60_000 + rows * 48, is_dir: false },
+        ]
+      : [{ name: `${run.control_id}_${run.control_version}_report.xlsx`, path: 'report.xlsx', size: 120_000 + rows * 42, is_dir: false }];
   return [
-    { name: `${run.control_id}_${run.control_version}_report.xlsx`, path: 'report.xlsx', size: 120_000 + rows * 42, is_dir: false },
+    ...results,
     { name: 'processed.parquet', path: 'processed.parquet', size: 60_000 + rows * 31, is_dir: false },
     log,
     { name: 'audit', path: 'audit', size: null, is_dir: true },

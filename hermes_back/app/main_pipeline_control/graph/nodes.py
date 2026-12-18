@@ -660,8 +660,13 @@ def node_process_control(state: ControlState, config: RunnableConfig) -> dict[st
 # ----------------------------------------------------------------------------
 # NŒUD 4
 # ----------------------------------------------------------------------------
+# Results written as CSV only (`_write_od_outputs`): the full Excel of the OD synthesis took minutes, cell by
+# cell, and repeated the CSV files.
+CSV_ONLY_CONTROLS = frozenset({"od_data_generation"})
+
+
 def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
-    """Écrit l'Excel systématiquement, puis le rapport et l'envoi si demandés."""
+    """Écrit l'Excel (sauf contrôles en CSV seul), puis le rapport et l'envoi si demandés."""
     logger.debug("[node_action] ▶ Début — run_id={}", state.get("run_id"))
 
     params = _params(config)
@@ -693,36 +698,40 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
         with tracking.nested_run(run_name="node_action") as active:
             logger.debug("[node_action] ✅ Run MLflow imbriqué ouvert")
 
-            # ── Écriture Excel principal ───────────────────────────────────
-            log_mem("node_action:avant_write_excel")
-            logger.debug("[node_action] Écriture Excel principal...")
-            logger.debug(
-                "[node_action] Paramètres write_excel — counts={} n_new_ko={} n_rules={}",
-                state.get("status_counts"),
-                state.get("n_new_ko"),
-                len(params.process_control.rules),
-            )
-            try:
-                write_excel(
-                    df,
-                    excel_path,
-                    counts=state.get("status_counts") or {},
-                    n_new_ko=int(state.get("n_new_ko") or 0),
-                    rules=[r.model_dump() for r in params.process_control.rules],
-                    context={
-                        "control_id": params.control_id,
-                        "control_version": params.version,
-                        "run_id": state["run_id"],
-                        "run_timestamp": state["run_timestamp"],
-                        "sources_sha": state.get("source_shas") or {},
-                    },
-                    fdi_stats=state.get("fdi_stats") or None,
+            # ── Écriture Excel principal (pas pour les contrôles en CSV seul) ─
+            write_full_excel = params.control_id not in CSV_ONLY_CONTROLS
+            if write_full_excel:
+                log_mem("node_action:avant_write_excel")
+                logger.debug("[node_action] Écriture Excel principal...")
+                logger.debug(
+                    "[node_action] Paramètres write_excel — counts={} n_new_ko={} n_rules={}",
+                    state.get("status_counts"),
+                    state.get("n_new_ko"),
+                    len(params.process_control.rules),
                 )
-                logger.debug("[node_action] ✅ write_excel OK — {}", excel_path)
-                log_mem("node_action:après_write_excel")
-            except Exception as error:
-                logger.error("[node_action] ❌ write_excel a échoué : {}", error, exc_info=True)
-                raise
+                try:
+                    write_excel(
+                        df,
+                        excel_path,
+                        counts=state.get("status_counts") or {},
+                        n_new_ko=int(state.get("n_new_ko") or 0),
+                        rules=[r.model_dump() for r in params.process_control.rules],
+                        context={
+                            "control_id": params.control_id,
+                            "control_version": params.version,
+                            "run_id": state["run_id"],
+                            "run_timestamp": state["run_timestamp"],
+                            "sources_sha": state.get("source_shas") or {},
+                        },
+                        fdi_stats=state.get("fdi_stats") or None,
+                    )
+                    logger.debug("[node_action] ✅ write_excel OK — {}", excel_path)
+                    log_mem("node_action:après_write_excel")
+                except Exception as error:
+                    logger.error("[node_action] ❌ write_excel a échoué : {}", error, exc_info=True)
+                    raise
+            else:
+                logger.debug("[node_action] Excel principal non écrit — {} : résultats en CSV seul", params.control_id)
 
             # ── Export métier section_setting ──────────────────────────────
             logger.debug("[node_action] Vérification export métier — control_id={}", params.control_id)
@@ -749,8 +758,10 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
                 active.log_artifact(Path(artifact_path), "rapport")
 
             # ── Initialisation de l'output ─────────────────────────────────
-            output: dict[str, Any] = {"excel_path": str(excel_path), "send_status": cc.SEND_SKIPPED, **perimeter_output}
-            formats = ["xlsx"]
+            output: dict[str, Any] = {"send_status": cc.SEND_SKIPPED, **perimeter_output}
+            if write_full_excel:
+                output["excel_path"] = str(excel_path)
+            formats = ["xlsx"] if write_full_excel else ["csv"]
             logger.debug(
                 "[node_action] action={} create_report={} send={}", params.action.action, params.action.create_report, params.action.send
             )

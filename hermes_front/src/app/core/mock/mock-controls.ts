@@ -675,7 +675,7 @@ function launch(id: string, body: Json) {
   };
   MOCK_EXECUTIONS.unshift(run);
   c.last_execution = { run_id, status: 'queued', started_at: started };
-  simulate(run_id, 12000, finalCounts(4812, 37, 6, 3));
+  simulate(run_id, 12000, { ...finalCounts(4812, 37, 6, 3), excel_available: id !== 'od_data_generation' });
   return reply(202, { run_id, control_id: id, control_version: version, status: 'queued', warnings: [] });
 }
 

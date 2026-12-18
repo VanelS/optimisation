@@ -222,7 +222,8 @@ function exec(
     duration_s: opts.duration_s ?? null,
     send_status: status === 'succeeded' ? 'skipped · simulated' : null,
     report_format: null,
-    excel_available: status === 'succeeded',
+    // The OD generation writes its results as CSV only (no Excel workbook).
+    excel_available: status === 'succeeded' && control_id !== 'od_data_generation',
     started_at: started,
     ended_at: status === 'running' ? null : started,
     error:
