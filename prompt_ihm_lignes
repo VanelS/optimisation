@@ -123,10 +123,13 @@ M  hermes_front/src/app/execution-audit/components/execution-manifest.component.
 M  hermes_front/src/app/execution-audit/execution-audit.component.html
 M  hermes_front/src/app/features/controls/control-detail/control-definition.ts
 A  hermes_front/src/app/features/controls/control-detail/control-description-api.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/chain-panel.ts
 M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.html
 M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.scss
 A  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.spec.ts
 M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/od-chain.spec.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/od-chain.ts
 A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-matching.spec.ts
 A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-matching.ts
 A  hermes_front/src/app/features/controls/control-detail/launch-drawer/source-preview-api.spec.ts
@@ -165,6 +168,8 @@ M  hermes_front/src/app/features/executions/categorization-evaluations/evaluatio
 M  hermes_front/src/app/features/executions/categorization-evaluations/full-export.ts
 A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
+A  hermes_front/src/app/features/executions/execution-detail/chain-link.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/chain-link.ts
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
@@ -882,6 +887,20 @@ liées dans les deux sens. Design et plan : `docs/superpowers/specs/2026-12-18-e
 - test : `tests/unit/test_od_chain.py`.
 Vérifie dans MON back que l'OD écrit bien `synthese_od.csv` à la racine de son répertoire de run
 (`nodes._write_od_outputs`) et que la version de catégorisation déclare la source `synthese_od` ; montre-moi tout écart.
+
+**Enchaînement OD → catégorisation (lot du 2026-12-18, front).** Front à reprendre de la branche :
+- tiroir de lancement de l'OD : `launch-drawer/od-chain.ts` (+ spec : sources demandées = celles de la catégorisation
+  sauf `synthese_od` et `mapping_categorization`, version champion, prêt quand les requis sont valides) et
+  `launch-drawer/chain-panel.ts` (case « Lancer la catégorisation à la suite », dépôt + validation de chaque source pour
+  `manual_entries_categorization` avec `rules_source: inline`) ; `launch-drawer.ts/.html` : panneau affiché pour l'OD
+  seulement, lancement bloqué tant que la chaîne n'est pas prête, `chain` envoyé au lancement (pas au dry-run) ;
+- `core/models.ts` : `ExecuteRequest.chain`, `ChainRequest` ;
+- pages d'exécution : `execution-detail/chain-link.ts` (+ spec) lit `transform_metrics.chain` / `chained_from` ;
+  bandeau « Catégorisation lancée à la suite : <run> », « non lancée — motif », « non lancée : l'enrichissement a
+  échoué », « demandée », et sur la catégorisation « Synthèse issue de l'enrichissement OD <run> » (liens) ;
+- libellés `CONTROLS.LAUNCH.CHAIN.*` et `EXECUTIONS.DETAIL.CHAIN.*` (fr et en) ;
+- démo : `mock-controls.ts` (le lancement accepte `chain`, 422 hors OD) et `fixtures.ts` (OD 01M97XTCGK64 lié à
+  01M9EXCAT005, un OD avec un enchaînement refusé).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

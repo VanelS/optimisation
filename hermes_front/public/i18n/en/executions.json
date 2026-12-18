@@ -182,6 +182,13 @@
       }
     },
     "DETAIL": {
+      "CHAIN": {
+        "PENDING": "Categorization asked for after this enrichment: it starts if the enrichment succeeds.",
+        "LAUNCHED": "Categorization started afterwards:",
+        "REFUSED": "Categorization afterwards not started",
+        "SKIPPED": "Categorization afterwards not started: the enrichment failed.",
+        "FROM_OD": "Synthesis taken from the OD enrichment"
+      },
       "EYEBROW": "Execution",
       "NOT_FOUND": "Execution not found",
       "LOAD_ERROR": "Could not load this execution",

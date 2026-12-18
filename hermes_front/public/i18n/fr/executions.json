@@ -182,6 +182,13 @@
       }
     },
     "DETAIL": {
+      "CHAIN": {
+        "PENDING": "Catégorisation demandée à la suite de cet enrichissement : elle démarrera s'il réussit.",
+        "LAUNCHED": "Catégorisation lancée à la suite :",
+        "REFUSED": "Catégorisation à la suite non lancée",
+        "SKIPPED": "Catégorisation à la suite non lancée : l'enrichissement a échoué.",
+        "FROM_OD": "Synthèse issue de l'enrichissement OD"
+      },
       "EYEBROW": "Exécution",
       "NOT_FOUND": "Exécution introuvable",
       "LOAD_ERROR": "Impossible de charger cette exécution",

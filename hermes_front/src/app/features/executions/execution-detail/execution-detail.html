@@ -78,6 +78,21 @@
       </section>
     }
 
+    @if (chain(); as link) {
+      <section class="card chain-link" [class.warn]="link.kind === 'refused'" [attr.role]="link.kind === 'refused' ? 'alert' : null">
+        <hermes-icon [name]="link.kind === 'refused' ? 'alert-triangle' : 'arrow-right'" [size]="18" />
+        <p>
+          {{ 'EXECUTIONS.DETAIL.CHAIN.' + link.kind.toUpperCase() | translate }}
+          @if (link.runId; as id) {
+            <a class="mono" [routerLink]="['/executions', id]">{{ id }}</a>
+          }
+          @if (link.error; as reason) {
+            <span class="muted">— {{ reason }}</span>
+          }
+        </p>
+      </section>
+    }
+
     <!-- The only Excel of a categorization run: its failure is said here, with the way to rebuild it. -->
     @if (perimetersFailure() !== null) {
       <section class="card perimeters-failure" role="alert">

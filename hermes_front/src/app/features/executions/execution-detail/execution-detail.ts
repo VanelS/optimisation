@@ -40,6 +40,7 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
+import { chainLink } from './chain-link';
 import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
 import { RunSource, RunSourcesApi, shortSha } from './run-sources-api';
 
@@ -151,6 +152,8 @@ export class ExecutionDetail {
   protected readonly artifactGroups = computed(() => splitArtifacts(this.artifacts().data));
   /** Cause when the perimeter workbook, the only Excel of a categorization run, could not be written; null otherwise. */
   protected readonly perimetersFailure = computed(() => perimetersFailure(this.exec()));
+  /** OD → categorization: the run started after this OD, or the OD run this categorization took its synthesis from. */
+  protected readonly chain = computed(() => chainLink(this.exec()?.transform_metrics));
   protected readonly regenerating = signal(false);
   /** Server reason of a failed regeneration, '' when it gives none, null when nothing failed. */
   protected readonly regenerateError = signal<string | null>(null);

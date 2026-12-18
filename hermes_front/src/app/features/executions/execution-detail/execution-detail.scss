@@ -121,6 +121,17 @@
   margin-bottom: 8px;
 }
 /* A succeeded run whose only Excel is missing: a warning, not a failed run. */
+.chain-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chain-link p {
+  margin: 0;
+}
+.chain-link.warn {
+  border-color: var(--warn-brd);
+}
 .perimeters-failure {
   border-color: var(--warn-brd);
   display: flex;
