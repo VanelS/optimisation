@@ -43,6 +43,7 @@ M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
 M  hermes_back/app/domain/categorization_evaluations.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
+A  hermes_back/app/main_pipeline_control/optional_sources.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
@@ -53,10 +54,12 @@ A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
+A  hermes_back/tests/unit/test_optional_directories.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
 A  hermes_back/tests/unit/test_source_preview.py
+M  hermes_front/public/env.js
 M  hermes_front/public/i18n/en/controls.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
@@ -385,6 +388,15 @@ Conforme, résultat de la dernière exécution), « Attendu » devient « Gravit
 règle) ; nouvelle colonne « Condition » : ce qui déclenche la règle, en mots (`ruleCondition` de `rule-text.ts`, à
 défaut `expected_value` du serveur). Ordre : Règle, Description, Condition, Gravité, Résultat, Lignes KO, % KO, KURE.
 Rien côté back pour ces colonnes.
+
+**Annuaires facultatifs pour la génération OD.** `directory_windows` et `directory_people` sont facultatifs quel que
+soit le document du contrôle : nouveau module `app/main_pipeline_control/optional_sources.py` (`optional_by_design`),
+pris en compte par `ControlParams.required_source_names` / `optional_source_names` et par `_maquette_fields` (écran de
+lancement). La génération sait s'en passer (`_directory` accepte des annuaires absents ; le nom de l'opérateur vient
+alors de `mapping_user_department`). Test : `tests/unit/test_optional_directories.py`. À reporter dans mon back.
+
+**Mode démonstration.** `public/env.js` passe à `mock: false` par défaut : le front appelle le back (`apiUrl`). Pour
+travailler sans back, remets `mock: true` en local, sans le committer.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

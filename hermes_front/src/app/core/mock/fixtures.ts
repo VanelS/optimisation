@@ -178,6 +178,8 @@ export const MOCK_CONTROLS: ControlSummary[] = [
       'mapping_user_department',
       'mapping_app_description',
     ],
+    // Optional by design in the back (optional_sources.py): the generation runs without the directories.
+    optional_source_names: ['directory_windows', 'directory_people'],
     last_execution: { run_id: '01M97XTCGK64', status: 'succeeded', started_at: '2026-12-07T12:22:00' },
     periodicity: 'monthly',
     owner: 'ccc-team@hermes.local',

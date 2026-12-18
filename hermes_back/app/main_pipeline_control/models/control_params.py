@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from app import config_control as cc
 from app.main_pipeline_control.multisheet import covered_sources
+from app.main_pipeline_control.optional_sources import optional_by_design
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
 Version = Annotated[str, StringConstraints(pattern=r"^v\d{3}$")]
@@ -464,11 +465,11 @@ class ControlParams(Base):
     @property
     def required_source_names(self) -> tuple[str, ...]:
         """Les sources obligatoires, dans l'ordre du document."""
-        covered = covered_sources(self.control_id, self.reference_tables)
+        covered = covered_sources(self.control_id, self.reference_tables) | optional_by_design(self.control_id)
         return tuple(name for name, source in self.data_ingestion.sources.items() if source.required and name not in covered)
 
     @property
     def optional_source_names(self) -> tuple[str, ...]:
         """Les sources facultatives, dans l'ordre du document."""
-        covered = covered_sources(self.control_id, self.reference_tables)
+        covered = covered_sources(self.control_id, self.reference_tables) | optional_by_design(self.control_id)
         return tuple(name for name, source in self.data_ingestion.sources.items() if not source.required or name in covered)
