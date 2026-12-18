@@ -2,6 +2,7 @@ import {
   canDecide,
   decisionPair,
   effectiveCategories,
+  importPreviewView,
 } from '../../features/executions/categorization-evaluations/categorization-evaluation-logic';
 import type {
   AnalysisState,
@@ -12,8 +13,8 @@ import type {
   EvaluationStatus,
   ExportJob,
   ImportChange,
+  ImportChangeWire,
   EvaluationRow,
-  ImportError,
   RevisionItem,
   TaxonomyMacro,
   WorkflowDecision,
@@ -192,7 +193,6 @@ interface Preview {
   id: string;
   filename: string;
   changes: ImportChange[];
-  errors: ImportError[];
   total: number;
 }
 
@@ -746,35 +746,31 @@ export const evaluationsMocks: MockRoute[] = [
       if (!/\.xlsx$/i.test(file.name)) return fail(422, 'Only .xlsx workbooks are accepted');
       if (closed(s)) return CLOSED();
       const editable = s.rows.filter((r) => r.status !== 'accepted');
-      const changes: ImportChange[] = editable.slice(3, 15).flatMap((r, i) => {
+      // Like the back: a workbook with an invalid line is refused whole, with its reason. Name the file "...error..."
+      // to see it.
+      if (/error/i.test(file.name)) {
+        return fail(422, `${editable[20]?.row_uid ?? 'row'} : Submacro “Netting” does not belong to macro “Payroll”`);
+      }
+      const entries: ImportChangeWire[] = editable.slice(3, 15).map((r, i) => {
         const other = ME_TAXONOMY[(i + 2) % (ME_TAXONOMY.length - 1)];
-        return i % 3 === 2
-          ? [{ row_uid: r.row_uid, field: 'reason', before: r.reason, after: 'Confirmed with the booking team' }]
-          : [
-              { row_uid: r.row_uid, field: 'business_macro', before: r.business_macro, after: other.macro },
-              { row_uid: r.row_uid, field: 'business_submacro', before: r.business_submacro, after: other.submacros[0] },
-            ];
+        const before = { business_macro: r.business_macro, business_submacro: r.business_submacro, reason: r.reason };
+        const after =
+          i % 3 === 2
+            ? { ...before, reason: 'Confirmed with the booking team' }
+            : { ...before, business_macro: other.macro, business_submacro: other.submacros[0] };
+        return { row_uid: r.row_uid, before, after };
       });
-      // Name the file "...error..." to preview a workbook with rejected lines.
-      const errors: ImportError[] = /error/i.test(file.name)
-        ? [
-            { row: 18, row_uid: editable[20]?.row_uid ?? null, field: 'business_submacro', message: 'Submacro “Netting” does not belong to macro “Payroll”' },
-            { row: 42, row_uid: null, field: 'row_uid', message: 'Unknown row identifier' },
-          ]
-        : [];
       const id = hexId(`${params[0]}:preview:${Date.now()}`, 24);
-      const changed = new Set(changes.map((c) => c.row_uid)).size;
-      s.previews.set(id, { id, filename: file.name, changes, errors, total: s.rows.length });
-      return {
+      const wire = {
+        run_id: params[0],
         preview_id: id,
-        filename: file.name,
-        total_rows: s.rows.length,
-        changed_rows: changed,
-        unchanged_rows: s.rows.length - changed - errors.length,
-        errors,
-        changes,
-        expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+        changed: entries.length,
+        unchanged: s.rows.length - entries.length,
+        omitted: 0,
+        changes: entries,
       };
+      s.previews.set(id, { id, filename: file.name, changes: importPreviewView(wire, file.name).changes, total: s.rows.length });
+      return wire;
     }),
   },
   {
@@ -784,7 +780,6 @@ export const evaluationsMocks: MockRoute[] = [
       const p = s.previews.get(params[1]);
       if (!p) return fail(404, 'Import preview expired or unknown');
       if (closed(s)) return CLOSED();
-      if (p.errors.length) return fail(422, 'The workbook contains rejected lines; fix them and preview again');
       const byRow = new Map<string, CccChanges>();
       for (const c of p.changes) byRow.set(c.row_uid, { ...byRow.get(c.row_uid), [c.field]: c.after });
       for (const [uid, changes] of byRow) {
@@ -795,7 +790,7 @@ export const evaluationsMocks: MockRoute[] = [
         }
       }
       s.previews.delete(p.id);
-      return { import_id: p.id, updated: byRow.size };
+      return { run_id: params[0], preview_id: p.id, applied: byRow.size };
     }),
   },
   {

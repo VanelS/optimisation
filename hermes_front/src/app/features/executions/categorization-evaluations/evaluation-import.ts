@@ -6,8 +6,8 @@ import { ToastService } from '../../../core/toast.service';
 import { httpErrorDetail, httpStatus } from '../../../execution-audit/audit-utils';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
-import { validateImportFile } from './categorization-evaluation-logic';
-import { EvaluationImportCommit, EvaluationImportPreview } from './evaluation.model';
+import { importPreviewView, validateImportFile } from './categorization-evaluation-logic';
+import { EvaluationImportCommit, EvaluationImportPreview, EvaluationImportPreviewWire } from './evaluation.model';
 
 /** Excel round trip: upload one workbook, review the server preview, then commit it. */
 @Component({
@@ -45,7 +45,9 @@ import { EvaluationImportCommit, EvaluationImportPreview } from './evaluation.mo
               <div><dt>{{ 'EVALUATIONS.IMPORT.UNCHANGED_ROWS' | translate }}</dt><dd>{{ p.unchanged_rows | hNumber }}</dd></div>
               <div><dt>{{ 'EVALUATIONS.IMPORT.ERRORS' | translate }}</dt><dd [class.text-ko]="p.errors.length">{{ p.errors.length | hNumber }}</dd></div>
             </dl>
-            <p class="muted small">{{ 'EVALUATIONS.IMPORT.EXPIRES' | translate: { date: (p.expires_at | hDateTime) } }}</p>
+            @if (p.expires_at; as expires) {
+              <p class="muted small">{{ 'EVALUATIONS.IMPORT.EXPIRES' | translate: { date: (expires | hDateTime) } }}</p>
+            }
           </div>
 
           @if (p.errors.length) {
@@ -243,10 +245,10 @@ export class EvaluationImport {
     if (!file) return;
     this.busy.set(true);
     this.error.set(null);
-    this.api.previewCategorizationEvaluationImport<EvaluationImportPreview>(this.runId(), file).subscribe({
-      next: (p) => {
+    this.api.previewCategorizationEvaluationImport<EvaluationImportPreviewWire>(this.runId(), file).subscribe({
+      next: (wire) => {
         this.busy.set(false);
-        this.preview.set(p);
+        this.preview.set(importPreviewView(wire, file.name));
       },
       error: (e) => {
         this.busy.set(false);
@@ -263,7 +265,7 @@ export class EvaluationImport {
     this.api.commitCategorizationEvaluationImport<EvaluationImportCommit>(this.runId(), p.preview_id).subscribe({
       next: (r) => {
         this.busy.set(false);
-        this.toast.success('EVALUATIONS.IMPORT.DONE', { count: r.updated });
+        this.toast.success('EVALUATIONS.IMPORT.DONE', { count: r.applied });
         this.imported.emit();
       },
       error: (e) => {

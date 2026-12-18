@@ -14,7 +14,13 @@
     </div>
     @if (!unavailable()) {
       <div class="head-actions">
-        <button type="button" class="btn btn-sm" [disabled]="exporting() || !total()" (click)="exportExcel()">
+        <button
+          type="button"
+          class="btn btn-sm"
+          [attr.title]="'EVALUATIONS.EXPORT.EXCEL_HINT' | translate"
+          [disabled]="exporting() || !total()"
+          (click)="exportExcel()"
+        >
           <hermes-icon name="file-sheet" [size]="14" />
           {{ (exporting() ? 'EVALUATIONS.EXPORT.EXPORTING' : 'EVALUATIONS.EXPORT.EXCEL') | translate }}
         </button>

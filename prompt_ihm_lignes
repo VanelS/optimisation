@@ -152,6 +152,7 @@ M  hermes_front/src/app/features/executions/categorization-evaluations/evaluatio
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-bulk.ts
 A  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-extra-api.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-filters-bar.ts
+M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-import.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.html
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.scss
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-panel.ts
@@ -828,6 +829,29 @@ tout marchait, car l'utilisateur fictif a les deux profils.
 - Test : `tests/unit/test_me_profiles.py`.
 Aucun changement de front. Après la mise à jour, recharge la page : le bouton « Import Excel » apparaît pour un profil
 CC&C ou DATR, tant que l'analyse n'est pas clôturée.
+
+**Import Excel des évaluations : l'aperçu lit le contrat du back (lot du 2026-12-18).** Après « Prévisualiser », la
+fenêtre affichait les intitulés (lignes lues, modifiées, inchangées, erreurs) sans aucune valeur, puis rien d'autre :
+le front attendait `total_rows`, `changed_rows`, `unchanged_rows`, `errors`, `filename`, `expires_at` et des
+changements champ par champ, alors que le back répond
+`{run_id, preview_id, changed, unchanged, omitted, changes: [{row_uid, before: {…}, after: {…}}]}` et refuse le
+classeur entier (422 et son motif) dès qu'une ligne est invalide. La validation lisait aussi `updated` au lieu de
+`applied` (`{run_id, preview_id, applied}`).
+
+Front, à reprendre de la branche (aucun changement de back) :
+- `evaluation.model.ts` : `EvaluationImportPreviewWire`, `ImportChangeWire` ; `EvaluationImportCommit` devient
+  `{run_id, preview_id, applied}` ; `expires_at` facultatif ;
+- `categorization-evaluation-logic.ts` : `importPreviewView(wire, filename)` (lignes lues = modifiées + inchangées, une
+  ligne de changement par champ modifié, pas d'erreur par ligne) (+ spec) ;
+- `evaluation-import.ts` : l'aperçu passe par `importPreviewView`, le message de fin lit `applied`, la date
+  d'expiration n'est affichée que si elle est fournie ;
+- démo : `mock-evaluations.ts` répond au format du back (un nom de fichier contenant « error » donne le refus 422) ;
+- l'export complet ne se réimporte pas, et rien ne le disait : info-bulles sur « Export Excel » (`EXPORT.EXCEL_HINT` :
+  classeur à réimporter, 20 000 lignes au plus) et « Export complet » (`EXPORT.FULL_HINT` : pour l'analyse, ne se
+  réimporte pas), message `EXPORT.TOO_LARGE` et limites de la fenêtre d'import (`IMPORT.LIMITS`) complétés (fr et en),
+  dans `evaluation-view.html` et `full-export.ts`.
+Dans MON back, vérifie que `POST …/import/preview` et `POST …/import/{preview_id}/commit` répondent bien ces formats
+(`categorization_evaluation_excel.preview_excel` et `commit_excel`) ; montre-moi tout écart.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

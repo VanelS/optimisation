@@ -168,14 +168,16 @@
     },
     "EXPORT": {
       "EXCEL": "Export Excel",
+      "EXCEL_HINT": "Editable workbook, to import back with “Import Excel”. 20,000 rows at most: filter the list if needed.",
       "EXPORTING": "Exporting…",
       "FULL": "Full export",
+      "FULL_HINT": "Every filtered row, for analysis. This workbook cannot be imported back: to edit rows, use “Export Excel”.",
       "RUNNING": "Preparing… {{percent}}%",
       "DOWNLOADING": "Downloading…",
       "DONE": "Workbook ready ({{count}} rows)",
       "FAILED": "Export failed ({{code}})",
       "ERROR": "Could not export. Please retry.",
-      "TOO_LARGE": "Too many rows for a direct export: use the full export."
+      "TOO_LARGE": "Too many rows for the Excel export (20,000 at most). Filter the list to edit and import back, or use the full export, which cannot be imported back."
     },
     "IMPORT": {
       "OPEN": "Import Excel",
@@ -183,7 +185,7 @@
       "TITLE": "Import evaluations",
       "LEAD": "Upload a workbook exported from this run. You will review the changes before anything is saved.",
       "DROP": "Drop the .xlsx file here or click to choose",
-      "LIMITS": "One .xlsx file, 64 MiB at most.",
+      "LIMITS": "One .xlsx file, 64 MiB at most. Only an “Export Excel” workbook can be imported back: the full export cannot.",
       "PREVIEW": "Preview",
       "TOTAL_ROWS": "Rows read",
       "CHANGED_ROWS": "Rows changed",
