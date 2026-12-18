@@ -33,6 +33,13 @@ class SourceReadOptions(Body):
     """Lecture d'une source CSV choisie au lancement (aperçu du fichier) ; None garde la valeur du contrôle."""
     separator: Literal[",", ";", "\t", "|"] | None = None
     encoding: Literal["utf-8", "utf-8-sig", "latin-1", "cp1252"] | None = None
+class ChainRequest(Body):
+    """Catégorisation à lancer à la fin d'un OD réussi, avec sa `synthese_od.csv`. Validée au lancement de l'OD."""
+    control_id: Literal["manual_entries_categorization"]
+    version: str | None = None
+    sources: dict[Identifier, str] = Field(default_factory=dict)
+    """Sources de la catégorisation autres que `synthese_od` (fournie par l'OD) et le mapping (règles de l'application)."""
+    source_options: dict[Identifier, SourceReadOptions] = Field(default_factory=dict)
 class ExecutionRequest(Body):
     """Corps de `POST /api/controls/{id}/executions`.
     Le mapping des sources est OBLIGATOIRE et refusé en 422 si les clés ne
@@ -53,6 +60,8 @@ class ExecutionRequest(Body):
     )
     source_options: dict[Identifier, SourceReadOptions] = Field(default_factory=dict)
     """Séparateur ou encodage choisis pour une source ; tracés dans l'historique du run."""
+    chain: ChainRequest | None = None
+    """Enrichissement OD seulement : catégorisation lancée à la suite si l'OD réussit (sans `synthese_od`)."""
 class ExecutionAccepted(Body):
     """Réponse 202 : un accusé, jamais un résultat."""
     run_id: str

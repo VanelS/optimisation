@@ -318,8 +318,12 @@ class ExecutionRunner:
         prepared_params: ControlParams | None = None,
         definition_path: Path | None = None,
         deviations: list[dict[str, Any]] | None = None,
+        chain: dict[str, Any] | None = None,
     ) -> SubmittedExecution:
         """Valide, insère en `queued`, PUIS soumet. L'ordre n'est pas négociable.
+
+        `chain` : enchaînement déjà validé (`od_chain.validate_request`), stocké avant la soumission pour qu'un run qui
+        se termine aussitôt le trouve.
 
         Soumettre avant d'insérer laisse une fenêtre pendant laquelle le worker
         écrit `running` sur une ligne qui n'existe pas : l'UPDATE ne touche rien et
@@ -409,6 +413,8 @@ class ExecutionRunner:
                 raise PoolSubmissionError(reserved_id)
             return SubmittedExecution(reserved_id, existing["control_id"], existing["control_version"], existing["status"])
         logger.debug("[submit] ✅ create_execution OK — run_id={} inséré en base avec statut queued", identifier)
+        if chain is not None:
+            repository.set_chain(self.db_path, identifier, chain)
         # ── Snapshot des règles AVANT le lancement (capturé même si le run échoue en ingestion) ──
         try:
             rules_list = [r.model_dump() for r in params.process_control.rules]

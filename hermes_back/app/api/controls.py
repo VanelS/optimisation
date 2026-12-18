@@ -668,7 +668,16 @@ def start_execution(
     user: Annotated[dict, Depends(get_current_user)],
 ) -> ExecutionAccepted:
     """Lance une exécution. Répond 202 immédiatement : le travail part dans le pool."""
+    from app.services import od_chain
     from app.services.occurrence_service import OccurrenceService
+
+    # Catégorisation à la suite de l'OD : validée avant tout effet (occurrence, capture, run) ; un refus est une 422.
+    chain = None
+    if payload.chain is not None:
+        try:
+            chain = od_chain.validate_request(ctx.controls_root, ctx.inputs_root, control_id, payload.chain)
+        except od_chain.ChainRequestError as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
 
     occ_service = OccurrenceService(ctx.db_path, ctx.controls_root, ctx.untracked_dir)
     occ = occ_service.resolve_or_create_occurrence_for_run(
@@ -699,6 +708,7 @@ def start_execution(
             author_id=_execution_author_id(user),
             occurrence_id=occ_id,
             rules_source=payload.rules_source,
+            chain=chain,
             **read_options,
         )
         if occ_id:

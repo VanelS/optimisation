@@ -275,6 +275,31 @@ def mark_submission_failed(path: Path, run_id: str, *, error: str) -> None:
         "UPDATE executions SET status = ?, submission_error = ?, error = ?, ended_at = ? WHERE run_id = ?",
         (STATUS_FAILED, error[:4000], error[:4000], now_iso(), run_id),
     )
+def set_chain(path: Path, run_id: str, chain: dict[str, Any]) -> None:
+    """Enchaînement demandé au lancement d'un OD (``transform_metrics.chain``), fusionné par ``json_patch``."""
+    database.execute(
+        path,
+        "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+        (json.dumps({"chain": chain}, ensure_ascii=False), run_id),
+    )
+def reserve_chain(path: Path, run_id: str) -> dict[str, Any] | None:
+    """Passe l'enchaînement de ``pending`` à ``launching`` et le rend ; None s'il est absent ou déjà réservé.
+
+    Transaction ``BEGIN IMMEDIATE`` : deux appels concurrents (fin de run, reprise au démarrage) n'en lancent qu'un.
+    """
+    with database.transaction(path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT transform_metrics_json FROM executions WHERE run_id = ?", (run_id,)).fetchone()
+        metrics = json.loads((row["transform_metrics_json"] if row else None) or "{}")
+        chain = metrics.get("chain")
+        if not isinstance(chain, dict) or chain.get("status") != "pending":
+            return None
+        chain = {**chain, "status": "launching"}
+        conn.execute(
+            "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+            (json.dumps({"chain": {"status": "launching"}}, ensure_ascii=False), run_id),
+        )
+        return chain
 def mark_running(path: Path, run_id: str, *, mlflow_run_id: str | None = None) -> None:
     """Passe l'exécution en `running` au moment où un worker la prend."""
     database.execute(
