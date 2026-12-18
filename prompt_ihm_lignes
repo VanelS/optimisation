@@ -48,6 +48,8 @@ M  hermes_back/app/main_pipeline_control/graph/nodes.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/optional_sources.py
 M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
+M  hermes_back/app/main_pipeline_control/step1_data_ingestion/excel.py
+M  hermes_back/app/main_pipeline_control/step1_data_ingestion/sources.py
 M  hermes_back/app/main_pipeline_control/step3_process_control/rules.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
@@ -61,6 +63,7 @@ A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
+A  hermes_back/tests/unit/test_excel_engine.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
@@ -529,6 +532,21 @@ boutons Annuler, Essai à blanc, Confirmer la relance. Les erreurs bloquantes re
 `acknowledged_warnings` égal à la liste des avertissements à reconnaître : `confirmedRerunRequest` (`rerun-logic.ts`)
 les envoie tous, cliquer sur « Confirmer la relance » vaut reconnaissance. Clé `EXECUTIONS.RERUN_FORM.ACKNOWLEDGE`
 retirée (fr et en). Rien à changer dans mon back. Test : `rerun-logic.spec.ts`.
+
+**Lecture des fichiers Excel avec calamine (lot du 2026-12-18).** L'ingestion lisait les `.xlsx` avec openpyxl.
+calamine (`python-calamine`, déjà installé, déjà utilisé par l'aperçu : aucune dépendance ajoutée) lit le même fichier
+environ deux fois plus vite (60 000 lignes × 30 colonnes : 1,9 s au lieu de 4,1 s). Comparaison cellule par cellule :
+valeurs identiques pour tous les types (texte, nombres, grands entiers, dates et heures, système de dates 1904,
+booléens, résultats de formules, cellules fusionnées, lignes et colonnes vides), SAUF les cellules en erreur Excel
+(#N/A, #DIV/0!…) : openpyxl les lit comme absentes, calamine comme une chaîne vide. À reporter dans MON back,
+`app/main_pipeline_control/step1_data_ingestion/excel.py` : `excel_engine(path)` rend `"calamine"` pour un
+`.xlsx`/`.xlsm` sans cellule en erreur (recherche d'octets `t="e"` dans les feuilles du zip, environ 0,1 s), sinon
+`None` (le lecteur d'avant) ; `read_sheet` et `sheet_names` l'utilisent (`sheet_names` ferme le fichier) ;
+`read_range` et `read_anchored` prennent `excel_engine(path) or "openpyxl"`. `sources.py` (feuille entière, liste des
+feuilles) et `graph/nodes.py` (sources multi-feuilles) passent par `read_sheet` et `sheet_names`. Le mapping de
+catégorisation garde sa lecture openpyxl (`read_mapping_source`, formules lues comme du texte). Test :
+`tests/unit/test_excel_engine.py` (mêmes valeurs dans les quatre modes de lecture, ancien lecteur si cellule en
+erreur). Si un fichier réel donnait une valeur différente, `excel_engine` rendant `None` remet l'ancien lecteur partout.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

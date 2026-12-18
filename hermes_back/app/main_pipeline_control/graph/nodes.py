@@ -36,6 +36,7 @@ from app.core.utils_io import confine, output_name, run_directory
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams
 from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS, covered_sources
+from app.main_pipeline_control.step1_data_ingestion.excel import read_sheet, sheet_names
 from app.main_pipeline_control.step1_data_ingestion.observation import observe_read
 from app.main_pipeline_control.step1_data_ingestion.sources import read_mapping_observed, read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
@@ -217,7 +218,7 @@ def _expand_multisheet_sources(
                     _write_virtual(virtual_name, sheet_name, frames[sheet_name])
             continue
         path = Path(source_path_map[source_name])
-        available_sheets = pd.ExcelFile(path).sheet_names
+        available_sheets = sheet_names(path)
         for virtual_name, sheet_name in sheets.items():
             if virtual_name in ingested:
                 continue  # déjà lu
@@ -225,7 +226,7 @@ def _expand_multisheet_sources(
             actual_sheet = sheet_name
             if sheet_name not in available_sheets:
                 actual_sheet = SHEET_FALLBACKS.get(sheet_name, sheet_name)
-            data = pd.read_excel(
+            data = read_sheet(
                 path,
                 sheet_name=actual_sheet,
                 header=0,
