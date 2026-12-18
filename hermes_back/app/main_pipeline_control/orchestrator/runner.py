@@ -456,6 +456,12 @@ class ExecutionRunner:
             if self._futures.get(_rid) is fut:
                 self._futures.pop(_rid, None)
         future.add_done_callback(_cleanup)
+        if self.isolation == "thread":
+            # In process isolation, `_on_process_done` triggers it once the run is not sent to a new pool.
+            def _chain(_done: Future[Any], *, _rid: str = identifier, _cid: str = params.control_id) -> None:
+                self._after_run_chain(_rid, _cid)
+
+            future.add_done_callback(_chain)
         logger.debug("[submit] ✅ Tâche soumise au pool — future={}", future)
         result = SubmittedExecution(
             run_id=identifier,
@@ -521,6 +527,23 @@ class ExecutionRunner:
         finally:
             if not requeued:
                 self._release_process_slot(run_id)
+                control_id = getattr(args[0], "control_id", None) if args else None
+                if isinstance(control_id, str):
+                    self._after_run_chain(run_id, control_id)
+
+    def _after_run_chain(self, run_id: str, control_id: str) -> None:
+        """End of an OD run: the categorization asked for at its launch starts in its own thread (never in a pool callback)."""
+        from app.services import od_chain
+
+        if control_id != od_chain.SOURCE_CONTROL:
+            return
+        threading.Thread(
+            target=od_chain.after_run,
+            args=(self, run_id),
+            kwargs={"inputs_root": config.get_data_dir() / "inputs", "untracked_dir": config.get_untracked_dir()},
+            name=f"hermes-chain-{run_id}",
+            daemon=True,
+        ).start()
 
     def _recover_dead_worker(self, run_id: str, args: tuple[Any, ...] | None, pool: ProcessPoolExecutor | None) -> bool:
         """True when the run, never started, was sent to a new pool."""

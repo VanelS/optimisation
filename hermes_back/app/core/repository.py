@@ -282,6 +282,13 @@ def set_chain(path: Path, run_id: str, chain: dict[str, Any]) -> None:
         "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
         (json.dumps({"chain": chain}, ensure_ascii=False), run_id),
     )
+def set_chained_from(path: Path, run_id: str, origin: dict[str, Any]) -> None:
+    """Run OD dont une catégorisation a reçu la synthèse (``transform_metrics.chained_from``)."""
+    database.execute(
+        path,
+        "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+        (json.dumps({"chained_from": origin}, ensure_ascii=False), run_id),
+    )
 def reserve_chain(path: Path, run_id: str) -> dict[str, Any] | None:
     """Passe l'enchaînement de ``pending`` à ``launching`` et le rend ; None s'il est absent ou déjà réservé.
 

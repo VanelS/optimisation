@@ -5,13 +5,16 @@ refus empêche l'OD de partir), puis stockée dans les métriques du run OD (``t
 OD réussi, la catégorisation démarre avec les octets exacts de ``synthese_od.csv``.
 """
 
+import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from app.api.schemas import ChainRequest, ExecutionRequest
 from app.core import control_store, repository
 from app.core.migrations.runner import run_migrations
+from app.core.utils_hash import sha256_file
 from app.services import od_chain
 
 CATEGORIZATION = "manual_entries_categorization"
@@ -31,7 +34,7 @@ def _categorization_definition() -> dict:
         },
         "data_transformation": {
             "engine": "python",
-            "transform_ref": "passthrough.copy",
+            "transform_ref": "passthrough.copy@v1",
             "params": {"rules_source": "inline", "categorization_rules": []},
         },
         "process_control": {},
@@ -150,3 +153,245 @@ def test_submit_stores_the_chain_before_the_run_is_sent_to_the_pool(setup, monke
     runner.submit(OD, {"entries_od": "entries.csv"}, inputs_root=inputs, run_id="01OD", chain=chain)
 
     assert pool.seen[0]["transform_metrics"]["chain"] == chain
+
+
+# --- à la fin de l'OD ----------------------------------------------------------------------------------------------
+
+SYNTHESIS = "Key;Entity;Montant\n0|1;PA868;1,5\n1|1;NX000;-2\n".encode("utf-8-sig")
+
+
+class _Runner:
+    """Runner factice : note chaque soumission et crée la ligne du run de catégorisation."""
+
+    def __init__(self, db: Path, controls: Path, refuse: Exception | None = None):
+        self.db_path = db
+        self.controls_root = controls
+        self.refuse = refuse
+        self.calls: list[tuple[str, dict, dict]] = []
+
+    def submit(self, reference, sources, **kwargs):
+        from app.main_pipeline_control.orchestrator.runner import SubmittedExecution
+
+        if self.refuse is not None:
+            raise self.refuse
+        self.calls.append((reference, dict(sources), kwargs))
+        repository.create_execution(self.db_path, run_id="01CAT", control_id=CATEGORIZATION, control_version="v001", sources={})
+        return SubmittedExecution("01CAT", CATEGORIZATION, "v001", "queued")
+
+
+@pytest.fixture
+def od(setup, tmp_path: Path):
+    """Un OD avec sa demande d'enchaînement, encore en cours ; ``finish`` le termine."""
+    controls, inputs, db = setup
+    untracked = tmp_path / "untracked"
+    run_dir = untracked / "runs" / OD / "01OD"
+    run_dir.mkdir(parents=True)
+    (run_dir / "synthese_od.csv").write_bytes(SYNTHESIS)
+    repository.create_execution(
+        db,
+        run_id="01OD",
+        control_id=OD,
+        control_version="v001",
+        sources={},
+        control_date="2026-11-30",
+        launched_by="jdupont",
+        launched_by_name="Jean Dupont",
+    )
+    repository.set_chain(db, "01OD", od_chain.validate_request(controls, inputs, OD, _chain(synthese_od_q1="q1.xlsx")))
+
+    def finish(succeeded: bool = True):
+        if succeeded:
+            repository.mark_succeeded(db, "01OD", state={"status_counts": {"ok": 2}}, duration_s=1.0)
+        else:
+            repository.mark_failed(db, "01OD", error="boom")
+
+    return SimpleNamespace(controls=controls, inputs=inputs, db=db, untracked=untracked, run_dir=run_dir, finish=finish)
+
+
+def _after(od, runner) -> dict:
+    od_chain.after_run(runner, "01OD", inputs_root=od.inputs, untracked_dir=od.untracked)
+    return (repository.get_execution(od.db, "01OD") or {})["transform_metrics"]["chain"]
+
+
+def _events(db: Path, run_id: str) -> list[str]:
+    with sqlite3.connect(db) as conn:
+        return [row[0] for row in conn.execute("SELECT action_type FROM history_events WHERE run_id = ? ORDER BY rowid", (run_id,))]
+
+
+def test_a_failed_od_skips_the_chain(od):
+    od.finish(succeeded=False)
+    runner = _Runner(od.db, od.controls)
+
+    assert _after(od, runner)["status"] == "skipped"
+    assert runner.calls == []
+
+
+def test_a_running_od_leaves_the_chain_pending(od):
+    runner = _Runner(od.db, od.controls)
+
+    assert _after(od, runner)["status"] == "pending"
+    assert runner.calls == []
+
+
+def test_a_succeeded_od_launches_categorization_with_the_same_bytes(od):
+    od.finish()
+    runner = _Runner(od.db, od.controls)
+
+    chain = _after(od, runner)
+
+    assert chain["status"] == "launched" and chain["run_id"] == "01CAT"
+    reference, sources, kwargs = runner.calls[0]
+    assert reference == f"{CATEGORIZATION}@v001"
+    assert set(sources) == {"synthese_od", "synthese_od_q1"}
+    assert sha256_file(od.inputs / sources["synthese_od"]) == sha256_file(od.run_dir / "synthese_od.csv")
+    synthesis = kwargs["prepared_params"].data_ingestion.sources["synthese_od"]
+    assert (synthesis.mode, synthesis.separator, synthesis.encoding) == ("csv", ";", "utf-8-sig")
+    assert kwargs["rules_source"] == "inline"
+    assert (kwargs["control_date"], kwargs["author_id"], kwargs["launched_by"]) == ("2026-11-30", "jdupont", "Jean Dupont")
+    chained = (repository.get_execution(od.db, "01CAT") or {})["transform_metrics"]["chained_from"]
+    assert chained == {"run_id": "01OD", "sha256": sha256_file(od.run_dir / "synthese_od.csv")}
+    assert _events(od.db, "01OD")[-1] == "chain_launched"
+    assert _events(od.db, "01CAT")[-1] == "chained_from_od"
+
+
+def test_the_chain_runs_once_when_called_twice(od):
+    od.finish()
+    runner = _Runner(od.db, od.controls)
+
+    _after(od, runner)
+    _after(od, runner)
+
+    assert len(runner.calls) == 1
+
+
+def test_a_missing_synthesis_refuses_the_chain(od):
+    od.finish()
+    (od.run_dir / "synthese_od.csv").unlink()
+
+    chain = _after(od, _Runner(od.db, od.controls))
+
+    assert chain["status"] == "refused" and "synthese_od.csv" in chain["error"]
+    assert _events(od.db, "01OD")[-1] == "chain_refused"
+
+
+def test_a_q1_file_removed_since_the_launch_refuses_the_chain_and_keeps_the_od(od):
+    od.finish()
+    (od.inputs / "q1.xlsx").unlink()
+
+    chain = _after(od, _Runner(od.db, od.controls))
+
+    assert chain["status"] == "refused" and "synthese_od_q1" in chain["error"]
+    assert (repository.get_execution(od.db, "01OD") or {})["status"] == "succeeded"
+
+
+def test_after_run_never_raises(od):
+    od.finish()
+
+    chain = _after(od, _Runner(od.db, od.controls, refuse=RuntimeError("pool fermé")))
+
+    assert chain["status"] == "refused" and "pool fermé" in chain["error"]
+    od_chain.after_run(_Runner(od.db, od.controls), "INCONNU", inputs_root=od.inputs, untracked_dir=od.untracked)
+
+
+def test_the_real_submit_archives_the_synthesis_with_the_od_digest(od, monkeypatch):
+    from app import config as app_config
+    from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+
+    monkeypatch.setattr(app_config, "get_untracked_dir", lambda: od.untracked)
+    od.finish()
+    runner = ExecutionRunner(db_path=od.db, controls_root=od.controls, isolation="thread")
+    monkeypatch.setattr(runner, "_pool", _Pool(od.db))
+
+    chain = _after(od, runner)
+
+    assert chain["status"] == "launched", chain.get("error")
+    manifest = (repository.get_execution(od.db, chain["run_id"]) or {})["transform_metrics"]["execution_manifest"]
+    archived = manifest["inputs"]["synthese_od"]
+    assert archived["sha256"] == sha256_file(od.run_dir / "synthese_od.csv")
+    assert archived["source_params"]["separator"] == ";" and archived["source_params"]["encoding"] == "utf-8-sig"
+    assert "mapping_categorization" not in manifest["inputs"]
+
+
+def test_an_invalid_categorization_definition_is_refused_at_the_od_launch(setup):
+    controls, inputs, _ = setup
+    broken = _categorization_definition()
+    broken["data_transformation"]["transform_ref"] = "passthrough.copy"
+    control_store.save_version(controls, CATEGORIZATION, broken)
+
+    with pytest.raises(od_chain.ChainRequestError):
+        od_chain.validate_request(
+            controls, inputs, OD, ChainRequest(control_id=CATEGORIZATION, version="v002", sources={"synthese_od_q1": "q1.xlsx"})
+        )
+
+
+# --- déclenchement par le runner -----------------------------------------------------------------------------------
+
+
+def _recorder(monkeypatch):
+    import threading
+
+    seen: list[str] = []
+    done = threading.Event()
+
+    def record(runner, run_id, *, inputs_root, untracked_dir):
+        seen.append(run_id)
+        done.set()
+
+    monkeypatch.setattr(od_chain, "after_run", record)
+    return seen, done
+
+
+def test_the_end_of_a_thread_run_triggers_the_chain(setup, monkeypatch):
+    from concurrent.futures import Future
+
+    from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+
+    controls, inputs, db = setup
+    control_store.save_version(controls, OD, _od_definition())
+    (inputs / "entries.csv").write_text("a\n1\n")
+    runner = ExecutionRunner(db_path=db, controls_root=controls, isolation="thread")
+    future: Future = Future()
+    monkeypatch.setattr(runner._pool, "submit", lambda *args, **kwargs: future)
+    seen, done = _recorder(monkeypatch)
+
+    runner.submit(OD, {"entries_od": "entries.csv"}, inputs_root=inputs, run_id="01OD")
+    future.set_result(None)
+
+    assert done.wait(5) and seen == ["01OD"]
+
+
+def test_the_end_of_a_process_run_triggers_the_chain_once_not_requeued(setup, monkeypatch):
+    from concurrent.futures import Future
+
+    from app.main_pipeline_control.models.control_params import ControlParams
+    from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+
+    controls, _, db = setup
+    runner = ExecutionRunner(db_path=db, controls_root=controls, isolation="process")
+    seen, done = _recorder(monkeypatch)
+    future: Future = Future()
+    future.set_result(None)
+    params = ControlParams.model_validate(_od_definition())
+    runner._process_args["01OD"] = (params, {}, "01OD", None)
+
+    runner._on_process_done("01OD", future, None)
+
+    assert done.wait(5) and seen == ["01OD"]
+
+
+def test_a_run_of_another_control_does_not_trigger_the_chain(setup, monkeypatch):
+    from concurrent.futures import Future
+
+    from app.main_pipeline_control.models.control_params import ControlParams
+    from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+
+    controls, _, db = setup
+    runner = ExecutionRunner(db_path=db, controls_root=controls, isolation="process")
+    seen, done = _recorder(monkeypatch)
+    future: Future = Future()
+    future.set_result(None)
+    runner._process_args["01CAT"] = (ControlParams.model_validate(_categorization_definition()), {}, "01CAT", None)
+
+    runner._on_process_done("01CAT", future, None)
+
+    assert not done.wait(0.3) and seen == []
