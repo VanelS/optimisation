@@ -4,7 +4,9 @@ Bounded memory regardless of the run size:
 
 * the population (identity, state, initial categories) is read once, and only its small columns are kept;
 * the processed (Parquet) result columns are joined and written chunk by chunk (``CHUNK_ROWS``), never all at once;
-* the workbook is written by openpyxl in write-only mode straight to a file on disk, then served by chunks.
+* the workbook is written by xlsxwriter in constant-memory mode straight to a file on disk, then served by chunks;
+  each chunk goes column by column through ``xlsx_fast_rows`` (a distinct value is encoded once), cell by cell when
+  the fast writer declines it.
 
 Unlike the re-importable export, no snapshot or token is stored: this file cannot be re-imported. Files expire after
 ``TTL_SECONDS`` and are deleted on download failure paths by the purge.
@@ -20,11 +22,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+import numpy as np
+import pandas as pd
 import pyarrow as pa
 from openpyxl import Workbook
 from app.core import database
 from app.core.utils_io import confine, forbid_write_to_code, now_iso
 from app.domain.audit_queries import AuditQueryIntegrityError
+from app.main_pipeline_control.step4_action.postprocess.xlsx_fast_rows import write_data_rows
 from app.services import categorization_evaluation_excel as excel
 from app.services import categorization_evaluation_processed_rows as processed_rows
 from app.services import categorization_evaluations as evaluations
@@ -135,6 +140,38 @@ def _exchange_row(record: tuple, run_id: str) -> list[Any]:
         run_id if field == "run_id" else values["operator_name"] if field == "operator_label" else excel._cell_value(values.get(field))
         for field in excel.COLUMNS
     ]
+def _cleaned(column: tuple) -> pd.Series:
+    """``excel._cell_value`` of each cell, computed once per distinct text; other cells keep their exact Python type.
+
+    A column of amounts only (floats and empty cells) becomes a float64 column, non-finite values empty like
+    ``excel._cell_value``: the fast writer then encodes each distinct amount once.
+    """
+    if set(map(type, column)) <= {float, type(None)}:
+        amounts = np.array(column, dtype=np.float64)
+        amounts[~np.isfinite(amounts)] = np.nan
+        return pd.Series(amounts)
+    codes, uniques = pd.factorize(pd.Series(column, dtype=object), use_na_sentinel=True)
+    if all(type(value) is str for value in uniques):
+        table = np.empty(len(uniques) + 1, dtype=object)
+        table[: len(uniques)] = [excel._cell_value(value) for value in uniques]
+        table[len(uniques)] = None
+        return pd.Series(table[codes], dtype=object)
+    return pd.Series([excel._cell_value(value) for value in column], dtype=object)
+def _block(chunk: list[tuple], run_id: str, values: dict[str, tuple], uid_index: int, result_count: int) -> pd.DataFrame:
+    """The cells of ``_exchange_row`` followed by the result cells, column by column, for the fast writer."""
+    fields = [field for field in excel.COLUMNS if field not in ("run_id", "operator_label")]
+    exchange = list(zip(*chunk, strict=True))
+    results = list(zip(*(values[record[uid_index]] for record in chunk), strict=True)) or [()] * result_count
+    series = [
+        pd.Series([run_id] * len(chunk), dtype=object)
+        if field == "run_id"
+        else pd.Series(exchange[len(fields)], dtype=object)
+        if field == "operator_label"
+        else _cleaned(exchange[fields.index(field)])
+        for field in excel.COLUMNS
+    ]
+    series.extend(_cleaned(column) for column in results)
+    return pd.DataFrame(dict(enumerate(series)))
 def _result_chunk(processed: Path, links: pa.Table, chunk: list[tuple], uid_index: int, version_index: int, status_index: int):
     population = pa.Table.from_pylist(
         [
@@ -178,7 +215,7 @@ def build(
     uid_index, version_index, status_index = fields.index("row_uid"), fields.index("version"), fields.index("status")
     processed = confine(root.resolve(strict=True), str(processed))
     links = processed_rows._verified_links(root, found, run_id, processed)
-    with _sheet_writer(target) as append:
+    with _sheet_writer(target) as (append, append_block):
         header_written = False
         written = 0
         for start in range(0, total, CHUNK_ROWS):
@@ -187,8 +224,9 @@ def build(
             if not header_written:
                 append([*excel.COLUMNS, *excel._result_headers(columns)])
                 header_written = True
-            for record in chunk:
-                append([*_exchange_row(record, run_id), *(excel._cell_value(value) for value in values[record[uid_index]])])
+            if append_block is None or not append_block(_block(chunk, run_id, values, uid_index, len(columns))):
+                for record in chunk:
+                    append([*_exchange_row(record, run_id), *(excel._cell_value(value) for value in values[record[uid_index]])])
             written += len(chunk)
             progress(written, total)
         if not header_written:
@@ -197,27 +235,38 @@ def build(
     return written
 @contextmanager
 def _sheet_writer(target: Path):
-    """Row appender writing straight to ``target`` with bounded memory.
+    """Row appender and block appender writing straight to ``target`` with bounded memory.
 
     xlsxwriter in ``constant_memory`` mode is about ten times faster than openpyxl for millions of cells (measured on a
-    real run); openpyxl write-only is the fallback when xlsxwriter is not installed.
+    real run); openpyxl write-only is the fallback when xlsxwriter is not installed (no block appender then). The block
+    appender writes a whole chunk column by column (``xlsx_fast_rows``, same file as cell by cell) and returns False,
+    without writing anything, when the fast writer declines it.
     """
     try:
         import xlsxwriter
     except ImportError:
         workbook = Workbook(write_only=True)
         sheet = workbook.create_sheet("evaluations")
-        yield sheet.append
+        yield sheet.append, None
         workbook.save(target)
         return
-    book = xlsxwriter.Workbook(str(target), {"constant_memory": True, "strings_to_formulas": False, "strings_to_urls": False})
+    # ZIP64 only when a member exceeds 4 GB (about 200,000 rows x 300 columns): smaller files are unchanged, larger ones
+    # no longer fail when the workbook is closed, after the whole export was written.
+    book = xlsxwriter.Workbook(
+        str(target), {"constant_memory": True, "strings_to_formulas": False, "strings_to_urls": False, "use_zip64": True}
+    )
     try:
         sheet = book.add_worksheet("evaluations")
         position = [0]
         def append(values: list[Any]) -> None:
             sheet.write_row(position[0], 0, values)
             position[0] += 1
-        yield append
+        def append_block(block: pd.DataFrame) -> bool:
+            if not write_data_rows(sheet, block, semantics="generic", first_row=position[0]):
+                return False
+            position[0] += len(block)
+            return True
+        yield append, append_block
     finally:
         book.close()
 def _run_job(

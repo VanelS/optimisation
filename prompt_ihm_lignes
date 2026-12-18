@@ -61,6 +61,7 @@ A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.p
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/xlsx_fast_rows.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
+M  hermes_back/app/services/categorization_evaluation_full_export.py
 M  hermes_back/app/services/categorization_evaluation_processed_rows.py
 A  hermes_back/app/services/categorization_rules_import.py
 M  hermes_back/app/services/control_trace.py
@@ -77,6 +78,7 @@ A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_control_trace_limits.py
 A  hermes_back/tests/unit/test_excel_engine.py
+A  hermes_back/tests/unit/test_full_export_fast_writer.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_mem_debug.py
@@ -789,6 +791,26 @@ Front (à reprendre de la branche) :
 - libellés `EXECUTIONS.DETAIL.SOURCES*`, `NO_SOURCES`, `SOURCE_GONE*`, `AUDIT.MANIFEST.DOWNLOAD`,
   `PLANNING.HISTORY.ACTIONS.source_downloaded` (fr et en) ;
 - démo : `mock-executions.ts`.
+
+**Export complet des évaluations plus rapide (lot du 2026-12-18).** L'export complet écrivait le classeur cellule par
+cellule : 2 minutes pour 100 000 lignes × 300 colonnes, dont 90 % d'écriture. Il passe maintenant par l'écriture rapide
+du classeur des périmètres. Le fichier produit est le même, octet pour octet. Mesures sur 100 000 lignes × 300
+colonnes : 121 s avant, 51 s après. À 200 000 lignes, l'export échouait à la fermeture du classeur (plus de 4 Go de
+XML, ZIP64 refusé) ; il réussit maintenant, en 107 s.
+
+À reporter dans MON back :
+- `app/services/categorization_evaluation_full_export.py` :
+  - chaque bloc de 2 000 lignes est écrit colonne par colonne par `xlsx_fast_rows.write_data_rows` (`_block`,
+    `_cleaned` : nettoyage des cellules une fois par texte distinct, colonnes de montants en float64) ;
+  - si l'écriture rapide refuse un bloc, ce bloc est écrit cellule par cellule, comme avant ;
+  - `_sheet_writer` rend `(append, append_block)` ; `append_block` vaut `None` avec openpyxl ;
+  - option `use_zip64` du classeur : elle ne joue qu'au-delà de 4 Go, les fichiers plus petits ne changent pas.
+- `app/main_pipeline_control/step4_action/postprocess/xlsx_fast_rows.py` : `_encode_column` encode une seule fois
+  chaque montant distinct d'une colonne float64 (clé : le motif binaire du nombre, -0.0 et 0.0 restent distincts).
+  Le classeur des périmètres et le classeur principal en profitent aussi ; leurs tests d'égalité octet pour octet
+  passent sans changement.
+- Test : `tests/unit/test_full_export_fast_writer.py` (même fichier que cellule par cellule, bloc refusé réécrit à sa
+  place, montants encodés une fois, export de plus de 4 Go en ZIP64).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
