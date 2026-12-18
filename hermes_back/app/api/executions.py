@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import tempfile
+import threading
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -45,6 +46,7 @@ from app.api.schemas import (
     FdiStats,
     JudgedRow,
     ParquetStages,
+    PerimetersRegenerated,
     RerunContextResponse,
     RerunRequest,
     RowsPageResponse,
@@ -68,9 +70,15 @@ from app.api.schemas import (
 from app.core import admin_settings, control_store, progress, repository, tracking
 from app.core.database import get_connection
 from app.core.scope import Scope, ensure_in_scope, get_scope, get_user_responsible_controls
-from app.core.utils_io import PathOutsideScopeError, confine, validate_identifier
+from app.core.utils_io import PathOutsideScopeError, confine, now_iso, validate_identifier
 from app.domain.audit_queries import AuditIncompleteError, AuditQueryError, AuditQueryInputError, AuditQueryIntegrityError, LineSearch
 from app.main_pipeline_control.step4_action.postprocess import rows_view
+from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
+    PERIMETER_WRITE_ERRORS,
+    PERIMETERS_STEP,
+    perimeters_failure,
+    write_perimeter_outputs,
+)
 from app.schemas.ai import (
     ChatContextAreaBreakdown,
     ChatContextKpi,
@@ -83,6 +91,7 @@ from app.schemas.ai import (
 from app.services import audit_queries, row_audit_detail, rows_explorer
 from app.services.audit_availability import audit_available
 from app.services.auth.security import get_current_user
+from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION_CONTROL_ID
 from app.services.execution_manifest import prepare_replay_params, verify_execution_capture
 from app.services.history_store import append_event, occurrence_id
 
@@ -1819,6 +1828,72 @@ def download_artifact(
         )
         conn.commit()
     return FileResponse(target, filename=target.name)
+
+
+# Deux clics simultanés n'écrivent pas deux classeurs : la vérification « absent » et l'écriture vont ensemble.
+_PERIMETERS_LOCK = threading.Lock()
+
+
+@router.post("/{run_id}/perimeters", response_model=PerimetersRegenerated, status_code=status.HTTP_200_OK)
+def regenerate_perimeters(
+    run_id: str, ctx: Context, user: Annotated[dict, Depends(get_current_user)], scope: Scope = Depends(get_scope)
+) -> PerimetersRegenerated:
+    """Réécrit le classeur des périmètres d'un run de catégorisation réussi, depuis son parquet jugé.
+
+    Ni les règles ni l'IA ne sont relancées : le classeur est reconstruit avec les lignes du run et le paramètre
+    `location_apac_entities` de sa version de contrôle, sous le nom que le run lui aurait donné. 409 si le run n'est
+    pas une catégorisation réussie ou si son classeur existe déjà ; 500 avec la cause si l'écriture échoue encore
+    (l'échec reste enregistré). Route synchrone : FastAPI l'exécute hors de la boucle d'événements.
+    """
+    found, directory = _run_context(ctx, run_id, scope)
+    if found["control_id"] != CATEGORIZATION_CONTROL_ID or found["status"] != repository.STATUS_SUCCEEDED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="seul un run de catégorisation réussi a un classeur des périmètres"
+        )
+    processed = _processed_parquet(directory)
+    try:
+        control = control_store.read_control(ctx.controls_root, f"{found['control_id']}@{found['control_version']}")
+    except control_store.ControlNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    apac_entities = [str(entity) for entity in control.params.data_transformation.params.get("location_apac_entities") or []]
+    with _PERIMETERS_LOCK:
+        if any(directory.glob(f"*_{PERIMETERS_STEP}_*.xlsx")):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="le classeur des périmètres de ce run existe déjà")
+        try:
+            outputs = write_perimeter_outputs(
+                pd.read_parquet(processed),
+                apac_entities=apac_entities,
+                run_dir=directory,
+                control_id=str(found["control_id"]),
+                timestamp=processed.stem.rsplit(f"_{PROCESSED_STEP}_", 1)[-1],
+            )
+        except PERIMETER_WRITE_ERRORS as error:
+            failure = perimeters_failure(error)
+            logger.error("classeur des périmètres du run %s non régénéré : %s", run_id, failure["error"], exc_info=True)
+            repository.set_perimeters_workbook(ctx.db_path, run_id, workbook=failure)
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=failure["error"]) from error
+    name = Path(outputs["perimeters_path"]).name
+    repository.set_perimeters_workbook(
+        ctx.db_path,
+        run_id,
+        workbook={"status": "regenerated", "error": None, "file": name, "regenerated_at": now_iso(), "regenerated_by": user.get("sub")},
+        excel_available=True,
+    )
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=str(found["control_id"]),
+        action_type="perimeters_regenerated",
+        description="Classeur des périmètres régénéré",
+        result="succeeded",
+        user=user,
+        operation_id=occurrence_id(run_id, "perimeters", name),
+        run_id=run_id,
+        control_version=str(found["control_version"]),
+        metadata={"filename": name},
+    )
+    conn.commit()
+    return PerimetersRegenerated(file=name)
 
 
 @contextmanager

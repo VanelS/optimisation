@@ -40,6 +40,7 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
+import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
 
 const POLL_MS = 2000;
 /** Rules shown in the synthesis, worst first. */
@@ -98,6 +99,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
 })
 export class ExecutionDetail {
   protected readonly api = inject(Api);
+  private readonly perimetersApi = inject(PerimetersApi);
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
   /** Back to where the user came from, not always the executions list. */
   protected readonly backUrl = inject(Router).parseUrl(inject(UrlStateService).executionBackUrl());
@@ -142,6 +144,11 @@ export class ExecutionDetail {
   protected readonly topRules = computed(() => this.rulesKo().slice(0, TOP_RULES));
   /** Excel and CSV in view; parquet, archives and the rest folded: the business does not use them. */
   protected readonly artifactGroups = computed(() => splitArtifacts(this.artifacts().data));
+  /** Cause when the perimeter workbook, the only Excel of a categorization run, could not be written; null otherwise. */
+  protected readonly perimetersFailure = computed(() => perimetersFailure(this.exec()));
+  protected readonly regenerating = signal(false);
+  /** Server reason of a failed regeneration, '' when it gives none, null when nothing failed. */
+  protected readonly regenerateError = signal<string | null>(null);
 
   private timer?: ReturnType<typeof setTimeout>;
   private subs = new Subscription();
@@ -169,6 +176,8 @@ export class ExecutionDetail {
     this.panelRows.set(null);
     this.evaluating.set(null);
     this.rerunOpen.set(false);
+    this.regenerating.set(false);
+    this.regenerateError.set(null);
     this.rowsMode.set('judged');
     this.rulesOpen.set(false);
     this.rowsOpen.set(false);
@@ -226,6 +235,22 @@ export class ExecutionDetail {
 
   protected reloadExecution(): void {
     this.start(this.runId());
+  }
+
+  /** Rebuilds the perimeter workbook from the judged rows, then reloads the run: its card and Excel export follow. */
+  protected regeneratePerimeters(): void {
+    const id = this.runId();
+    this.regenerating.set(true);
+    this.regenerateError.set(null);
+    this.subs.add(
+      this.perimetersApi.regenerate(id).subscribe({
+        next: () => this.start(id),
+        error: (e: HttpErrorResponse) => {
+          this.regenerating.set(false);
+          this.regenerateError.set(regenerationError(e) ?? '');
+        },
+      }),
+    );
   }
 
   /** `#dispositions`: show KO rows and open the first unjudged one. */

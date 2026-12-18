@@ -243,7 +243,15 @@ export const MOCK_EXECUTIONS: ExecutionSummary[] = [
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:21:00', 'succeeded', { n_ok: 1658, n_ko: 43664, n_pending: 73, duration_s: 1343 }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:12:00', 'failed', { duration_s: 188 }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T10:34:00', 'failed'),
-  exec('manual_entries_categorization', 'v004', '2026-12-09T10:30:00', 'succeeded', { n_ok: 450, n_ko: 76, n_pending: 0, duration_s: 11 }),
+  // Its perimeter workbook could not be written (mock-executions.ts): the detail page offers to regenerate it.
+  exec('manual_entries_categorization', 'v004', '2026-12-09T10:30:00', 'succeeded', {
+    run_id: '01M9EXCAT005',
+    n_ok: 450,
+    n_ko: 76,
+    n_pending: 0,
+    duration_s: 11,
+    excel_available: false,
+  }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T09:24:00', 'succeeded', { n_ok: 489, n_ko: 0, n_pending: 37, duration_s: 407 }),
   exec('manual_entries_categorization', 'v004', '2026-12-08T12:24:00', 'failed'),
   exec('manual_entries_categorization', 'v004', '2026-12-08T10:28:00', 'failed'),

@@ -78,6 +78,49 @@
       </section>
     }
 
+    <!-- The only Excel of a categorization run: its failure is said here, with the way to rebuild it. -->
+    @if (perimetersFailure() !== null) {
+      <section class="card perimeters-failure" role="alert">
+        <div class="row">
+          <hermes-icon name="alert-triangle" [size]="20" class="text-warn" />
+          <h2>{{ 'EXECUTIONS.DETAIL.PERIMETERS_FAILED_TITLE' | translate }}</h2>
+        </div>
+        <p>{{ 'EXECUTIONS.DETAIL.PERIMETERS_FAILED_HINT' | translate }}</p>
+        @if (perimetersFailure()) {
+          <details>
+            <summary>{{ 'EXECUTIONS.DETAIL.FAILED_TECHNICAL' | translate }}</summary>
+            <pre class="error mono">{{ perimetersFailure() }}</pre>
+          </details>
+        }
+        @if (regenerateError() !== null) {
+          <p class="panel-error small" role="status">
+            {{ 'EXECUTIONS.DETAIL.PERIMETERS_REGENERATE_FAILED' | translate }}
+            @if (regenerateError()) {
+              <span class="mono">{{ regenerateError() }}</span>
+            }
+          </p>
+        }
+        <div class="row">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            [disabled]="regenerating()"
+            (click)="regeneratePerimeters()"
+          >
+            @if (regenerating()) {
+              <app-spinner [size]="14" />{{
+                'EXECUTIONS.DETAIL.PERIMETERS_REGENERATING' | translate
+              }}
+            } @else {
+              <hermes-icon name="refresh" [size]="14" />{{
+                'EXECUTIONS.DETAIL.PERIMETERS_REGENERATE' | translate
+              }}
+            }
+          </button>
+        </div>
+      </section>
+    }
+
     <div class="card facts">
       <dl class="facts-grid">
         <div><dt>{{ 'EXECUTIONS.DETAIL.STARTED' | translate }}</dt><dd>{{ e.started_at | hDateTime }}</dd></div>

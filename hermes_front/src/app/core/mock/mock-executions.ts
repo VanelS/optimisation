@@ -272,6 +272,32 @@ function stepsFor(run: ExecutionSummary, f: number, failedNode: number | null): 
   });
 }
 
+// ---------------------------------------------------------------- perimeter workbook
+
+/** Categorization runs whose perimeter workbook could not be written, with the recorded cause. */
+const PERIMETERS_FAILED = new Map<string, string>([
+  ['01M9EXCAT005', 'OSError: [Errno 28] No space left on device'],
+]);
+
+function perimetersMetrics(run: ExecutionSummary): ExecutionDetail['transform_metrics'] {
+  const cause = PERIMETERS_FAILED.get(run.run_id);
+  return cause === undefined
+    ? (run.transform_metrics ?? null)
+    : { ...run.transform_metrics, perimeters_workbook: { status: 'failed', error: cause } };
+}
+
+function regeneratePerimeters(id: string): MockReply | { file: string } {
+  const run = findRun(id);
+  if (!run) return notFound(id);
+  if (run.control_id !== CATEGORIZATION || run.status !== 'succeeded')
+    return fail(409, 'seul un run de catégorisation réussi a un classeur des périmètres');
+  if (!PERIMETERS_FAILED.has(id))
+    return fail(409, 'le classeur des périmètres de ce run existe déjà');
+  PERIMETERS_FAILED.delete(id);
+  run.excel_available = true;
+  return { file: `${run.control_id}_perimeters.xlsx` };
+}
+
 function detailOf(run: ExecutionSummary): ExecutionDetail {
   const sim = SIMS.get(run.run_id);
   const failedNode = run.status === 'failed' ? ((run.duration_s ?? 0) < 2 ? 0 : 1) : null;
@@ -290,6 +316,7 @@ function detailOf(run: ExecutionSummary): ExecutionDetail {
     last_heartbeat_at: terminal ? (run.ended_at ?? null) : new Date().toISOString(),
     is_stalled: false,
     eta_s: sim ? Math.max(1, Math.round(((1 - f) * sim.durationMs) / 1000)) : null,
+    transform_metrics: perimetersMetrics(run),
   };
 }
 
@@ -557,7 +584,9 @@ function artifactsOf(run: ExecutionSummary): ArtifactEntry[] {
           { name: 'synthese_od.csv', path: 'synthese_od.csv', size: 60_000 + rows * 48, is_dir: false },
         ]
       : run.control_id === CATEGORIZATION
-        ? [{ name: `${run.control_id}_perimeters.xlsx`, path: 'perimeters.xlsx', size: 150_000 + rows * 64, is_dir: false }]
+        ? PERIMETERS_FAILED.has(run.run_id)
+          ? []
+          : [{ name: `${run.control_id}_perimeters.xlsx`, path: 'perimeters.xlsx', size: 150_000 + rows * 64, is_dir: false }]
         : [{ name: `${run.control_id}_${run.control_version}_report.xlsx`, path: 'report.xlsx', size: 120_000 + rows * 42, is_dir: false }];
   return [
     ...results,
@@ -1035,6 +1064,11 @@ export const executionsMocks: MockRoute[] = [
     method: 'POST',
     path: /^\/executions\/([^/]+)\/rerun$/,
     handle: ({ params: [id], body }) => submitRerun(id, body as RerunRequest),
+  },
+  {
+    method: 'POST',
+    path: /^\/executions\/([^/]+)\/perimeters$/,
+    handle: ({ params: [id] }) => regeneratePerimeters(id),
   },
   {
     method: 'GET',

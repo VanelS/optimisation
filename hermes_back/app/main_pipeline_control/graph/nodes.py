@@ -43,7 +43,11 @@ from app.main_pipeline_control.step2_data_transformation.engine import transform
 from app.main_pipeline_control.step3_process_control.dispositions import attach_dispositions, count_new_ko, count_statuses
 from app.main_pipeline_control.step3_process_control.rules import apply_control
 from app.main_pipeline_control.step4_action.postprocess.excel_report import write_excel
-from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import write_perimeter_outputs
+from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
+    PERIMETERS_METRIC,
+    perimeters_failure,
+    write_perimeter_outputs,
+)
 from app.main_pipeline_control.step4_action.postprocess.section_setting_excel import (
     load_books_detail,
     write_section_setting_excel,
@@ -757,12 +761,15 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
                     raise
 
             # ── Classeur des périmètres (plus d'archive CC&C) ──────────────
-            perimeter_output = _write_perimeter_outputs(params, state, df, run_dir)
+            perimeter_output, perimeter_failure = _write_perimeter_outputs(params, state, df, run_dir)
             for artifact_path in perimeter_output.values():
                 active.log_artifact(Path(artifact_path), "rapport")
 
             # ── Initialisation de l'output ─────────────────────────────────
             output: dict[str, Any] = {"send_status": cc.SEND_SKIPPED, **perimeter_output}
+            if perimeter_failure is not None:
+                # Le run reste réussi, mais l'échec et sa cause sont enregistrés : l'écran le signale et propose de régénérer.
+                output["transform_metrics"] = {**(state.get("transform_metrics") or {}), PERIMETERS_METRIC: perimeter_failure}
             if write_full_excel:
                 output["excel_path"] = str(excel_path)
             elif "perimeters_path" in perimeter_output:
@@ -833,19 +840,23 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
         return output
 
 
-def _write_perimeter_outputs(params: ControlParams, state: ControlState, df: pd.DataFrame, run_dir: Path) -> dict[str, str]:
+def _write_perimeter_outputs(
+    params: ControlParams, state: ControlState, df: pd.DataFrame, run_dir: Path
+) -> tuple[dict[str, str], dict[str, str] | None]:
     """Écrit le classeur des périmètres APAC / HO / Global / Controls (catégorisation seule ; plus d'archive CC&C).
 
+    Rend ses chemins et, s'il n'a pas pu être écrit, l'état « en échec » avec sa cause (``perimeters_failure``).
     Les entités APAC viennent du paramètre `location_apac_entities` du contrôle. Exécuté dans
     le worker du graphe (processus ou thread d'exécution), jamais sur la boucle événementielle. Une erreur de
     données ou d'écriture est journalisée sans faire échouer le run : les résultats restent dans le parquet
-    (onglet Lignes, export Excel à la demande). Les erreurs système graves (mémoire, interruption) ne sont pas interceptées.
+    (onglet Lignes, export Excel à la demande) et le classeur se régénère depuis l'écran du run
+    (`POST /api/executions/{run_id}/perimeters`). Les erreurs système graves (mémoire, interruption) ne sont pas interceptées.
     """
     if params.control_id != CATEGORIZATION_CONTROL_ID:
-        return {}
+        return {}, None
     apac_entities = params.data_transformation.params.get("location_apac_entities") or []
     try:
-        return write_perimeter_outputs(
+        outputs = write_perimeter_outputs(
             df,
             apac_entities=[str(entity) for entity in apac_entities],
             run_dir=run_dir,
@@ -858,7 +869,8 @@ def _write_perimeter_outputs(params: ControlParams, state: ControlState, df: pd.
             error,
             exc_info=True,
         )
-        return {}
+        return {}, perimeters_failure(error)
+    return outputs, None
 
 
 def _write_od_outputs(params: ControlParams, state: ControlState, run_dir: Path) -> dict[str, Any]:

@@ -120,6 +120,32 @@
 .failure details[open] summary {
   margin-bottom: 8px;
 }
+/* A succeeded run whose only Excel is missing: a warning, not a failed run. */
+.perimeters-failure {
+  border-color: var(--warn-brd);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.perimeters-failure p {
+  margin: 0;
+}
+.perimeters-failure summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--body);
+}
+.perimeters-failure .error {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+}
 .jump {
   align-self: flex-start;
 }
