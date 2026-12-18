@@ -40,6 +40,7 @@ M  hermes_back/app/api/inputs.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
 M  hermes_back/app/config.py
+M  hermes_back/app/core/mem_debug.py
 M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
 M  hermes_back/app/domain/categorization_evaluations.py
@@ -47,6 +48,7 @@ M  hermes_back/app/main_pipeline_control/graph/nodes.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/optional_sources.py
 M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
+M  hermes_back/app/main_pipeline_control/step3_process_control/rules.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
@@ -60,11 +62,13 @@ A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_categorization_rules_import.py
 A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
+A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
 A  hermes_back/tests/unit/test_optional_directories.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
+A  hermes_back/tests/unit/test_rule_detail_speed.py
 A  hermes_back/tests/unit/test_run_isolation.py
 A  hermes_back/tests/unit/test_source_preview.py
 M  hermes_front/public/env.js
@@ -494,6 +498,24 @@ modification validée par moi le 2026-12-18, ligne ajoutée dans `AGENTS.md`) :
 Mesure (250 000 lignes × 30 colonnes, run de 41 s) : pendant le run, l'API répondait en 82 ms en médiane et jusqu'à
 3,5 s en threads ; en processus, 4 ms en médiane, 12 ms au plus. À vérifier chez moi sous Windows : lancer un run
 et voir « exécution <id> dans le processus <pid> » dans son `run.log`, avec un pid différent de celui de l'API.
+
+**Mesures de mémoire en mode debug seulement (lot du 2026-12-18).** `log_mem` et `log_dataframe_mem`
+(`app/core/mem_debug.py`, 44 appels dans la pipeline) parcouraient des DataFrames entiers (`memory_usage(deep=True)`)
+et forçaient des `gc.collect()` à chaque run : quelques secondes perdues par exécution. À reporter dans MON back :
+nouvelle fonction `mem_debug_enabled()` (vraie seulement si `LOG_LEVEL=DEBUG`, lu dans `config.settings`, sans
+toucher `config.py`) ; hors debug, `log_mem` rend `{}` sans mesurer ni collecter, `log_dataframe_mem` ne fait rien.
+Les appelants n'utilisent pas la valeur rendue : rien d'autre ne change. Pour relancer la chasse à la mémoire :
+`LOG_LEVEL=DEBUG`. Test : `tests/unit/test_mem_debug.py`.
+
+**Détail des KO calculé d'un coup (lot du 2026-12-18).** Dans l'étape contrôle, `control_detail` (pourquoi une ligne
+est KO) était écrit ligne par ligne : pour chaque ligne et chaque condition, `_apply_condition(df.loc[[idx]], …)` sur
+une copie d'une ligne. Mesuré : environ 18 s pour 30 000 lignes KO d'une règle. À reporter dans MON back,
+`app/main_pipeline_control/step3_process_control/rules.py` : `_row_detail` évalue chaque condition UNE fois sur tout le
+tableau (opérations élément par élément : même réponse par ligne), puis écrit le texte de chaque ligne avec le même
+`_label` qu'avant ; l'ancien calcul est gardé tel quel sous le nom `_row_detail_by_row` (référence des tests, et
+chemin pris si l'index a des libellés répétés, cas que la pipeline ne produit pas). Résultat : 0,13 s au lieu d'environ
+18 s, texte identique. Test : `tests/unit/test_rule_detail_speed.py` (texte identique pour tous les opérateurs, dates,
+nombres, vides, drapeau de revue absent ; une seule évaluation par condition ; `apply_control` complet identique).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
