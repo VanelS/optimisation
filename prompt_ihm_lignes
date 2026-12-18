@@ -66,6 +66,7 @@ M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
+M  hermes_back/requirements.txt
 A  hermes_back/tests/unit/test_categorization_action_excel.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_column_rules.py
@@ -644,6 +645,13 @@ classeurs CC&C. À reporter dans MON back :
   `tests/unit/test_categorization_action_excel.py` (un seul fichier dans le répertoire du run, `excel_path`),
   `tests/unit/test_xlsx_fast_rows.py` (fichiers identiques octet pour octet, repli cellule par cellule).
 - Front : seulement la démo (`mock-executions.ts` : la catégorisation liste `…_perimeters.xlsx`).
+
+**xlsxwriter déclaré et fixé dans les requirements (validé par moi le 2026-12-18).** `xlsx_fast_rows` (écriture
+rapide des classeurs, lot précédent) s'appuie sur l'état interne de xlsxwriter, qui n'arrivait jusqu'ici que par
+`python-pptx`, sans version. À reporter dans MON `hermes_back/requirements.txt` (fichier protégé, je l'ai validé) :
+`xlsxwriter==3.3.5` sous `openpyxl`, avec son commentaire, puis la ligne de validation dans MON `AGENTS.md`. Après
+`pip install -r requirements.txt`, lance `tests/unit/test_xlsx_fast_rows.py` : il compare octet pour octet le
+classeur écrit par le chemin rapide et celui écrit cellule par cellule.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

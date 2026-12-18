@@ -57,6 +57,7 @@ Garde-fous deterministes, versionnes avec le code (source unique : `scripts/vali
    Validation accordee par l'utilisateur le 2026-12-17 pour `app/core/migrations/runner.py` : migration 51, colonne `datr_ticket_link` des evaluations de categorisation (ticket KURE du DATR, distinct de celui du CC&C).
    Validation accordee par l'utilisateur le 2026-12-18 pour `app/config.py` : `upload_max_bytes` porte a 500 Mo (classeurs de la route `/workbooks`).
    Validation accordee par l'utilisateur le 2026-12-18 pour `app/config.py` : reglages `hermes_run_isolation` (`process` par defaut) et `hermes_run_processes` (2) des executions en processus separe.
+   Validation accordee par l'utilisateur le 2026-12-18 pour `requirements.txt` : `xlsxwriter==3.3.5` declare et fixe (ecriture rapide `xlsx_fast_rows`, qui s'appuie sur son etat interne).
 8. Ne pas ajouter de dependance sans demande explicite.
 9. Ne pas toucher aux plans `.kilo/plans/` ni au travail en cours de l'utilisateur sans demande.
 
