@@ -3,15 +3,17 @@
 Port des modules EasyMorph `OD_With_Categorization_*` et `CCC_*` du projet
 `od-categorization`, appliqué au DataFrame jugé de `manual_entries_categorization`.
 
-Deux livrables, écrits à côté du classeur principal dans le répertoire du run
-(donc listés et téléchargeables par `/api/executions/{run_id}/artifacts`) :
+Un livrable, écrit à côté du classeur principal dans le répertoire du run
+(donc listé et téléchargeable par `/api/executions/{run_id}/artifacts`) :
 
-- `<control>_perimeters_<ts>.xlsx` : feuilles `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS`
+- `<control>_perimeters_<ts>.xlsx` : feuille `Global` (toutes les lignes du résultat ; elle remplace
+  l'ancien classeur `<control>_processed_<ts>.xlsx`), feuilles `APAC_PNL`, `HO_PNL`, `APAC_CRS`, `HO_CRS`
   (résultat d'une part, bilan et hors bilan d'autre part, comme les fichiers métier OD PNL et OD CRS),
   trois feuilles de repli pour les écritures que l'on ne sait pas ranger (`Account_Typology_Missing`,
   `Other_Entities`, `PCI_Classification_Missing`) et `Controls` ;
-- `<control>_cc_c_distribution_<ts>.zip` : un classeur
-  `TO_CATEGORIZE_<PCI>_<Opérateur>_<Localisation>.xlsx` par triplet.
+- l'archive `<control>_cc_c_distribution_<ts>.zip` (un classeur
+  `TO_CATEGORIZE_<PCI>_<Opérateur>_<Localisation>.xlsx` par triplet) n'est plus écrite depuis le
+  2026-12-18 ; son découpage et son écriture restent dans ce module, sans appel.
 
 Les catégories lues sont celles du RÉSULTAT (`macro_category`, `submacro_category`),
 pas les colonnes source `Macro_Category` / `Submacro_Category`. Les fonctions de
@@ -29,6 +31,7 @@ import pandas as pd
 import xlsxwriter
 from loguru import logger
 from app.core.utils_io import clean_filename, output_name
+from app.main_pipeline_control.step4_action.postprocess.xlsx_fast_rows import write_data_rows
 ENTITY: Final = "Entity"
 LOCATION: Final = "Location"
 CLASSIFICATION_PCI: Final = "Classification_PCI"
@@ -51,6 +54,8 @@ BALANCE_SHEET_CODE: Final = "CRS"
 PNL_SHEET: Final = "PNL"
 BALANCE_SHEET_SHEET: Final = BALANCE_SHEET_CODE
 CONTROLS_SHEET: Final = "Controls"
+#: Toutes les lignes du résultat (demande du PO), juste après la notice : remplace le classeur principal séparé.
+GLOBAL_SHEET: Final = "Global"
 #: Feuilles de repli : écritures que l'on ne sait pas ranger, mises à part et jamais supprimées.
 TYPOLOGY_MISSING_SHEET: Final = "Account_Typology_Missing"
 OTHER_ENTITIES_SHEET: Final = "Other_Entities"
@@ -67,6 +72,11 @@ _FALLBACK_REASONS: Final = {
     CLASSIFICATION_MISSING_SHEET: "Classification du compte inconnue : ni résultat, ni bilan, ni hors bilan",
 }
 _SHEET_NOTES: Final = {
+    GLOBAL_SHEET: (
+        "Toutes les écritures du résultat, une ligne par écriture, dans l'ordre du résultat : celles des feuilles de périmètre "
+        "et celles des feuilles de repli, dont la colonne Motif dit pourquoi elles ont été mises à part (vide sinon). "
+        "Elles figurent AUSSI dans les autres feuilles : ne pas additionner cette feuille aux autres."
+    ),
     f"{APAC}_{PNL_SHEET}": "Entités APAC (code en PA, ou listées dans le paramétrage). Comptes de résultat : PCI_Classification = PnL.",
     f"{HO}_{PNL_SHEET}": "Entités du siège (code en NX). Comptes de résultat : PCI_Classification = PnL.",
     f"{APAC}_{BALANCE_SHEET_SHEET}": (
@@ -93,7 +103,7 @@ _SHEET_NOTES: Final = {
     ),
 }
 _README_FOOTNOTE: Final = (
-    "Hors Controls, chaque écriture figure dans une feuille et une seule. Les feuilles de repli portent une colonne Motif."
+    "Hors Global et Controls, chaque écriture figure dans une feuille et une seule. Les feuilles de repli portent une colonne Motif."
 )
 NO_OPERATOR_LABEL: Final = "SANS_OPERATEUR"
 PERIMETERS_STEP: Final = "perimeters"
@@ -216,7 +226,8 @@ def _set_aside(
         return locations, None
     masks = [is_apart(location, table).astype(bool) for location, table in locations]
     kept = [(location, table.loc[~mask]) for (location, table), mask in zip(locations, masks, strict=True)]
-    apart = pd.concat([table.loc[mask] for (_, table), mask in zip(locations, masks, strict=True)], ignore_index=True)
+    # Index d'origine conservé (non écrit dans la feuille) : la feuille Global remet les lignes dans l'ordre du résultat.
+    apart = pd.concat([table.loc[mask] for (_, table), mask in zip(locations, masks, strict=True)])
     if len(apart):
         logger.warning("périmètres : {} écriture(s) {} retirée(s) des périmètres et écrite(s) dans la feuille {}", len(apart), reason, sheet)
     # Le motif en première colonne : la feuille se comprend sans ouvrir la notice.
@@ -277,6 +288,18 @@ def perimeter_sheets(tables: PerimeterTables) -> list[tuple[str, pd.DataFrame]]:
         pnl.append((f"{location}_{PNL_SHEET}", table.loc[is_pnl]))
         balance_sheet.append((f"{location}_{BALANCE_SHEET_SHEET}", table.loc[~is_pnl]))
     return [*pnl, *balance_sheet, *fallbacks, (CONTROLS_SHEET, tables.controls)]
+def with_global_sheet(sheets: list[tuple[str, pd.DataFrame]]) -> list[tuple[str, pd.DataFrame]]:
+    """Ajoute en tête la feuille `Global` : toutes les lignes du résultat, chacune une fois, dans l'ordre du résultat.
+
+    Hors `Controls` (qui répète des écritures), les feuilles forment une partition du résultat : leur réunion
+    est le résultat entier. Chaque ligne y garde les valeurs de sa feuille (`Location`, `Classification_PCI`
+    côté APAC). Colonnes : celles des feuilles APAC, puis `Motif`, vide pour les écritures de périmètre.
+    """
+    tables = [table for name, table in sheets if name != CONTROLS_SHEET]
+    columns = list(dict.fromkeys(column for table in tables for column in table.columns))
+    filled = [table for table in tables if len(table)]
+    combined = pd.concat(filled).sort_index(kind="stable") if filled else pd.DataFrame()
+    return [(GLOBAL_SHEET, combined.reindex(columns=columns)), *sheets]
 def readme_table(sheets: list[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
     """Notice du classeur : une ligne par feuille, ce qu'elle contient en clair et son nombre d'écritures."""
     rows: list[tuple[str, str, int | None]] = [(name, _SHEET_NOTES.get(name, ""), len(table)) for name, table in sheets]
@@ -341,9 +364,11 @@ def _write_sheet(workbook: xlsxwriter.Workbook, data: pd.DataFrame, name: str) -
     sheet.freeze_panes(1, 0)
     for column, label in enumerate(data.columns):
         sheet.write_string(0, column, str(label), header)
-    for row, values in enumerate(data.itertuples(index=False), start=1):
-        for column, value in enumerate(values):
-            _write_cell(sheet, row, column, value)
+    # Même fichier, écrit colonne par colonne ; cellule par cellule si le chemin rapide ne s'applique pas.
+    if not write_data_rows(sheet, data, semantics="typed"):
+        for row, values in enumerate(data.itertuples(index=False), start=1):
+            for column, value in enumerate(values):
+                _write_cell(sheet, row, column, value)
     if len(data.columns):
         sheet.autofilter(0, 0, len(data), len(data.columns) - 1)
 def _write_readme(workbook: xlsxwriter.Workbook, notice: pd.DataFrame) -> None:
@@ -367,7 +392,7 @@ def write_perimeter_workbook(tables: PerimeterTables, path: Path) -> Path:
     try:
         workbook = _new_workbook(temporary)
         try:
-            sheets = perimeter_sheets(tables)
+            sheets = with_global_sheet(perimeter_sheets(tables))
             _write_readme(workbook, readme_table(sheets))
             for name, table in sheets:
                 _write_sheet(workbook, table, name)
@@ -405,10 +430,10 @@ def write_perimeter_outputs(
     control_id: str,
     timestamp: str,
 ) -> dict[str, str]:
-    """Écrit le classeur de périmètres, puis l'archive CC&C si les colonnes le permettent.
+    """Écrit le classeur de périmètres et rend son chemin.
 
-    Rend les chemins produits. La distribution exige `Operator_Name` et `PCI_Classification` :
-    sans elles, elle est ignorée avec un avertissement et les périmètres sont tout de même écrits.
+    L'archive CC&C de petits classeurs par opérateur n'est plus produite (demande métier du 2026-12-18) :
+    `write_distribution_archive` et le découpage qu'il utilise restent disponibles, mais ne sont plus appelés.
     """
     tables = split_by_perimeter(df, apac_entities)
     perimeters = write_perimeter_workbook(tables, run_dir / output_name(control_id, PERIMETERS_STEP, timestamp, "xlsx"))
@@ -420,14 +445,4 @@ def write_perimeter_outputs(
         len(tables.controls),
         perimeters.name,
     )
-    if OPERATOR_NAME not in df.columns or PCI_CLASSIFICATION not in df.columns:
-        logger.warning("distribution CC&C ignorée : {} et {} sont requises", OPERATOR_NAME, PCI_CLASSIFICATION)
-        return outputs
-    batches = operator_batches(to_categorize_table(tables))
-    if not batches:
-        logger.info("distribution CC&C : aucune écriture à catégoriser")
-        return outputs
-    archive = write_distribution_archive(batches, run_dir / output_name(control_id, DISTRIBUTION_STEP, timestamp, "zip"))
-    outputs["cc_c_distribution_path"] = str(archive)
-    logger.info("distribution CC&C : {} classeur(s) → {}", len(batches), archive.name)
     return outputs

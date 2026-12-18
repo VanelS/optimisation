@@ -17,6 +17,7 @@ import pandas as pd
 import xlsxwriter
 from app import config_control as cc
 from app.core.mem_debug import log_dataframe_mem, log_mem
+from app.main_pipeline_control.step4_action.postprocess.xlsx_fast_rows import write_data_rows
 # — Couleurs (ARGB sans #) ──────────────────────────────────────────────────
 _KO_BG = "#F4CCCC"
 _PENDING_BG = "#FDE9CE"
@@ -225,7 +226,9 @@ def _write_donnees_sheet(
     # — En-têtes ────────────────────────────────────────────────────────────
     for col_idx, col_name in enumerate(data.columns):
         sheet.write(0, col_idx, str(col_name), header_fmt)
-    # — Données ligne par ligne ─────────────────────────────────────────────
+    # — Données : même fichier, écrit colonne par colonne ; sinon ligne par ligne ─
+    if write_data_rows(sheet, data, semantics="generic", formats=body_formats):
+        return
     for row_idx, row in enumerate(data.itertuples(index=False), start=1):
         for col_idx, value in enumerate(row):
             # xlsxwriter gère nativement int, float, str, bool, None
