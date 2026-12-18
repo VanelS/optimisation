@@ -21,6 +21,8 @@ import { MappingCorrectionPanel } from '../../../../shared/mapping-correction-pa
 import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { ControlDetailStore } from '../control-detail.store';
 import { errorDetail } from '../panes/pane-utils';
+import { ChainPanel, ChainState } from './chain-panel';
+import { offersChain } from './od-chain';
 import { FileMatch, filesFromDrop, matchFiles } from './source-matching';
 import { ENCODINGS, Encoding, SEPARATORS, Separator, SourcePreview, SourcePreviewApi, readOptionsFor } from './source-preview-api';
 
@@ -70,7 +72,7 @@ const storedName = (res: InputFileUploaded): string => res.name;
 
 @Component({
   selector: 'hermes-launch-drawer',
-  imports: [CdkTrapFocus, TranslatePipe, IconComponent, SpinnerComponent, MappingCorrectionPanel, ...FORMAT_PIPES],
+  imports: [CdkTrapFocus, TranslatePipe, IconComponent, SpinnerComponent, MappingCorrectionPanel, ChainPanel, ...FORMAT_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './launch-drawer.html',
   styleUrl: './launch-drawer.scss',
@@ -97,6 +99,9 @@ export class LaunchDrawerComponent {
   protected readonly control = computed(() => this.store.control()!);
   protected readonly controlId = computed(() => this.control().control_id);
   protected readonly hasRulesSource = computed(() => supportsRulesSource(this.controlId()));
+  /** OD launch: the categorization asked for at the end of the OD (`null`: not asked). */
+  protected readonly offersChain = computed(() => offersChain(this.controlId()));
+  protected readonly chain = signal<ChainState | null>(null);
   /** Runs use the rules stored in the application; the mapping file is imported on the Rules tab, not here. */
   protected readonly rulesSource: RulesSource = 'inline';
   /** Categorization rules of the version to run, when it is the loaded one (the champion): 'missing' blocks the run. */
@@ -157,7 +162,8 @@ export class LaunchDrawerComponent {
       this.appRules() !== 'missing' &&
       visible.every((s) => !s.required || slots[s.name]?.state === 'ok') &&
       visible.every((s) => !slots[s.name] || slots[s.name].state === 'ok') &&
-      Object.keys(this.readySources()).length > 0
+      Object.keys(this.readySources()).length > 0 &&
+      (this.chain()?.ready ?? true)
     );
   });
 
@@ -450,6 +456,8 @@ export class LaunchDrawerComponent {
     this.api
       .execute(this.controlId(), {
         ...this.requestBody(),
+        // Launch only: the dry run checks the OD itself.
+        ...(this.offersChain() && this.chain() ? { chain: this.chain()!.request } : {}),
         ...(date ? { control_date: date } : {}),
         ...(period ? { period_key: period } : {}),
       })

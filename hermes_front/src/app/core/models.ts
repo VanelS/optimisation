@@ -140,6 +140,16 @@ export interface ExecuteRequest {
   period_key?: string;
   /** Separator or encoding chosen in the file preview; the run reads these sources with them. */
   source_options?: Record<string, SourceReadOptions>;
+  /** OD enrichment only: categorization started once the OD succeeds, with its `synthese_od.csv`. */
+  chain?: ChainRequest;
+}
+
+/** hermes_back `ChainRequest`: every categorization source but `synthese_od` and the mapping. */
+export interface ChainRequest {
+  control_id: 'manual_entries_categorization';
+  version?: string;
+  sources: Record<string, string>;
+  source_options?: Record<string, SourceReadOptions>;
 }
 
 /** hermes_back `SourceReadOptions`. */

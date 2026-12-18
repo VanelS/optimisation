@@ -387,6 +387,16 @@
     },
     "LAUNCH": {
       "EYEBROW": "Lancer le contrôle",
+      "CHAIN": {
+        "TOGGLE": "Lancer la catégorisation à la suite",
+        "VERSION": "Catégorisation des écritures manuelles, version {{version}}, avec les règles de l'application.",
+        "HINT": "Si l'enrichissement réussit, la catégorisation démarre seule avec la synthèse OD de ce run, telle quelle.",
+        "OPTIONAL": "facultatif",
+        "VALID": "Valide",
+        "INVALID": "À corriger",
+        "UNAVAILABLE": "Catégorisation des écritures manuelles introuvable : l'enchaînement n'est pas disponible.",
+        "MISSING": "Ajoutez les fichiers valides demandés pour la catégorisation à la suite."
+      },
       "VERSION": "Version",
       "CHAMPION": "champion",
       "CONTROL_DATE": "Date de contrôle",

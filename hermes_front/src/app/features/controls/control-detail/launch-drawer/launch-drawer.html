@@ -339,6 +339,10 @@
       <p class="muted">{{ 'CONTROLS.LAUNCH.NO_SOURCES' | translate }}</p>
     }
 
+    @if (offersChain()) {
+      <hermes-chain-panel (changed)="chain.set($event)" />
+    }
+
     @if (dryRun(); as d) {
       <section class="dry" [class.ok]="d.ok" aria-live="polite">
         <h3 class="eyebrow">{{ 'CONTROLS.LAUNCH.DRY_RUN_RESULT' | translate }}</h3>
@@ -371,6 +375,8 @@
       <span class="blocked muted" id="launch-blocked">
         @if (missingRequired(); as n) {
           {{ 'CONTROLS.LAUNCH.MISSING_REQUIRED' | translate: { count: n } }}
+        } @else if (chain() && !chain()!.ready) {
+          {{ 'CONTROLS.LAUNCH.CHAIN.MISSING' | translate }}
         } @else {
           {{ 'CONTROLS.LAUNCH.NEED_VALID_FILE' | translate }}
         }

@@ -387,6 +387,16 @@
     },
     "LAUNCH": {
       "EYEBROW": "Run control",
+      "CHAIN": {
+        "TOGGLE": "Run the categorization afterwards",
+        "VERSION": "Manual entries categorization, version {{version}}, with the application rules.",
+        "HINT": "If the enrichment succeeds, the categorization starts on its own with this run's OD synthesis, as is.",
+        "OPTIONAL": "optional",
+        "VALID": "Valid",
+        "INVALID": "To fix",
+        "UNAVAILABLE": "Manual entries categorization not found: running it afterwards is not available.",
+        "MISSING": "Add the valid files the categorization afterwards needs."
+      },
       "VERSION": "Version",
       "CHAMPION": "champion",
       "CONTROL_DATE": "Control date",

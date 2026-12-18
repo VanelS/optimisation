@@ -673,6 +673,12 @@ function launch(id: string, body: Json) {
     error: null,
     audit_available: false,
   };
+  // Categorization afterwards (OD only, like the back): stored pending on the OD run.
+  const chain = body['chain'] as Json | undefined;
+  if (chain) {
+    if (id !== 'od_data_generation') return fail(422, 'La catégorisation à la suite n’est possible qu’après l’enrichissement OD (od_data_generation).');
+    run.transform_metrics = { chain: { ...chain, status: 'pending', source_options: chain['source_options'] ?? {} } };
+  }
   MOCK_EXECUTIONS.unshift(run);
   c.last_execution = { run_id, status: 'queued', started_at: started };
   simulate(run_id, 12000, { ...finalCounts(4812, 37, 6, 3), excel_available: id !== 'od_data_generation' });
