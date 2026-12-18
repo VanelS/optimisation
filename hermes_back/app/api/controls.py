@@ -68,6 +68,7 @@ from app.infrastructure.activity_logger import LogAction
 from app.main_pipeline_control.graph.builder import FeatureNotInV1Error, InvalidDefinitionError, validate_static
 from app.main_pipeline_control.models.control_params import ControlParams
 from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS, covered_sources
+from app.main_pipeline_control.optional_sources import optional_by_design
 from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, SourceMappingError, check_sources, confine_sources
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
@@ -122,7 +123,7 @@ def _maquette_fields(controls_root: Path, control_id: str, champion: str | None)
     sources = (doc.get("data_ingestion") or {}).get("sources") or {}
     source_modes = {name: (cfg.get("mode") or "xlsx") for name, cfg in sources.items()}
     source_sheets = {name: cfg.get("sheet") for name, cfg in sources.items()}
-    covered = covered_sources(control_id, doc.get("reference_tables"))
+    covered = covered_sources(control_id, doc.get("reference_tables")) | optional_by_design(control_id)
     optional_source_names = [name for name, cfg in sources.items() if cfg.get("required", True) is False or name in covered]
     return {
         "manager": doc.get("manager"),

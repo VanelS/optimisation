@@ -599,7 +599,8 @@ function launch(id: string, body: Json) {
   if (!docOf(c, version)) return fail(404, `Version '${version}' not found`);
   const sources = (body['sources'] ?? {}) as Record<string, string>;
   const dropsMapping = id === CATEGORIZATION && body['rules_source'] === 'inline';
-  const missing = c.source_names.filter((n) => !sources[n] && !(dropsMapping && n === MAPPING_SOURCE));
+  const optional = new Set(c.optional_source_names ?? []);
+  const missing = c.source_names.filter((n) => !sources[n] && !optional.has(n) && !(dropsMapping && n === MAPPING_SOURCE));
   if (missing.length) return fail(422, `Missing sources: ${missing.join(', ')}`);
   const started = nowIso();
   const run_id = `01M9${hex(`${id}:${started}`, 10).toUpperCase()}`;

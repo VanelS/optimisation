@@ -1,8 +1,8 @@
 // Runtime configuration (replaced per environment from env.template.js).
-// mock: true serves fixture data from the front itself (no back end needed).
+// mock: false (default) calls the back end at apiUrl; set it to true to serve fixture data from the front itself.
 window.env = {
   apiUrl: 'http://localhost:8000/api',
-  mock: true,
+  mock: false,
   secret: 'hermes',
   ADMIN: 'NXIH1-ASHTAG_FINSAIGHT_HERMES_ADMIN',
   USER: 'NXIH1-ASHTAG_FINSAIGHT_HERMES_USER',
