@@ -45,6 +45,7 @@ M  hermes_back/app/domain/categorization_evaluations.py
 M  hermes_back/app/main_pipeline_control/graph/nodes.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/optional_sources.py
+M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
@@ -63,6 +64,7 @@ A  hermes_back/tests/unit/test_optional_directories.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
+A  hermes_back/tests/unit/test_run_isolation.py
 A  hermes_back/tests/unit/test_source_preview.py
 M  hermes_front/public/env.js
 M  hermes_front/public/i18n/en/controls.json
@@ -461,6 +463,30 @@ n'est mis dans la sortie que si l'Excel est écrit, et `formats` vaut `["csv"]` 
 Excel. Conséquence : une exécution OD a `excel_available` à faux, le bouton « Exporter Excel » de l'écran d'exécution
 n'apparaît plus pour elle ; les CSV restent dans les fichiers produits. Test : `tests/unit/test_od_action_csv_only.py`.
 Front : seulement la démo (`fixtures.ts`, `mock-executions.ts`, `mock-controls.ts`).
+
+**Calculs dans un processus séparé (lot du 2026-12-18).** Les exécutions tournaient dans un pool de 4 threads du
+processus de l'API : un calcul pandas lourd (génération OD, catégorisation) freinait toute l'API, et la mémoire des runs
+s'additionnait dans le même processus. À reporter dans MON back, fichier
+`app/main_pipeline_control/orchestrator/runner.py` (aucun fichier protégé touché) :
+- `run_isolation()` : `HERMES_RUN_ISOLATION` = `process` ou `thread` ; sans la variable, `process` hors mode
+  développement, `thread` en mode développement (tests, débogueur). `run_processes()` : `HERMES_RUN_PROCESSES`,
+  2 runs à la fois par défaut. Ce sont des variables d'environnement lues par `os.environ` : une ligne dans `.env` ne
+  suffit pas (le `.env` n'alimente que `Settings`, fichier protégé).
+- En `process`, `submit` envoie le run à un `ProcessPoolExecutor` (contexte `spawn`, `max_tasks_per_child=1` : un
+  processus neuf par run, mémoire rendue au système à la fin) via `_run_in_subprocess`, qui exécute le même `_run`
+  qu'un thread ; tout l'état durable (statut, progression, résultats, historique) passe déjà par la base SQLite (WAL).
+  Le processus enfant configure ses logs (`_child_logging` : console au niveau `LOG_LEVEL`, `run.log` complet ; pas
+  d'`app.log` rotatif partagé entre processus).
+- Processus mort (mémoire) : `_on_process_done` passe le run en cours à `failed` avec `WORKER_DIED`, et renvoie vers un
+  nouveau pool les runs encore `queued`.
+- Capacité d'audit (`concurrent_runs`) : en `process`, le créneau est pris à la soumission dans le processus de l'API
+  et rendu à la fin du run (`_process_slots`), pour rester partagé entre processus.
+- Les runs réservés par l'assistant (`enqueue_reserved`, validation en closure) restent dans les threads.
+- `_run` journalise « exécution <id> dans le processus <pid> ».
+- Test : `tests/unit/test_run_isolation.py` (7 tests, dont un vrai run dans un processus enfant).
+Mesure (250 000 lignes × 30 colonnes, run de 41 s) : pendant le run, l'API répondait en 82 ms en médiane et jusqu'à
+3,5 s en threads ; en processus, 4 ms en médiane, 12 ms au plus. À vérifier chez moi sous Windows avec
+`$env:HERMES_RUN_ISOLATION="process"` avant de lancer uvicorn.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
