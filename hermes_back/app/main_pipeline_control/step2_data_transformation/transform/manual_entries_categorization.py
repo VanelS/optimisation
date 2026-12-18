@@ -127,6 +127,7 @@ from app.main_pipeline_control.step2_data_transformation.transform.categorizatio
 )
 from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import (
     ExpressionError,
+    _cell_value,
     evaluate_expression,
     validate_expression,
 )
@@ -148,6 +149,9 @@ _PROGRESS_BATCH = 5000
 # Chemin rapide par colonnes des règles purement « legacy » (hors audit). Désactivable pour obtenir la
 # référence ligne à ligne (tests de parité, diagnostic) ; sans effet sur les résultats.
 _VECTORIZED_RULES_ENABLED = True
+# Formules du mapping évaluées par colonne : lignes éligibles recalculées ligne à ligne, par règle, pour
+# vérifier le résultat ; à la moindre différence la règle repasse au ligne à ligne.
+_SHADOW_SAMPLE = 16
 # Rows per `contextualize_batch` call: the model contexts refuse more than MAX_ROWS (20 000).
 _ML_BATCH_ROWS = 20_000
 _PASS_LABELS = {"rules_pass1": "Passe 1 – règles", "rules_pass2": "Passe 2 – règles macro seules"}
@@ -1408,6 +1412,144 @@ def _compile_vectorized_rule(
         return masks
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
+def _referenced_columns(ast: dict[str, Any]) -> tuple[str, ...]:
+    """Colonnes lues par un AST (toutes branches comprises), triées : la valeur de la formule ne dépend que d'elles."""
+    names: set[str] = set()
+    pending = [ast]
+    while pending:
+        node = pending.pop()
+        kind = node["type"]
+        if kind == "column":
+            names.add(node["value"])
+        elif kind == "unary":
+            pending.append(node["operand"])
+        elif kind == "binary":
+            pending.extend((node["left"], node["right"]))
+        elif kind == "membership":
+            pending.extend((node["value"], *node["items"]))
+        elif kind == "call":
+            pending.extend(node["args"])
+    return tuple(sorted(names))
+class _GroupedRows:
+    """Lignes éligibles d'une passe, regroupées par combinaison distincte des valeurs lues par une formule.
+
+    Deux cellules vont dans le même groupe si l'interpréteur les voit identiques : même valeur après
+    ``_cell_value`` et même type (``1``, ``1.0`` et ``True`` restent distincts). Une cellule non hachable
+    ou une colonne absente lève une exception : l'appelant retombe alors sur le ligne à ligne.
+    """
+    def __init__(self, rows: list[dict[str, Any]], positions: np.ndarray) -> None:
+        self.rows = rows
+        self.positions = positions
+        self._codes: dict[str, np.ndarray] = {}
+        self._groups: dict[tuple[str, ...], tuple[list[int], np.ndarray]] = {}
+    def _column_codes(self, column: str) -> np.ndarray:
+        codes = self._codes.get(column)
+        if codes is None:
+            index: dict[tuple[type, Any], int] = {}
+            codes = np.empty(len(self.positions), dtype=np.int64)
+            for slot, position in enumerate(self.positions.tolist()):
+                value = _cell_value(self.rows[position][column])
+                codes[slot] = index.setdefault((type(value), value), len(index))
+            self._codes[column] = codes
+        return codes
+    def groups(self, columns: tuple[str, ...]) -> tuple[list[int], np.ndarray]:
+        """Ligne représentante (première ligne) de chaque groupe, et groupe de chaque ligne éligible."""
+        cached = self._groups.get(columns)
+        if cached is None:
+            combined = np.zeros(len(self.positions), dtype=np.int64)
+            for column in columns:
+                codes = self._column_codes(column)
+                # Codes < nombre de lignes : le produit tient dans un int64.
+                combined = np.unique(combined * (int(codes.max()) + 1) + codes, return_inverse=True)[1].reshape(-1)
+            _, first, inverse = np.unique(combined, return_index=True, return_inverse=True)
+            cached = self._groups[columns] = (self.positions[first].tolist(), inverse.reshape(-1))
+        return cached
+def _leaf_values(node: dict[str, Any], slots: np.ndarray, grouped: _GroupedRows, cache: _EvalCache) -> np.ndarray:
+    """Valeurs d'un nœud sur les lignes éligibles ``slots`` : l'interpréteur l'évalue une fois par combinaison
+    distincte des colonnes qu'il lit (sur une ligne quelconque de la combinaison, qui lui donne les mêmes cellules)."""
+    representatives, inverse = grouped.groups(_referenced_columns(node))
+    codes = inverse[slots]
+    values = np.empty(len(representatives), dtype=object)
+    for group in np.flatnonzero(np.bincount(codes, minlength=len(representatives))).tolist():
+        values[group] = cache.evaluate(node, grouped.rows[representatives[group]])
+    return values[codes]
+def _node_truth(node: dict[str, Any], slots: np.ndarray, grouped: _GroupedRows, cache: _EvalCache) -> np.ndarray:
+    """Booléen d'un nœud sur ``slots`` ; ``and``/``or`` n'évaluent leur droite que sur les lignes qui l'atteignent."""
+    if not len(slots):
+        return np.zeros(0, dtype=bool)
+    kind = node["type"]
+    if kind == "binary" and node["op"] in ("and", "or"):
+        truth = _node_truth(node["left"], slots, grouped, cache)
+        pending = truth if node["op"] == "and" else ~truth
+        truth[pending] = _node_truth(node["right"], slots[pending], grouped, cache)
+        return truth
+    if kind == "unary" and node["op"] == "not":
+        return ~_node_truth(node["operand"], slots, grouped, cache)
+    values = _node_values(node, slots, grouped, cache)
+    if set(map(type, values)) != {bool}:
+        raise ExpressionError("Boolean required; no implicit conversion", node["position"], "evaluation")
+    return values.astype(bool)
+def _node_values(node: dict[str, Any], slots: np.ndarray, grouped: _GroupedRows, cache: _EvalCache) -> np.ndarray:
+    """Valeurs d'un nœud sur ``slots`` (tableau d'objets), avec la paresse de l'interpréteur : chaque branche d'un
+    ``if`` n'est évaluée que sur les lignes qui la prennent. Toute erreur est propagée."""
+    if not len(slots):
+        return np.empty(0, dtype=object)
+    kind = node["type"]
+    if kind == "call" and node["name"] == "if":
+        condition, yes, no = node["args"]
+        chosen = _node_truth(condition, slots, grouped, cache)
+        values = np.empty(len(slots), dtype=object)
+        values[chosen] = _node_values(yes, slots[chosen], grouped, cache)
+        values[~chosen] = _node_values(no, slots[~chosen], grouped, cache)
+        return values
+    if (kind == "binary" and node["op"] in ("and", "or")) or (kind == "unary" and node["op"] == "not"):
+        return np.array(_node_truth(node, slots, grouped, cache).tolist(), dtype=object)
+    return _leaf_values(node, slots, grouped, cache)
+def _assignment_values(rule: dict[str, Any], dimension: str, grouped: _GroupedRows, cache: _EvalCache) -> np.ndarray:
+    """Valeur de l'affectation ``dimension`` de la règle pour chaque ligne éligible (tableau d'objets).
+
+    La formule entière est d'abord validée, comme au ligne à ligne. ``if``/``and``/``or``/``not`` sont répartis
+    entre les lignes ; les autres nœuds sont évalués par l'interpréteur une fois par combinaison distincte des
+    colonnes qu'ils lisent, puis recopiés sur les lignes de la combinaison. Toute erreur est propagée.
+    """
+    ast = rule[f"{dimension}_assignment_expression"]
+    if id(ast) not in cache.validated:
+        validate_expression(ast)
+        cache.validated.add(id(ast))
+    values = _node_values(ast, np.arange(len(grouped.positions)), grouped, cache)
+    if len(values) and set(map(type, values)) != {str}:
+        raise ExpressionError("String expression required for category assignment", ast["position"], "evaluation")
+    return values
+def _vectorized_assignments(
+    rule: dict[str, Any], dimensions: tuple[str, ...], grouped: _GroupedRows, cache: _EvalCache
+) -> dict[str, np.ndarray] | None:
+    """Affectations d'une règle du mapping évaluées par colonne, ou ``None`` pour le ligne à ligne.
+
+    ``None`` si une dimension active n'a pas d'affectation, si une évaluation échoue (le ligne à ligne
+    reproduit alors l'erreur à sa place exacte) ou si l'échantillon recalculé ligne à ligne diffère.
+    """
+    active = [dimension for dimension in dimensions if not (dimension == "macro" and rule.get("submacro_only"))]
+    if not active or any(f"{dimension}_assignment_expression" not in rule for dimension in active):
+        return None
+    try:
+        values = {dimension: _assignment_values(rule, dimension, grouped, cache) for dimension in active}
+        size = len(grouped.positions)
+        context = _RuleContext(rule["rule_id"])
+        for slot in np.unique(np.linspace(0, size - 1, num=min(size, _SHADOW_SAMPLE)).astype(np.int64)).tolist():
+            position = int(grouped.positions[slot])
+            context.idx = position
+            for dimension in active:
+                if _dimension_candidate(rule, grouped.rows[position], dimension, context, cache=cache) != values[dimension][slot]:
+                    _logger.warning(
+                        "Categorization rule %s, row %d (%s): l'évaluation par colonne diffère, règle évaluée ligne à ligne",
+                        rule["rule_id"],
+                        position,
+                        dimension,
+                    )
+                    return None
+    except Exception:
+        return None
+    return values
 def _evaluate_pass(
     df: pd.DataFrame,
     rules: list[dict[str, Any]],
@@ -1499,6 +1641,10 @@ def _evaluate_pass(
     columns = _ColumnCache(rows) if audit_observer is None and _VECTORIZED_RULES_ENABLED else None
     eligible_flags = np.fromiter(eligible_mask, dtype=bool, count=len(eligible_mask))
     eligible_count = int(eligible_flags.sum())
+    # Formules du mapping (affectations complètes) : une évaluation par combinaison distincte des colonnes lues.
+    eligible_positions = np.flatnonzero(eligible_flags)
+    eligible_rows = eligible_positions.tolist()
+    grouped = _GroupedRows(rows, eligible_positions) if columns is not None and eligible_count else None
     for rule in rules:
         rid = rule["rule_id"]
         masks = _compile_vectorized_rule(rule, dimensions, columns, eligible_flags) if columns is not None and eligible_count else None
@@ -1521,6 +1667,22 @@ def _evaluate_pass(
                     if value is None or value == default_category:
                         continue
                     keep_candidate(dimension, idx, rid, value, produced)
+                if hit_collector is not None and any(value is not None for value in produced.values()):
+                    hit_collector.record(2 if macro_only_pass else 1, idx, RuleHit(rule_id=rid, **produced))
+            continue
+        assignments = _vectorized_assignments(rule, dimensions, grouped, eval_cache) if grouped is not None else None
+        if assignments is not None:
+            bump(eligible_count)
+            selected = np.zeros(eligible_count, dtype=bool)
+            for column_values in assignments.values():
+                selected |= column_values != default_category
+            for slot in np.flatnonzero(selected).tolist():
+                idx = eligible_rows[slot]
+                produced = {"macro": None, "submacro": None}
+                for dimension, column_values in assignments.items():
+                    value = column_values[slot]
+                    if value != default_category:
+                        keep_candidate(dimension, idx, rid, value, produced)
                 if hit_collector is not None and any(value is not None for value in produced.values()):
                     hit_collector.record(2 if macro_only_pass else 1, idx, RuleHit(rule_id=rid, **produced))
             continue
