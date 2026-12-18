@@ -664,6 +664,9 @@ def node_process_control(state: ControlState, config: RunnableConfig) -> dict[st
 # Results written as CSV only (`_write_od_outputs`): the full Excel of the OD synthesis took minutes, cell by
 # cell, and repeated the CSV files.
 CSV_ONLY_CONTROLS = frozenset({"od_data_generation"})
+# Contrôles dont l'Excel du run est le classeur des périmètres (feuille Global = toutes les lignes du résultat),
+# sans classeur principal séparé : il répétait ces lignes et doublait le temps d'écriture.
+PERIMETER_EXCEL_CONTROLS = frozenset({CATEGORIZATION_CONTROL_ID})
 
 
 def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
@@ -700,7 +703,7 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
             logger.debug("[node_action] ✅ Run MLflow imbriqué ouvert")
 
             # ── Écriture Excel principal (pas pour les contrôles en CSV seul) ─
-            write_full_excel = params.control_id not in CSV_ONLY_CONTROLS
+            write_full_excel = params.control_id not in CSV_ONLY_CONTROLS | PERIMETER_EXCEL_CONTROLS
             if write_full_excel:
                 log_mem("node_action:avant_write_excel")
                 logger.debug("[node_action] Écriture Excel principal...")
@@ -753,7 +756,7 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
                     logger.error("[node_action] ❌ write_section_setting_excel a échoué : {}", error, exc_info=True)
                     raise
 
-            # ── Sorties par périmètre et distribution CC&C ─────────────────
+            # ── Classeur des périmètres (plus d'archive CC&C) ──────────────
             perimeter_output = _write_perimeter_outputs(params, state, df, run_dir)
             for artifact_path in perimeter_output.values():
                 active.log_artifact(Path(artifact_path), "rapport")
@@ -762,7 +765,9 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
             output: dict[str, Any] = {"send_status": cc.SEND_SKIPPED, **perimeter_output}
             if write_full_excel:
                 output["excel_path"] = str(excel_path)
-            formats = ["xlsx"] if write_full_excel else ["csv"]
+            elif "perimeters_path" in perimeter_output:
+                output["excel_path"] = perimeter_output["perimeters_path"]
+            formats = ["xlsx"] if "excel_path" in output else ["csv"]
             logger.debug(
                 "[node_action] action={} create_report={} send={}", params.action.action, params.action.create_report, params.action.send
             )
@@ -829,12 +834,12 @@ def node_action(state: ControlState, config: RunnableConfig) -> dict[str, Any]:
 
 
 def _write_perimeter_outputs(params: ControlParams, state: ControlState, df: pd.DataFrame, run_dir: Path) -> dict[str, str]:
-    """Écrit les périmètres APAC / HO / Controls et la distribution CC&C (catégorisation seule).
+    """Écrit le classeur des périmètres APAC / HO / Global / Controls (catégorisation seule ; plus d'archive CC&C).
 
     Les entités APAC viennent du paramètre `location_apac_entities` du contrôle. Exécuté dans
-    le worker du graphe (pool de threads), jamais sur la boucle événementielle. Livrables annexes :
-    une erreur de données ou d'écriture est journalisée sans faire échouer le run, l'Excel principal
-    étant déjà écrit. Les erreurs système graves (mémoire, interruption) ne sont pas interceptées.
+    le worker du graphe (processus ou thread d'exécution), jamais sur la boucle événementielle. Une erreur de
+    données ou d'écriture est journalisée sans faire échouer le run : les résultats restent dans le parquet
+    (onglet Lignes, export Excel à la demande). Les erreurs système graves (mémoire, interruption) ne sont pas interceptées.
     """
     if params.control_id != CATEGORIZATION_CONTROL_ID:
         return {}
@@ -849,7 +854,7 @@ def _write_perimeter_outputs(params: ControlParams, state: ControlState, df: pd.
         )
     except (OSError, ValueError, LookupError, TypeError, AttributeError, zipfile.BadZipFile, XlsxWriterException) as error:
         logger.error(
-            "[node_action] sorties par périmètre non écrites : le run continue, l'Excel principal est livré ({})",
+            "[node_action] classeur des périmètres non écrit : le run continue, résultats dans le parquet ({})",
             error,
             exc_info=True,
         )

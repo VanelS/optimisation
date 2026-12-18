@@ -52,7 +52,10 @@ M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/excel.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/sources.py
 M  hermes_back/app/main_pipeline_control/step3_process_control/rules.py
+M  hermes_back/app/main_pipeline_control/step4_action/postprocess/excel_report.py
+M  hermes_back/app/main_pipeline_control/step4_action/postprocess/perimeter_outputs.py
 A  hermes_back/app/main_pipeline_control/step4_action/postprocess/rows_catalog.py
+A  hermes_back/app/main_pipeline_control/step4_action/postprocess/xlsx_fast_rows.py
 M  hermes_back/app/services/ai/manual_entries_chat_source.py
 M  hermes_back/app/services/ai/manual_entries_chat_tools.py
 A  hermes_back/app/services/categorization_rules_import.py
@@ -60,6 +63,7 @@ M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
+A  hermes_back/tests/unit/test_categorization_action_excel.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
 A  hermes_back/tests/unit/test_categorization_rules_import.py
@@ -70,12 +74,14 @@ A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
 A  hermes_back/tests/unit/test_optional_directories.py
+M  hermes_back/tests/unit/test_perimeter_outputs.py
 A  hermes_back/tests/unit/test_remaining_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
 A  hermes_back/tests/unit/test_rule_description.py
 A  hermes_back/tests/unit/test_rule_detail_speed.py
 A  hermes_back/tests/unit/test_run_isolation.py
 A  hermes_back/tests/unit/test_source_preview.py
+A  hermes_back/tests/unit/test_xlsx_fast_rows.py
 M  hermes_front/public/env.js
 M  hermes_front/public/i18n/en/controls.json
 M  hermes_front/public/i18n/en/evaluations.json
@@ -562,6 +568,40 @@ enregistre ensuite comme d'habitude. Aucune nouvelle route : `mapping-diagnostic
 passage à 500 Mo ; elle prend maintenant `MAX_MAPPING_BYTES` de `services/mapping_correction.py` (500 Mo). Test :
 `tests/unit/test_mapping_assistance_limits.py`. Démo : un fichier dont le nom contient « erreur » donne des formules en
 erreur, les mêmes que celles du panneau. Libellé `CONTROLS.RULES_IMPORT.CORRECT_HINT` (fr et en).
+
+**Catégorisation : un seul classeur, celui des périmètres, avec une feuille Global ; écriture accélérée (lot du
+2026-12-18).** Demande du PO : toutes les données dans le classeur des périmètres, plus de fichier à part ni de petits
+classeurs CC&C. À reporter dans MON back :
+- `step4_action/postprocess/perimeter_outputs.py` : nouvelle feuille `Global`, juste après `Lisez_moi`
+  (`with_global_sheet`, appelée par `write_perimeter_workbook`) : TOUTES les lignes du résultat, une fois chacune,
+  dans l'ordre du résultat. C'est la réunion des feuilles de périmètre et des feuilles de repli (hors `Controls`, qui
+  répète des lignes) ; colonnes des feuilles APAC, puis `Motif`, vide pour une écriture de périmètre. Pour garder
+  l'ordre, `_set_aside` ne fait plus `ignore_index=True` (index non écrit : feuilles de repli inchangées). Notice
+  `Lisez_moi` : ligne `Global` et pied « Hors Global et Controls, … ».
+- Même fichier : `write_perimeter_outputs` n'écrit plus l'archive `<contrôle>_cc_c_distribution_<horodatage>.zip`
+  (un `TO_CATEGORIZE_<PCI>_<Opérateur>_<Localisation>.xlsx` par triplet) ; `to_categorize_table`, `operator_batches`
+  et `write_distribution_archive` restent dans le module, sans appel. La sortie ne contient plus
+  `cc_c_distribution_path`.
+- `graph/nodes.py` : `PERIMETER_EXCEL_CONTROLS = frozenset({CATEGORIZATION_CONTROL_ID})` ; pour ces contrôles,
+  `write_excel` n'est plus appelé (plus de `manual_entries_categorization_processed_<horodatage>.xlsx` avec ses
+  feuilles Donnees / Synthese / Regles) et `excel_path` prend le chemin du classeur des périmètres : `excel_available`
+  reste vrai, le bouton « Exporter Excel » (classeur construit à la demande depuis le parquet) reste proposé. Si le
+  classeur des périmètres ne peut pas être écrit, le run continue (comme avant) mais sans Excel.
+- Nouveau `step4_action/postprocess/xlsx_fast_rows.py`, utilisé par `_write_sheet` (périmètres) et
+  `_write_donnees_sheet` (`excel_report.py`, autres contrôles) : les lignes de données sont écrites colonne par colonne
+  (une valeur distincte encodée une fois) dans le fichier temporaire de la feuille xlsxwriter, au lieu d'appels
+  cellule par cellule. Le fichier produit est identique OCTET POUR OCTET (tests : comparaison des membres du zip).
+  Au moindre cas non couvert (formule, infini, type inattendu, option de feuille, version de xlsxwriter sans les
+  attributs attendus), rien n'est écrit par ce chemin et l'ancienne boucle cellule par cellule, gardée telle quelle,
+  écrit la feuille. Aucune dépendance ajoutée.
+- Mesures (100 000 lignes × 44 colonnes ; 300 000 lignes entre parenthèses) : avant, classeur principal 18,3 s
+  (55,1 s) + périmètres 23,6 s (74,0 s) + archive CC&C 3,8 s (10,0 s) = 46,1 s (140,2 s) ; après, classeur des
+  périmètres seul avec sa feuille Global : 11,3 s (33,7 s). Sans le chemin rapide, ce même classeur prendrait 39,7 s
+  (120,3 s).
+- Tests : `tests/unit/test_perimeter_outputs.py` (feuille Global, plus d'archive),
+  `tests/unit/test_categorization_action_excel.py` (un seul fichier dans le répertoire du run, `excel_path`),
+  `tests/unit/test_xlsx_fast_rows.py` (fichiers identiques octet pour octet, repli cellule par cellule).
+- Front : seulement la démo (`mock-executions.ts` : la catégorisation liste `…_perimeters.xlsx`).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

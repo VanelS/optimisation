@@ -548,14 +548,17 @@ function artifactsOf(run: ExecutionSummary): ArtifactEntry[] {
   if (run.status === 'failed')
     return [log, { name: 'diagnostics.json', path: 'diagnostics.json', size: 3_904, is_dir: false }];
   const rows = run.n_rows ?? 0;
-  // The OD generation writes its results as CSV only (no Excel workbook).
+  // The OD generation writes its results as CSV only (no Excel workbook). The categorization writes a single
+  // workbook, the perimeter one (its Global sheet holds every row): no separate workbook, no CC&C archive.
   const results =
     run.control_id === 'od_data_generation'
       ? [
           { name: 'full_data.csv', path: 'full_data.csv', size: 90_000 + rows * 64, is_dir: false },
           { name: 'synthese_od.csv', path: 'synthese_od.csv', size: 60_000 + rows * 48, is_dir: false },
         ]
-      : [{ name: `${run.control_id}_${run.control_version}_report.xlsx`, path: 'report.xlsx', size: 120_000 + rows * 42, is_dir: false }];
+      : run.control_id === CATEGORIZATION
+        ? [{ name: `${run.control_id}_perimeters.xlsx`, path: 'perimeters.xlsx', size: 150_000 + rows * 64, is_dir: false }]
+        : [{ name: `${run.control_id}_${run.control_version}_report.xlsx`, path: 'report.xlsx', size: 120_000 + rows * 42, is_dir: false }];
   return [
     ...results,
     { name: 'processed.parquet', path: 'processed.parquet', size: 60_000 + rows * 31, is_dir: false },

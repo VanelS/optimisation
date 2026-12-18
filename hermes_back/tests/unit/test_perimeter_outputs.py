@@ -1,7 +1,5 @@
 """Répartition des écritures manuelles entre les feuilles APAC et HO du classeur de périmètres."""
 
-import zipfile
-
 import pandas as pd
 import pytest
 from openpyxl import load_workbook
@@ -245,7 +243,7 @@ def test_the_written_workbook_has_no_pa_entity_in_ho_and_keeps_every_entry(tmp_p
 
     rows, outputs = _workbook(tmp_path, frame)
 
-    assert list(rows) == ["Lisez_moi", *SHEETS]
+    assert list(rows) == ["Lisez_moi", "Global", *SHEETS]
     assert {name: sorted(_column(rows[name], "Entity")) for name in SHEETS} == {
         "APAC_PNL": ["PA868"],
         "HO_PNL": ["NX000"],
@@ -257,13 +255,8 @@ def test_the_written_workbook_has_no_pa_entity_in_ho_and_keeps_every_entry(tmp_p
         "Controls": ["NX278", "PA275", "PA868"],
     }
     assert rows["Other_Entities"][0][0] == "Motif" and rows["Other_Entities"][1][0].startswith("Entité ni APAC")
-    # La distribution CC&C n'est pas modifiée par les feuilles de repli.
-    names = zipfile.ZipFile(outputs["cc_c_distribution_path"]).namelist()
-    assert sorted(names) == [
-        "TO_CATEGORIZE_CRS_Operateur_APAC.xlsx",
-        "TO_CATEGORIZE_CRS_Operateur_HO.xlsx",
-        "TO_CATEGORIZE_PL_Operateur_APAC.xlsx",
-    ]
+    # Plus d'archive CC&C de petits classeurs : seul le classeur des périmètres est produit.
+    assert outputs == {"perimeters_path": str(tmp_path / "manual_entries_categorization_perimeters_20251001_120000.xlsx")}
 
 
 def test_the_first_sheet_explains_every_sheet_in_plain_words_with_its_count(tmp_path):
@@ -273,11 +266,11 @@ def test_the_first_sheet_explains_every_sheet_in_plain_words_with_its_count(tmp_
 
     notice = rows["Lisez_moi"]
     assert notice[0] == ("Feuille", "Contenu", "Nombre d'écritures")
-    assert [row[0] for row in notice[1:-1]] == SHEETS
+    assert [row[0] for row in notice[1:-1]] == ["Global", *SHEETS]
     assert all(row[1] for row in notice[1:])  # aucune feuille sans explication
     counts = {row[0]: row[2] for row in notice[1:-1]}
-    assert counts == {name: len(rows[name]) - 1 for name in SHEETS}
-    assert sum(count for name, count in counts.items() if name != "Controls") == len(frame)
+    assert counts == {name: len(rows[name]) - 1 for name in ["Global", *SHEETS]}
+    assert sum(count for name, count in counts.items() if name not in ("Global", "Controls")) == len(frame)
     contents = {row[0]: row[1] for row in notice[1:-1]}
     assert "n'a pas été trouvé dans le référentiel des comptes" in contents["Account_Typology_Missing"]
     assert "ni APAC (code en PA) ni siège (code en NX)" in contents["Other_Entities"]
@@ -290,6 +283,66 @@ def test_the_first_sheet_explains_every_sheet_in_plain_words_with_its_count(tmp_
 def test_an_empty_sheet_is_still_written_with_its_headers(tmp_path):
     rows, _ = _workbook(tmp_path, _rows([("NX000", "PnL", "STANDARD")]))
 
-    assert list(rows) == ["Lisez_moi", *SHEETS]
+    assert list(rows) == ["Lisez_moi", "Global", *SHEETS]
     assert len(rows["APAC_CRS"]) == 1 and "Entity" in rows["APAC_CRS"][0]
     assert rows["Other_Entities"][0][0] == "Motif" and len(rows["Other_Entities"]) == 1
+
+
+def test_a_global_sheet_holds_every_entry_of_the_result_in_source_order(tmp_path):
+    frame = _rows(
+        [
+            ("NX000", "PnL", "STANDARD"),  # 0 : HO_PNL
+            ("PA868", "Bilan", "STANDARD"),  # 1 : APAC_CRS
+            ("XX001", "PnL", "STANDARD"),  # 2 : Other_Entities
+            ("NX278", "Hors bilan", "STANDARD"),  # 3 : HO_CRS
+            ("PA275", "PnL", "STANDARD"),  # 4 : APAC_PNL
+            ("NX000", "PnL", "Missing"),  # 5 : Account_Typology_Missing
+        ]
+    ).assign(macro_category=["Fees", "Missing", "Fees", "Fees", "Fees", "Fees"])
+
+    rows, _ = _workbook(tmp_path, frame)
+
+    # La feuille Global suit la notice : toutes les données avant le détail par périmètre.
+    assert list(rows) == ["Lisez_moi", "Global", *SHEETS]
+    keys = _column(rows["Global"], "Key")
+    assert keys == list(frame["Key"])  # chaque écriture du résultat, une fois, dans l'ordre du résultat
+    partition = [key for name in SHEETS if name != "Controls" for key in _column(rows[name], "Key")]
+    assert sorted(keys) == sorted(partition)
+    # Colonnes des feuilles APAC, puis Motif : vide en périmètre, renseigné pour une écriture mise à part.
+    assert rows["Global"][0] == (*rows["APAC_PNL"][0], "Motif")
+    by_key = {key: dict(zip(rows["Global"][0], row, strict=True)) for key, row in zip(keys, rows["Global"][1:], strict=True)}
+    assert [by_key[key]["Location"] for key in keys] == ["HO", "APAC", "Other", "HO", "APAC", "HO"]
+    assert [by_key[key]["Classification_PCI"] for key in keys] == [None, "BS & Off BS", None, None, "P&L", None]
+    assert [by_key[key]["Motif"] is None for key in keys] == [True, True, False, True, True, False]
+    assert by_key["2|1"]["Motif"].startswith("Entité ni APAC") and by_key["5|1"]["Motif"].startswith("Compte absent")
+    assert by_key["1|1"]["macro_category"] == "Missing"
+
+
+def test_the_notice_counts_the_global_sheet_apart_from_the_partition(tmp_path):
+    frame = _rows([("NX000", "PnL", "STANDARD"), ("PA868", "Bilan", "STANDARD"), ("XX001", "PnL", "STANDARD")])
+
+    rows, _ = _workbook(tmp_path, frame)
+
+    notice = {row[0]: row for row in rows["Lisez_moi"][1:-1]}
+    assert list(notice) == ["Global", *SHEETS]
+    assert notice["Global"][2] == len(frame)
+    assert "ne pas" in notice["Global"][1] and "Motif" in notice["Global"][1]
+    assert "Global" in rows["Lisez_moi"][-1][1]
+
+
+def test_without_classification_column_the_global_sheet_still_holds_every_entry(tmp_path, warnings):
+    rows, _ = _workbook(tmp_path, _entries("NX000", "PA868", "XX001").drop(columns=["PCI_Classification"]))
+
+    assert list(rows)[:4] == ["Lisez_moi", "Global", "APAC", "HO"]
+    assert _column(rows["Global"], "Key") == ["0|1", "1|1", "2|1"]
+
+
+def test_the_run_no_longer_writes_the_cc_c_archive_of_small_workbooks(tmp_path):
+    frame = _rows([("NX000", "PnL", "STANDARD"), ("PA868", "Bilan", "STANDARD")]).assign(submacro_category="Missing")
+
+    outputs = write_perimeter_outputs(
+        frame, apac_entities=["PA868"], run_dir=tmp_path, control_id="manual_entries_categorization", timestamp="20251001_120000"
+    )
+
+    assert list(outputs) == ["perimeters_path"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["manual_entries_categorization_perimeters_20251001_120000.xlsx"]
