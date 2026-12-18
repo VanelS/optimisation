@@ -883,6 +883,11 @@ liées dans les deux sens. Design et plan : `docs/superpowers/specs/2026-12-18-e
   `create_execution` ; `_after_run_chain` (thread à part) appelé à la fin d'un run OD (callback du pool en mode
   thread, `_on_process_done` en mode processus quand le run n'est pas renvoyé dans un nouveau pool) ;
   `sweep_interrupted` appelle `od_chain.resume_pending` ;
+- empreintes SHA-256 des sources de la chaîne figées au lancement de l'OD (`chain.source_sha256`) : un fichier
+  supprimé OU remplacé sous le même nom depuis est refusé (« Fichiers modifiés depuis le lancement de l'OD ») ;
+- occurrence : la catégorisation reçoit SA propre occurrence pour la période de l'OD
+  (`OccurrenceService.resolve_or_create_occurrence_for_run(manual_entries_categorization, period_key=<période de
+  l'occurrence OD>)`, à défaut la date de contrôle), puis `link_run_to_occurrence` ; jamais l'occurrence de l'OD ;
 - historique : `chain_launched`, `chain_refused` (run OD), `chained_from_od` (catégorisation) ;
 - test : `tests/unit/test_od_chain.py`.
 Vérifie dans MON back que l'OD écrit bien `synthese_od.csv` à la racine de son répertoire de run

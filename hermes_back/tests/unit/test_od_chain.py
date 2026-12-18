@@ -98,6 +98,7 @@ def test_a_valid_chain_is_stored_pending_with_the_resolved_version(setup):
         "control_id": CATEGORIZATION,
         "version": "v001",
         "sources": {"synthese_od_q1": "q1.xlsx"},
+        "source_sha256": {"synthese_od_q1": sha256_file(inputs / "q1.xlsx")},
         "source_options": {},
     }
 
@@ -442,3 +443,34 @@ def test_the_startup_sweep_resumes_the_chains(setup, monkeypatch):
     ExecutionRunner(db_path=db, controls_root=controls, isolation="thread").sweep_interrupted()
 
     assert len(resumed) == 1
+
+
+# --- relecture finale ----------------------------------------------------------------------------------------------
+
+
+def test_a_q1_file_replaced_since_the_launch_refuses_the_chain(od):
+    od.finish()
+    (od.inputs / "q1.xlsx").write_bytes(b"un autre Q-1 sous le meme nom")
+    runner = _Runner(od.db, od.controls)
+
+    chain = _after(od, runner)
+
+    assert chain["status"] == "refused" and "synthese_od_q1" in chain["error"] and "modifi" in chain["error"]
+    assert runner.calls == []
+
+
+def test_the_categorization_gets_its_own_occurrence_for_the_od_period(od):
+    from app.services.occurrence_service import OccurrenceService
+
+    occurrences = OccurrenceService(od.db, od.controls)
+    od_occurrence = occurrences.resolve_or_create_occurrence_for_run(OD, period_key="2026-11")
+    occurrences.link_run_to_occurrence(od_occurrence["id"], "01OD", "v001")
+    od.finish()
+
+    _after(od, _Runner(od.db, od.controls))
+
+    categorization = repository.get_execution(od.db, "01CAT") or {}
+    occurrence = occurrences.get_occurrence(categorization["occurrence_id"]) or {}
+    assert occurrence["control_id"] == CATEGORIZATION
+    assert occurrence["period_key"] == od_occurrence["period_key"]
+    assert occurrence["current_run_id"] == "01CAT"

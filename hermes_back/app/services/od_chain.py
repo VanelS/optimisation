@@ -23,6 +23,7 @@ from app.main_pipeline_control.orchestrator.runner import SourceMappingError, ch
 from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION_CONTROL_ID
 from app.services.execution_manifest import MAPPING_SOURCE, prepare_execution_params
 from app.services.history_store import append_event
+from app.services.occurrence_service import OccurrenceService
 
 SOURCE_CONTROL = "od_data_generation"
 TARGET_CONTROL = CATEGORIZATION_CONTROL_ID
@@ -59,9 +60,11 @@ def validate_request(controls_root: Path, inputs_root: Path, od_control_id: str,
         unknown = sorted(set(chain.source_options) - set(chain.sources))
         if unknown:
             raise ChainRequestError(f"Options de lecture pour des sources non fournies : {unknown}.")
-        missing = sorted(name for name, path in confine_sources(dict(chain.sources), inputs_root).items() if not Path(path).is_file())
+        confined = confine_sources(dict(chain.sources), inputs_root)
+        missing = sorted(name for name, path in confined.items() if not Path(path).is_file())
         if missing:
             raise ChainRequestError(f"Fichiers introuvables pour la catégorisation à la suite : {missing}.")
+        digests = {name: sha256_file(Path(path)) for name, path in confined.items()}
     except ChainRequestError:
         raise
     except control_store.ControlNotFoundError as error:
@@ -73,6 +76,8 @@ def validate_request(controls_root: Path, inputs_root: Path, od_control_id: str,
         "control_id": chain.control_id,
         "version": version.params.version,
         "sources": dict(chain.sources),
+        # Empreintes au lancement de l'OD : un fichier remplacé depuis sous le même nom est refusé à sa fin.
+        "source_sha256": digests,
         "source_options": {name: option.model_dump(exclude_none=True) for name, option in chain.source_options.items()},
     }
 
@@ -158,9 +163,14 @@ def _launch(runner: Any, found: dict[str, Any], chain: dict[str, Any], *, inputs
     if not synthesis.is_file():
         raise ChainLaunchError(f"L'OD n'a pas produit {SYNTHESIS_FILE} : la catégorisation n'a pas été lancée.")
     sources = dict(chain.get("sources") or {})
-    missing = sorted(name for name, path in confine_sources(sources, inputs_root).items() if not Path(path).is_file())
+    confined = confine_sources(sources, inputs_root)
+    missing = sorted(name for name, path in confined.items() if not Path(path).is_file())
     if missing:
         raise ChainLaunchError(f"Fichiers supprimés depuis le lancement de l'OD : {missing}.")
+    expected = chain.get("source_sha256") or {}
+    changed = sorted(name for name, path in confined.items() if name in expected and sha256_file(Path(path)) != expected[name])
+    if changed:
+        raise ChainLaunchError(f"Fichiers modifiés depuis le lancement de l'OD : {changed}.")
     directory = confine(inputs_root, "chained", run_id)
     directory.mkdir(parents=True, exist_ok=True)
     copy = directory / SYNTHESIS_FILE
@@ -176,6 +186,8 @@ def _launch(runner: Any, found: dict[str, Any], chain: dict[str, Any], *, inputs
     for name, options in (chain.get("source_options") or {}).items():
         declared[name] = declared[name].model_copy(update=options)
     sources[SYNTHESIS_SOURCE] = str(copy.relative_to(inputs_root.resolve()))
+    occurrences = OccurrenceService(runner.db_path, runner.controls_root)
+    occurrence_id = _occurrence_for(occurrences, found)
     submitted = runner.submit(
         reference,
         sources,
@@ -183,12 +195,32 @@ def _launch(runner: Any, found: dict[str, Any], chain: dict[str, Any], *, inputs
         control_date=found.get("control_date"),
         launched_by=found.get("launched_by_name"),
         author_id=found.get("launched_by"),
-        occurrence_id=found.get("occurrence_id"),
+        occurrence_id=occurrence_id,
         rules_source="inline",
         prepared_params=prepared,
         definition_path=version.path,
     )
+    if occurrence_id is not None:
+        occurrences.link_run_to_occurrence(occurrence_id, submitted.run_id, submitted.control_version)
     return submitted, digest
+
+
+def _occurrence_for(occurrences: OccurrenceService, found: dict[str, Any]) -> int | None:
+    """Occurrence de la catégorisation pour la période de l'OD (les occurrences sont propres à chaque contrôle).
+
+    Comme un lancement manuel (`start_execution`) : sans période connue, celle du calendrier ou de la date de contrôle.
+    """
+    period_key = None
+    if found.get("occurrence_id"):
+        period_key = (occurrences.get_occurrence(found["occurrence_id"]) or {}).get("period_key")
+    try:
+        occurrence = occurrences.resolve_or_create_occurrence_for_run(
+            TARGET_CONTROL, period_key=period_key, control_date=found.get("control_date")
+        )
+    except ValueError:
+        # Période de l'OD illisible pour le calendrier de la catégorisation : celle de la date de contrôle.
+        occurrence = occurrences.resolve_or_create_occurrence_for_run(TARGET_CONTROL, control_date=found.get("control_date"))
+    return occurrence["id"] if occurrence else None
 
 
 def _event(db_path: Path, run: dict[str, Any], action: str, description: str, result: str, metadata: dict[str, Any]) -> None:
