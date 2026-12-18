@@ -1,0 +1,69 @@
+{
+  "control_id": "manual_entries_categorization",
+  "label": "Manual Entries Categorization — Synthèse PNL & CRS (ME-001)",
+  "description": "Catégorise les écritures manuelles de la Synthèse OD (macro et sous-macro) par les règles de l'application, l'historique Q-1, le ML et l'IA, puis écrit le classeur par périmètre.",
+  "owner": "",
+  "data_ingestion": {
+    "sources": {
+      "synthese_od": {
+        "mode": "csv",
+        "separator": ";",
+        "encoding": "utf-8-sig"
+      },
+      "synthese_od_q1": {
+        "mode": "csv",
+        "separator": ";",
+        "encoding": "utf-8-sig",
+        "required": false
+      },
+      "mapping_categorization": {
+        "mode": "xlsx",
+        "sheet": "Mapping_Categorization_Formula",
+        "instruction": "Feuille entière.",
+        "required": false
+      }
+    }
+  },
+  "data_transformation": {
+    "engine": "python",
+    "transform_ref": "manual_entries_categorization.apply_rules@v1",
+    "params": {
+      "rules_source": "inline",
+      "categorization_rules": [],
+      "location_apac_entities": [],
+      "q1_key_columns": ["AlternativeKey"],
+      "enable_ai_fallback": true,
+      "enable_ai_submacro_completion": true
+    }
+  },
+  "process_control": {
+    "identity_columns": ["Key"],
+    "default_status": "ok",
+    "rules": [
+      {
+        "name": "macro_missing",
+        "status": "ko",
+        "any_of": [{"column": "macro_category", "op": "eq", "value": "Missing"}],
+        "description": "Macro-catégorie absente après les règles, le Q-1, le ML et l'IA."
+      },
+      {
+        "name": "submacro_missing",
+        "status": "ko",
+        "any_of": [{"column": "submacro_category", "op": "eq", "value": "Missing"}],
+        "description": "Sous-macro-catégorie absente."
+      },
+      {
+        "name": "rule_conflict",
+        "status": "pending",
+        "any_of": [{"column": "rule_conflict", "op": "eq", "value": true}],
+        "description": "Plusieurs règles proposent des catégories différentes."
+      },
+      {
+        "name": "categorized_as_other",
+        "status": "pending",
+        "any_of": [{"column": "macro_category", "op": "eq", "value": "Others"}],
+        "description": "Écriture classée en « Others » : à vérifier."
+      }
+    ]
+  }
+}
