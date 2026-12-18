@@ -15,7 +15,7 @@ import {
   SectionSummary,
   StepProgress,
 } from '../models';
-import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_USER } from './fixtures';
+import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_USER } from './fixtures';
 import { MockReply, MockRoute, fail, reply } from './mock-types';
 
 /*
@@ -57,7 +57,7 @@ const SS_RULES = [
   'no_bu5_no_bu3_active_section',
 ];
 const ME_RULES = ['uncategorized_entry', 'low_confidence_ai', 'macro_mismatch_history', 'missing_justification'];
-const OD_RULES = ['account_not_mapped', 'fx_rate_missing', 'section_excluded', 'user_unknown', 'entity_out_of_scope'];
+const OD_RULES = MOCK_OD_RULES.map((r) => r.name);
 const GENERIC_RULES = ['check_amount', 'check_counterparty'];
 
 const DETAILS: Record<string, (i: number) => string> = {
@@ -77,10 +77,17 @@ const DETAILS: Record<string, (i: number) => string> = {
   low_confidence_ai: (i) => `AI confidence 0.${41 + (i % 30)} below threshold 0.75`,
   macro_mismatch_history: () => 'Macro differs from the Q1 history of the same account',
   missing_justification: () => 'Manual entry without justification',
-  account_not_mapped: (i) => `Account ${6061000 + (i % 37) * 100} has no PCI mapping`,
-  fx_rate_missing: (i) => `No ${['USD', 'GBP', 'HKD', 'CHF'][i % 4]} rate for the closing date`,
-  section_excluded: () => 'Section is in the excluded list',
-  user_unknown: () => 'Entry author not found in the directory',
+  section_not_treated: (i) => `Section SEC${4100 + (i % 60)}: Section_T_NT = ${['NT', 'Missing'][i % 2]}`,
+  pci_not_standard: (i) =>
+    i % 3 === 0
+      ? `Account ${6061000 + (i % 37) * 100}: PCI classification Missing`
+      : `Account ${6061000 + (i % 37) * 100}: typology ${['TECHNICAL', 'DECLARATIVE'][i % 2]} instead of STANDARD`,
+  entry_type_missing: (i) => `No entry type for writing typology ${['AJ', 'RC', 'PR'][i % 3]}`,
+  department_missing: (i) => `Author U${String(20000 + (i % 400)).padStart(6, '0')} not found in the directory`,
+  bu_missing: (i) => `No BU3 / BU5 for section SEC${4100 + (i % 60)}`,
+  app_description_missing: (i) => `No description for application APP-${['GL', 'TRD', 'PAY', 'REC'][i % 4]}`,
+  operator_is_validator: (i) =>
+    i % 4 === 0 ? 'No validator recorded' : `Operator and validator are the same user (U${String(30000 + (i % 90)).padStart(6, '0')})`,
 };
 const EXPECTED: Record<string, string> = {
   service_incorrect: 'service_actual = service_expected',
@@ -88,7 +95,10 @@ const EXPECTED: Record<string, string> = {
   section_mgr_missing: 'section_mgr_actual is not empty',
   financing_tick_inconsistent: 'financing_tick matches section type',
   low_confidence_ai: 'confidence ≥ 0.75',
-  account_not_mapped: 'account in mapping_pci',
+  section_not_treated: 'Section_T_NT = T',
+  pci_not_standard: 'PCI classified, Account_Typology = STANDARD',
+  department_missing: 'author found in the directory',
+  operator_is_validator: 'Validator_ID ≠ Operator_ID',
 };
 const SECTION_NAMES = [
   'Equity Derivatives Paris',

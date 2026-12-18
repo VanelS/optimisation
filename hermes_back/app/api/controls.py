@@ -46,6 +46,7 @@ from app.api.schemas import (
     SuggestRulesResponse,
     ToggleCategorizationRulesRequest,
     ToggleRulesRequest,
+    UpdateDescriptionRequest,
     UpdatePlanningRequest,
     UpsertCategorizationRuleRequest,
     ValidateSourceRequest,
@@ -130,6 +131,10 @@ def _maquette_fields(controls_root: Path, control_id: str, champion: str | None)
         "optional_source_names": optional_source_names,
         "risk_level": doc.get("risk_level"),
         "planning": doc.get("planning"),
+        # Chaînes vides du document (valeur par défaut de ControlParams) rendues None : « non renseigné ».
+        "description": doc.get("description") or None,
+        "owner": doc.get("owner") or None,
+        "created_at": doc.get("created_at") or None,
     }
 
 
@@ -389,6 +394,26 @@ def update_planning(
         doc["planning"] = payload.planning.model_dump(exclude_none=False) if payload.planning is not None else None
 
     return _save(ctx, control_id, doc, make_champion=payload.make_champion, action="planning_updated", user=user)
+
+
+@router.put("/{control_id}/description", response_model=ControlVersionResponse, status_code=status.HTTP_200_OK)
+def update_description(
+    control_id: str, payload: UpdateDescriptionRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]
+) -> ControlVersionResponse:
+    """Met à jour la description du contrôle.
+
+    Comme le planning : le document champion est relu, seule `description` change,
+    et une nouvelle version est créée (immuabilité §6.2) ; elle devient champion par défaut.
+    """
+    try:
+        champion = control_store.champion_version(ctx.controls_root, control_id)
+        if champion is None:
+            raise control_store.ControlNotFoundError(f"{control_id} : aucun champion")
+        doc = control_store.read_raw(ctx.controls_root, f"{control_id}@{champion}")
+    except control_store.ControlNotFoundError as error:
+        raise _not_found(error) from error
+    doc["description"] = payload.description.strip()
+    return _save(ctx, control_id, doc, make_champion=payload.make_champion, action="description_updated", user=user)
 
 
 @router.delete("/{control_id}/versions/{version}", status_code=status.HTTP_204_NO_CONTENT)

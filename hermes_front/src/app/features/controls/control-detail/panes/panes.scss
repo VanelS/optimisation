@@ -99,6 +99,27 @@
   color: var(--body);
   max-width: 75ch;
 }
+.meta dt.description-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.description-text {
+  margin: 0;
+  white-space: pre-line;
+  line-height: 1.55;
+}
+.description-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.description-form textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 140px;
+  line-height: 1.5;
+}
 .set-deadline {
   display: inline-flex;
   align-items: center;

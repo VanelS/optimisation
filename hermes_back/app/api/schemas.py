@@ -124,6 +124,12 @@ class UpdatePlanningRequest(Body):
     """Données de planification."""
     make_champion: bool = True
     """Promouvoir la nouvelle version en champion."""
+class UpdateDescriptionRequest(Body):
+    """`PUT /api/controls/{id}/description` — description métier affichée dans l'onglet principal."""
+    description: str = Field(max_length=4000)
+    """Texte libre ; vide pour effacer la description."""
+    make_champion: bool = True
+    """Promouvoir la nouvelle version en champion."""
 class ControlSummary(Body):
     """Une ligne de `GET /api/controls`.
     `source_names` évite au front d'ouvrir la définition pour savoir quels fichiers
@@ -153,6 +159,13 @@ class ControlSummary(Body):
     risk_level: Literal["bas", "moyen", "élevé", "critique"] | None = None
     """Niveau de risque du contrôle."""
     planning: Planning | None = None
+    # ── Fiche du contrôle (onglet principal) ──────────────────────────────
+    description: str | None = None
+    """Description métier ; None si le document n'en a pas."""
+    owner: str | None = None
+    """Propriétaire déclaré dans le document."""
+    created_at: str | None = None
+    """Date de création déclarée dans le document."""
 class HistoryEventResponse(Body):
     event_id: str
     correlation_id: str

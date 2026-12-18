@@ -11,7 +11,7 @@ import type {
   RuleActivityOverlap,
 } from '../../execution-audit/models/audit.model';
 import { ExecutionSummary } from '../models';
-import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_TODAY } from './fixtures';
+import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_TODAY } from './fixtures';
 import { mockVersionRules } from './mock-controls';
 import { ME_CONTROL, ME_TAXONOMY, hexId, rng } from './mock-evaluations';
 import { MockContext, MockRoute, fail } from './mock-types';
@@ -468,23 +468,7 @@ const RULES: Record<string, AuditRule[]> = {
       all_of: [{ column: 'sub_section', op: 'starts_with', value: 'PnL-BS-' }],
     },
   ],
-  od_data_generation: [
-    { name: 'account_not_mapped', status: 'ko', all_of: [{ column: 'Account_Typology', op: 'is_null' }] },
-    {
-      name: 'excluded_section',
-      status: 'pending',
-      any_of: [{ column: 'Section', op: 'in', value: ['SEC-9001', 'SEC-9002'] }],
-    },
-    {
-      name: 'fx_rate_out_of_range',
-      status: 'ko',
-      any_of: [
-        { column: 'FX_Rate', op: 'between_exclusive', value: [0, 0.0001] },
-        { column: 'FX_Rate', op: 'gt', value: 1000 },
-      ],
-    },
-    { name: 'amount_zero', status: 'ok', all_of: [{ column: 'Net_Amount_Base_Ccy', op: 'eq', value: 0 }] },
-  ],
+  od_data_generation: MOCK_OD_RULES,
 };
 
 // ---------- /audit/data ----------

@@ -25,6 +25,84 @@ export const MOCK_PEOPLE = [
   'nadia.benali@hermes.local',
 ];
 
+/** Business description of the OD generation, written from od_data_generation.py (`build`, `_business_mask`, `_controls`). */
+export const MOCK_OD_DESCRIPTION =
+  'Génère chaque mois la Synthèse OD à partir de l’extraction des écritures manuelles OD, en reprenant le projet EasyMorph de génération des données OD.\n\nEnrichissement : chaque écriture reçoit la classification PCI et la typologie de son compte (exceptions PCI comprises), le statut traité / non traité de sa section et sa BU3 / BU5 (périmètres, sections exclues, exceptions de section), son type d’écriture, le département de son auteur (annuaires), la description de son application de gestion et, s’ils existent, les détails de correction eMatch. Une valeur introuvable est marquée « Missing ».\n\nPérimètre de la synthèse : écritures non automatiques, sur des sections traitées, hors comptes exclus du PCI et hors codes normatifs INT et LOC, sur des comptes de résultat (PnL) ou de typologie STANDARD, pour les entités du périmètre de synthèse. La Synthèse OD alimente ensuite la catégorisation des écritures manuelles.\n\nArrêts : la génération s’arrête si une source obligatoire manque, si une clé d’écriture apparaît en double après le filtre métier ou si la synthèse est vide.\n\nContrôles produits : section non traitée, PCI non conforme, type d’écriture manquant, département manquant, BU3 / BU5 manquante, description d’application manquante, opérateur identique au validateur (principe des quatre yeux).';
+
+/** A judge rule as the control document stores it (process_control.rules). */
+export interface MockJudgeRule {
+  name: string;
+  status: 'ko' | 'pending' | 'ok';
+  enabled: boolean;
+  all_of?: { column: string; op: string; value?: unknown; other_column?: string }[];
+  any_of?: { column: string; op: string; value?: unknown; other_column?: string }[];
+  description: string;
+}
+
+/**
+ * The seven checks of the real OD generation (od_data_generation.py, `_controls`, after EasyMorph Module 2),
+ * on the columns it writes: "Missing" marks a lookup that failed.
+ */
+export const MOCK_OD_RULES: MockJudgeRule[] = [
+  {
+    name: 'section_not_treated',
+    status: 'ko',
+    enabled: true,
+    all_of: [{ column: 'Section_T_NT', op: 'ne', value: 'T' }],
+    description: 'Triggers an anomaly when the section is not marked T (treated) in the perimeters, or is Missing.',
+  },
+  {
+    name: 'pci_not_standard',
+    status: 'ko',
+    enabled: true,
+    any_of: [
+      { column: 'PCI_Classification', op: 'eq', value: 'Missing' },
+      { column: 'Is_PCI_Excluded', op: 'eq', value: 'Missing' },
+      { column: 'Account_Typology', op: 'ne', value: 'STANDARD' },
+    ],
+    description:
+      'Triggers an anomaly when the account has no PCI classification, no PCI exclusion status, or a typology other than STANDARD.',
+  },
+  {
+    name: 'entry_type_missing',
+    status: 'ko',
+    enabled: true,
+    all_of: [{ column: 'Entry_Type', op: 'eq', value: 'Missing' }],
+    description: 'Triggers an anomaly when the entry type cannot be derived from the writing typology.',
+  },
+  {
+    name: 'department_missing',
+    status: 'ko',
+    enabled: true,
+    all_of: [{ column: 'Department', op: 'eq', value: 'Missing' }],
+    description: 'Triggers an anomaly when the entry author is not found in the directory, so no department is known.',
+  },
+  {
+    name: 'bu_missing',
+    status: 'ko',
+    enabled: true,
+    all_of: [{ column: 'BU3_BU5_ShortName', op: 'eq', value: 'Missing' }],
+    description: 'Triggers an anomaly when no BU3 / BU5 business unit is found for the section.',
+  },
+  {
+    name: 'app_description_missing',
+    status: 'ko',
+    enabled: true,
+    all_of: [{ column: 'Management_Application_Description', op: 'eq', value: 'Missing' }],
+    description: 'Triggers an anomaly when the management application has no description in mapping_app_description.',
+  },
+  {
+    name: 'operator_is_validator',
+    status: 'ko',
+    enabled: true,
+    any_of: [
+      { column: 'Validator_ID', op: 'eq', other_column: 'Operator_ID' },
+      { column: 'Validator_ID', op: 'is_null' },
+    ],
+    description: 'Triggers an anomaly when the entry was validated by its own operator, or has no validator (four-eyes principle).',
+  },
+];
+
 export const MOCK_CONTROLS: ControlSummary[] = [
   {
     control_id: 'section_setting',
@@ -83,6 +161,7 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     periodicity: 'monthly',
     owner: 'ccc-team@hermes.local',
     created_at: '2026-05-14T09:00:00',
+    description: MOCK_OD_DESCRIPTION,
   },
 ];
 

@@ -53,7 +53,11 @@
       "PENDING_APPROVALS": "Pending approvals",
       "NO_PENDING": "No pending requests.",
       "CONTROL_SPACE_TITLE": "Control space",
-      "CONTROL_SPACE_SUB": "What ran, and what it found."
+      "CONTROL_SPACE_SUB": "What ran, and what it found.",
+      "ADD_DESCRIPTION": "Add a description",
+      "DESCRIPTION_PLACEHOLDER": "What the control does, its sources, its scope, what it flags…",
+      "DESCRIPTION_HINT": "Saving creates a new champion version of the control.",
+      "DESCRIPTION_SAVED": "Description saved — champion version {{version}}"
     },
     "FREQUENCY": {
       "MONTHLY": "Monthly",
@@ -306,7 +310,7 @@
       "SHEETS": "sheets: {{list}}",
       "DROP": "Drop the file here or click to browse",
       "REPLACE": "Replace the file",
-      "FORMATS": ".xlsx, .xlsm (3 MB) · .xlsb (100 MB) · .csv, .dset (300 MB)",
+      "FORMATS": ".xlsx, .xlsm, .xlsb, .csv, .dset — 500 MB max per file",
       "BAD_TYPE": "Unsupported format. Accepted: .xlsx, .xlsm, .xlsb, .csv, .dset.",
       "TOO_BIG": "The file exceeds the size limit for its format.",
       "UPLOAD_ERROR": "Could not upload the file.",

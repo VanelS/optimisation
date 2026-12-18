@@ -1,5 +1,5 @@
 import { ControlSummary, Disposition, EvidenceFile, ExecutionSummary, Json } from '../models';
-import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
+import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
 import { finalCounts, simulate } from './mock-executions';
 import { MockContext, MockRoute, fail, reply } from './mock-types';
 
@@ -74,13 +74,7 @@ const ME_RULES: Json[] = [
   rule('macro_mismatch_history', 'ko', [['macro_matches_history', 'eq', false]]),
   rule('missing_justification', 'ko', [['justification', 'is_null'], ['amount_eur', 'ge', 100000]]),
 ];
-const OD_RULES: Json[] = [
-  rule('account_not_mapped', 'ko', [['pci_account', 'is_null']]),
-  rule('fx_rate_missing', 'ko', [['fx_rate', 'is_null'], ['currency', 'ne', 'EUR']]),
-  rule('section_excluded', 'pending', [['section_excluded', 'eq', true]]),
-  rule('user_unknown', 'ko', [['user_department', 'is_null']]),
-  rule('entity_out_of_scope', 'ko', [['entity_in_scope', 'eq', false]]),
-];
+const OD_RULES = MOCK_OD_RULES as unknown as Json[];
 const GENERIC_RULES: Json[] = [
   rule('check_amount', 'ko', [['amount', 'gt', 1000000]]),
   rule('check_counterparty', 'ko', [['counterparty', 'is_null']]),
@@ -173,7 +167,7 @@ function seed(c: ControlSummary): Map<string, Json> {
     }
     case 'od_data_generation':
       at(['v001', 'v002', 'v003'], (i) =>
-        versionDoc(c, c.source_names.map((n) => [n, null]), ['entry_id', 'entity'], structuredClone(OD_RULES.slice(0, 3 + i))),
+        versionDoc(c, c.source_names.map((n) => [n, null]), ['entry_id', 'entity'], structuredClone(OD_RULES.slice(0, 5 + i))),
       );
       break;
     default:
@@ -712,6 +706,18 @@ export const controlsMocks: MockRoute[] = [
       c.versions.splice(c.versions.indexOf(v), 1);
       docsOf(c).delete(v);
       return reply(204, null);
+    }),
+  },
+  {
+    method: 'PUT',
+    path: /^\/controls\/([^/]+)\/description$/,
+    handle: withControl((c, { body }) => {
+      const doc = championDoc(c);
+      if (!doc) return fail(404, `${c.control_id} : aucun champion`);
+      const text = String(body['description'] ?? '').trim();
+      if (text.length > 4000) return fail(422, 'La description dépasse 4000 caractères');
+      c['description'] = text || null;
+      return saveVersion(c, { ...structuredClone(doc), description: text }, body['make_champion'] !== false);
     }),
   },
   {

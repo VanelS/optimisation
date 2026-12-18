@@ -1,6 +1,8 @@
 Tu intègres dans mon projet Hermes (le « dépôt local », celui ouvert dans cet espace de travail) le nouveau tableau des
-lignes d'exécution et la refonte de l'évaluation des catégories, développés sur la branche `feat/ihm-lignes-execution`
-du dépôt GitHub `https://github.com/VanelS/optimisation` (appelée ci-dessous « la branche »). La branche part de
+lignes d'exécution, la refonte de l'évaluation des catégories, la description modifiable des contrôles et les imports
+de 500 Mo, développés sur le dépôt GitHub `https://github.com/VanelS/optimisation` : branche `feat/ihm-lignes-execution`
+(fusionnée dans `develop`), puis branche `feat/description-od-data-generation`. Prends le zip de la plus récente des
+deux, `develop` une fois la seconde fusionnée (appelée ci-dessous « la branche »). La comparaison part toujours de
 `develop` au commit `1a1cfe2d060234376580fcdc13d508abc450e7fc` (« la base »).
 
 ## 0. Ce que tu as sous la main : un zip, sans historique git
@@ -31,8 +33,11 @@ Fichiers changés par la branche (chemins relatifs à la racine) :
 M  hermes_back/AGENTS.md
 M  hermes_back/app/api/categorization_evaluation_models.py
 M  hermes_back/app/api/categorization_evaluations.py
+M  hermes_back/app/api/controls.py
 M  hermes_back/app/api/executions.py
+M  hermes_back/app/api/inputs.py
 A  hermes_back/app/api/rows_explorer_models.py
+M  hermes_back/app/api/schemas.py
 M  hermes_back/app/core/migrations/runner.py
 M  hermes_back/app/core/repository.py
 M  hermes_back/app/domain/categorization_evaluations.py
@@ -42,13 +47,26 @@ M  hermes_back/app/services/ai/manual_entries_chat_tools.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_datr_ticket.py
+A  hermes_back/tests/unit/test_control_description.py
+A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_rows_explorer.py
+M  hermes_front/public/i18n/en/controls.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
+M  hermes_front/public/i18n/fr/controls.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
+M  hermes_front/src/app/core/mock/fixtures.ts
+M  hermes_front/src/app/core/mock/mock-audit.ts
+M  hermes_front/src/app/core/mock/mock-controls.ts
 M  hermes_front/src/app/core/mock/mock-evaluations.ts
 M  hermes_front/src/app/core/mock/mock-executions.ts
+A  hermes_front/src/app/features/controls/control-detail/control-description-api.ts
+A  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.spec.ts
+M  hermes_front/src/app/features/controls/control-detail/launch-drawer/launch-drawer.ts
+M  hermes_front/src/app/features/controls/control-detail/panes/main-tab.html
+M  hermes_front/src/app/features/controls/control-detail/panes/main-tab.ts
+M  hermes_front/src/app/features/controls/control-detail/panes/panes.scss
 M  hermes_front/src/app/features/executions/categorization-evaluations/bulk-by-filter.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.spec.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/categorization-evaluation-logic.ts
@@ -281,6 +299,36 @@ Règle métier demandée : le DATR fait tout ce que fait le CC&C (modifier le co
 lot, par lot filtré, par import) et, en plus, valide la proposition CC&C et clôture l'analyse. Sur la branche, `/bulk`,
 `/bulk-by-filter` et l'import acceptent donc CC&C OU DATR (`_require_category_editor`). Si mon back réserve encore ces
 routes au CC&C, propose-moi la même modification, avec son test.
+
+## 3 ter. Lot du 2026-12-18 : description des contrôles, règles OD de démonstration, imports de 500 Mo
+
+**Description d'un contrôle (onglet « Général »).** Elle vit dans le document du contrôle (`description` de
+`ControlParams`). Le back de la branche ajoute :
+- `PUT /api/controls/{id}/description`, corps `UpdateDescriptionRequest {description: str ≤ 4000, make_champion=True}` :
+  relit le champion, remplace `description` (texte nettoyé, vide = effacée), crée une nouvelle version via `_save`
+  (action `description_updated`), comme `PUT /planning` ;
+- trois champs facultatifs dans `ControlSummary` : `description`, `owner`, `created_at` (lus du document champion par
+  `_maquette_fields`, chaîne vide → `None`). Sans eux, la fiche affichait toujours « — ».
+- test : `tests/unit/test_control_description.py`.
+Le contrôle OD relève de MON back (section 1) : reporte route, schéma et champs dans mon back, avec le test, et
+montre-moi le diff. Le front lit d'abord le résumé, puis à défaut le document champion : il marche aussi avant ce
+report, mais ne peut pas enregistrer tant que la route manque.
+Texte de description proposé pour `od_data_generation` : la constante `MOCK_OD_DESCRIPTION` de
+`hermes_front/src/app/core/mock/fixtures.ts`. Ne l'écris PAS dans mes données : je la collerai moi-même dans l'écran.
+
+**Règles OD du jeu de démonstration.** Les cinq règles inventées (account_not_mapped, fx_rate_missing…) sont
+remplacées par les sept contrôles réels de `od_data_generation.py` (`_controls`) : `MOCK_OD_RULES` dans `fixtures.ts`,
+repris par `mock-controls.ts`, `mock-executions.ts` et `mock-audit.ts`. C'est du jeu factice : rien à reporter côté back.
+
+**Imports de 500 Mo.** `hermes_back/app/api/inputs.py` : .xlsx, .xlsm, .xlsb, .csv et .dset passent tous à 500 Mo
+(avant : 3, 3, 100, 300, 300), et le CSV issu d'un .xlsb a sa propre limite (`MAX_CONVERTED_CSV_MB = 2048`), sinon un
+.xlsb de 500 Mo serait refusé après conversion ; test `tests/unit/test_input_upload_limits.py`. Front :
+`INPUT_LIMITS_MB` de `launch-drawer.ts` à 500 partout, libellé `CONTROLS.LAUNCH.FORMATS`. Reporte la même chose dans
+mon back (même logique d'upload, quel que soit le contrôle). Attention à la mémoire : un .xlsx ou un .xlsb de 500 Mo
+est lu en mémoire (plusieurs Go) ; dis-moi si le serveur de mon environnement a la place.
+NON modifié, en attente de ma décision : `app/config.py` (fichier protégé), `upload_max_bytes = 10 Mo`, qui ne sert
+qu'à la route `/workbooks` (classeurs du module sources / mapping) ; et `app/services/mapping_correction.py`
+(correction de mapping : 3 Mo en .xlsx, 300 Mo en .csv).
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

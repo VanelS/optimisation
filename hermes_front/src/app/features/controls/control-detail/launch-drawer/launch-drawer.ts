@@ -22,13 +22,13 @@ import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { ControlDetailStore } from '../control-detail.store';
 import { errorDetail } from '../panes/pane-utils';
 
-/** Formats accepted by POST /inputs, with its size limits (hermes_back inputs.py). */
+/** Formats accepted by POST /inputs, with its size limits (hermes_back inputs.py: 500 MB for every format). */
 export const INPUT_LIMITS_MB: Record<string, number> = {
-  '.xlsx': 3,
-  '.xlsm': 3,
-  '.xlsb': 100,
-  '.csv': 300,
-  '.dset': 300,
+  '.xlsx': 500,
+  '.xlsm': 500,
+  '.xlsb': 500,
+  '.csv': 500,
+  '.dset': 500,
 };
 
 type SlotState = 'uploading' | 'validating' | 'ok' | 'invalid' | 'error';

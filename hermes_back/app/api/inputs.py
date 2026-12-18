@@ -63,13 +63,18 @@ Context = Annotated[AppContext, Depends(context)]
 # Le .dset est converti à la volée par le DsetDataSource.
 READABLE_SUFFIXES = frozenset({".xlsx", ".xlsm", ".xlsb", ".csv", ".dset"})
 
-# Contrainte NF-1 : les fichiers Excel sont limités à 3 MB (python-calamine
-# les charge en RAM entièrement ; au-delà, la latence API devient inacceptable).
-# Les .dset et .csv n'ont pas de cette contrainte car leur parsing est streamable.
-# Les .xlsb sont acceptés jusqu'à 100 MiB car ils sont convertis en .csv à l'upload.
-MAX_UPLOAD_MB_EXCEL = 3.0
-MAX_UPLOAD_MB_XLSB = 100.0
-MAX_UPLOAD_MB_OTHER = 300
+# Limite unique de 500 MB par fichier source, quel que soit le format (demande
+# utilisateur du 2026-12-18 : les sources OD réelles dépassent les anciens plafonds
+# de 3 MB en .xlsx/.xlsm, 100 MB en .xlsb et 300 MB en .csv/.dset).
+# Attention : python-calamine charge un .xlsx/.xlsm entièrement en RAM, et un .xlsb
+# est lu en RAM pour être converti en .csv ; un fichier de 500 MB demande donc
+# plusieurs Go de mémoire au pod. Les .csv et .dset restent écrits en streaming.
+MAX_UPLOAD_MB_EXCEL = 500
+MAX_UPLOAD_MB_XLSB = 500
+MAX_UPLOAD_MB_OTHER = 500
+# Un .xlsb de 500 MB se décompresse en un .csv plus gros : ce plafond borne le
+# fichier converti sans annuler la limite d'upload.
+MAX_CONVERTED_CSV_MB = 2048
 EXCEL_SUFFIXES = frozenset({".xlsx", ".xlsm", ".xlsb"})
 
 _SAFE_NAME = re.compile(r"^[\w\-. ()\[\]]+$")
@@ -111,8 +116,7 @@ async def upload_input(
 
     **Fichiers `.xlsb`** : sans `sheet`, recherche de Detail/Détail (exacte puis
     fuzzy). La feuille est extraite et convertie en `.csv` — seul le `.csv`
-    est conservé sur disque. Cela lève la contrainte de 3 MB qui s'applique
-    aux classeurs Excel chargés en RAM par python-calamine.
+    est conservé sur disque, la lecture d'une exécution reste donc en streaming.
     """
     await run_in_threadpool(_require_known_control, ctx, control_id)
     filename = (file.filename or "").strip()
@@ -133,10 +137,10 @@ async def upload_input(
             detail="Le nom de fichier contient des caractères non autorisés.",
         )
 
-    # Limite de taille adaptée au format :
-    #   - .xlsb → 100 MB (converti en CSV, jamais chargé par calamine)
-    #   - .xlsx/.xlsm → 3 MB (chargé en RAM intégralement)
-    #   - .csv/.dset → 300 MB (streaming)
+    # Limite de taille : 500 MB pour tous les formats (voir MAX_UPLOAD_MB_*).
+    #   - .xlsb → converti en CSV, jamais chargé par calamine
+    #   - .xlsx/.xlsm → chargé en RAM intégralement
+    #   - .csv/.dset → streaming
     if suffix == ".xlsb":
         max_mb = MAX_UPLOAD_MB_XLSB
     elif suffix in EXCEL_SUFFIXES:
@@ -169,7 +173,7 @@ async def upload_input(
         content, stem = await run_in_threadpool(_xlsb_to_csv, content, sheet, stem, separator)
         if not _SAFE_NAME.fullmatch(stem):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nom de fichier converti non autorisé.")
-        if len(content) > MAX_UPLOAD_MB_OTHER * 1024 * 1024:
+        if len(content) > MAX_CONVERTED_CSV_MB * 1024 * 1024:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="CSV converti trop volumineux.")
         suffix = ".csv"
         filename = f"{stem}.csv"
@@ -610,7 +614,7 @@ def chunked_complete(ctx: Context, upload_id: str, current_user: Annotated[dict,
             content, stem = _xlsb_to_csv(content, sheet, stem, separator)
             if not _SAFE_NAME.fullmatch(stem):
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nom de fichier converti non autorisé.")
-            if len(content) > MAX_UPLOAD_MB_OTHER * 1024 * 1024:
+            if len(content) > MAX_CONVERTED_CSV_MB * 1024 * 1024:
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="CSV converti trop volumineux.")
             suffix = ".csv"
             filename = f"{stem}.csv"

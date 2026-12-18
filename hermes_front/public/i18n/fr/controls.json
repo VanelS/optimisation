@@ -53,7 +53,11 @@
       "PENDING_APPROVALS": "Validations en attente",
       "NO_PENDING": "Aucune demande en attente.",
       "CONTROL_SPACE_TITLE": "Espace du contrôle",
-      "CONTROL_SPACE_SUB": "Ce qui a tourné, et ce qui a été trouvé."
+      "CONTROL_SPACE_SUB": "Ce qui a tourné, et ce qui a été trouvé.",
+      "ADD_DESCRIPTION": "Ajouter une description",
+      "DESCRIPTION_PLACEHOLDER": "Ce que fait le contrôle, ses sources, son périmètre, ce qu’il signale…",
+      "DESCRIPTION_HINT": "L’enregistrement crée une nouvelle version champion du contrôle.",
+      "DESCRIPTION_SAVED": "Description enregistrée — version champion {{version}}"
     },
     "FREQUENCY": {
       "MONTHLY": "Mensuelle",
@@ -306,7 +310,7 @@
       "SHEETS": "onglets : {{list}}",
       "DROP": "Déposez le fichier ici ou cliquez pour parcourir",
       "REPLACE": "Remplacer le fichier",
-      "FORMATS": ".xlsx, .xlsm (3 Mo) · .xlsb (100 Mo) · .csv, .dset (300 Mo)",
+      "FORMATS": ".xlsx, .xlsm, .xlsb, .csv, .dset — 500 Mo max par fichier",
       "BAD_TYPE": "Format non pris en charge. Acceptés : .xlsx, .xlsm, .xlsb, .csv, .dset.",
       "TOO_BIG": "Le fichier dépasse la taille maximale de son format.",
       "UPLOAD_ERROR": "Impossible d’envoyer le fichier.",
