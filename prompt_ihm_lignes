@@ -1099,13 +1099,13 @@ PO les a validés. Ne les écris pas de toi-même.
    "all_of": [{"column": "BU3_BU5_ShortName", "op": "eq", "value": "Missing"}]},
   {"name": "app_description_missing", "status": "ko", "enabled": true,
    "all_of": [{"column": "Management_Application_Description", "op": "eq", "value": "Missing"}]},
+  {"name": "department_missing", "status": "ko", "enabled": true,
+   "all_of": [{"column": "Department", "op": "eq", "value": "Missing"}]},
 
   {"name": "section_not_treated", "status": "pending", "enabled": true,
    "all_of": [{"column": "Section_T_NT", "op": "eq", "value": "NT"}]},
   {"name": "account_typology_not_standard", "status": "pending", "enabled": true,
    "all_of": [{"column": "Account_Typology", "op": "ne", "value": "STANDARD"}]},
-  {"name": "department_missing", "status": "pending", "enabled": true,
-   "all_of": [{"column": "Department", "op": "eq", "value": "Missing"}]},
   {"name": "operator_is_validator", "status": "pending", "enabled": true,
    "any_of": [{"column": "Validator_ID", "op": "col_eq", "other_column": "Operator_ID"},
               {"column": "Validator_ID", "op": "is_null"}]}
@@ -1114,10 +1114,12 @@ PO les a validés. Ne les écris pas de toi-même.
 
    Ce sont les sept contrôles que le traitement OD fait déjà (`od_data_generation.py`, `_controls`), coupés en deux.
    Trois points à trancher avec le PO, parce qu'ils changent ce qui arrête un run :
-   - `department_missing` ne bloque pas dans cette proposition, car les annuaires sont des sources facultatives :
-     sans eux, toutes les écritures manuelles seraient en KO et tous les runs s'arrêteraient ;
+   - `department_missing` bloque : le département d'une écriture manuelle vient de `mapping_user_department`, une
+     source obligatoire. (Une première version de cette proposition le disait non bloquant « à cause des annuaires
+     facultatifs » : c'était faux, les annuaires ne donnent que le nom de l'opérateur.) ;
    - `section_not_treated` (section connue mais « NT ») et la typologie de compte non standard sont proposées en
-     constat, pas en blocage ;
+     constat, pas en blocage. La synthèse ne garde d'ailleurs pas les sections « NT » : cette règle ne trouvera
+     rien, elle peut être retirée ;
    - le contrôle des quatre yeux (`operator_is_validator`) est proposé en constat.
    Vérifie aussi, sur un vrai fichier, les valeurs exactes des colonnes (`Missing`, `T` / `NT`, `STANDARD`) avant de
    poser les règles : je les ai lues dans le code, pas dans une sortie réelle.
