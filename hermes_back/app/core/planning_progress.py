@@ -17,7 +17,7 @@ DEFAULT_STEP_TRIGGERS: dict[str, StepTrigger] = {
 @dataclass(frozen=True)
 class ExecutionFact:
     run_id: str
-    status: str  # queued | running | succeeded | failed
+    status: str  # queued | running | succeeded | failed | halted
     submission_error: str | None = None
     error: str | None = None
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ def compute_auto_status(
     - execution :
         blocked     : dernière exécution failed
         done        : dernière exécution succeeded
-        in_progress : exécution queued ou running
+        in_progress : exécution queued ou running, ou arrêtée à l'enrichissement (halted : elle attend une décision)
         pending     : aucune exécution
     - anomaly_review :
         pending     : exécution non terminée (pas d'exécution ou en cours ou en échec)
@@ -72,7 +72,7 @@ def compute_auto_status(
         if facts.has_submission_error or (facts.latest_execution and facts.latest_execution.submission_error):
             return "blocked", "Échec lors de la soumission de l'exécution"
         if facts.has_submitted_execution or (
-            facts.latest_execution and facts.latest_execution.status in ("queued", "running", "succeeded", "failed")
+            facts.latest_execution and facts.latest_execution.status in ("queued", "running", "succeeded", "failed", "halted")
         ):
             return "done", "Données collectées et exécution soumise"
         return "pending", "En attente de collecte des données"
@@ -87,6 +87,8 @@ def compute_auto_status(
             return "done", f"Exécution terminée avec succès ({run_id})"
         if st == "failed":
             return "blocked", f"Dernière exécution en échec ({run_id})"
+        if st == "halted":
+            return "in_progress", f"Exécution arrêtée à l'enrichissement ({run_id})"
         return "pending", f"Exécution {run_id} ({st})"
     if trigger == "anomaly_review":
         if facts.latest_execution is None or facts.latest_execution.status != "succeeded":

@@ -353,7 +353,8 @@ class OccurrenceService:
         due_d = date.fromisoformat(occ["due_at"]) if occ.get("due_at") else None
         if latest_run:
             run_status = latest_run.get("status")
-            if run_status in ("queued", "running"):
+            # halted : run fusionné arrêté à l'enrichissement, il attend une reprise ou une relance.
+            if run_status in ("queued", "running", "halted"):
                 new_status = OccurrenceStatus.in_progress.value
             elif run_status == "failed":
                 new_status = OccurrenceStatus.blocked.value
