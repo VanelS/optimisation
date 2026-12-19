@@ -121,8 +121,9 @@ Précisions par colonne :
 
 ### 5.2 Back
 
-Nouveau module `transform/od_anomaly_origins.py`, sans dépendance au reste : `diagnose(synthesis, sources, pci,
-perimeters)` rend le résumé et la table de détail.
+Nouveau module `transform/od_anomaly_origins.py`, sans dépendance au reste : `diagnose(synthesis, sources)` rend le
+résumé et la table de détail. Les causes se cherchent dans les fichiers déposés, tels que le traitement les a lus :
+ce sont eux que le métier corrige.
 
 Appel en fin de `od_data_generation.build` : le résumé va dans les métriques (`anomaly_origins`), la table de détail
 dans les artefacts sous `control_anomaly_origins`. Le nœud d'action écrit déjà tout artefact `control_*` en CSV :

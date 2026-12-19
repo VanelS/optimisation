@@ -30,6 +30,11 @@ VALIDATOR_EMPTY = "validator_empty"
 SAME_OPERATOR = "same_operator"
 
 ENTRIES_SOURCE = "entries_od"
+MISSING = "Missing"
+#: Règles du traitement qui donnent « Missing » alors que le compte est connu.
+RULE_PCI_566 = "pci_566"
+RULE_PCI_NOT_NUMERIC = "pci_not_numeric"
+RULE_IFT_OUTSTANDING = "ift_outstanding"
 
 #: Libellé court de chaque cause dans le fichier de détail, lu hors de l'application.
 ORIGIN_LABELS = {
@@ -179,3 +184,201 @@ def detail(found: Mapping[str, pd.DataFrame | None]) -> pd.DataFrame:
     )
     order = ["Source", "Controlled_Column", "Origin", "Nb_Entries", "Value"]
     return table.sort_values(order, ascending=[True, True, True, False, True], kind="stable").reset_index(drop=True)
+
+
+# --- les colonnes contrôlées du traitement OD -------------------------------------------------------------------------
+#
+# Une fonction par colonne enrichie. Chacune prend les écritures en anomalie de la synthèse et rend leur cause, ou None
+# quand une colonne ou un fichier dont elle a besoin manque : la colonne contrôlée est alors sautée, sans origine inventée.
+
+
+def _has(table: pd.DataFrame | None, *columns: str) -> bool:
+    return table is not None and all(column in table.columns for column in columns)
+
+
+def _missing(synthesis: pd.DataFrame, column: str) -> pd.DataFrame:
+    return synthesis.loc[_text(synthesis[column]).eq(MISSING)]
+
+
+def _mapped(synthesis: pd.DataFrame, reference: pd.DataFrame | None, *, column: str, key: str, source: str) -> pd.DataFrame | None:
+    """Colonne lue telle quelle dans un mapping : `key` de l'écriture cherchée dans la colonne `key` de `source`."""
+    if not _has(synthesis, column, key) or reference is None or not _has(reference, key, column):
+        return None
+    return lookup_origins(
+        _missing(synthesis, column)[key], reference, key_column=key, value_column=column, source=source, entries_column=key
+    )
+
+
+def _department(synthesis: pd.DataFrame, users: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Département d'une écriture manuelle : son opérateur, cherché en minuscules dans les identifiants du mapping."""
+    identifiers = [column for column in ("ID_Letter", "ID_Number") if _has(users, column)]
+    if not _has(synthesis, "Department", "Operator_ID", "Entry_Type") or users is None or not identifiers or "Department" not in users:
+        return None
+    reference = pd.concat(
+        [pd.DataFrame({"ID": users[column], "Department": users["Department"]}) for column in identifiers], ignore_index=True
+    )
+    manual = _missing(synthesis, "Department")
+    manual = manual.loc[_text(manual["Entry_Type"]).eq("Manu.")]
+    found = lookup_origins(
+        manual["Operator_ID"],
+        reference,
+        key_column="ID",
+        value_column="Department",
+        source="mapping_user_department",
+        entries_column="Operator_ID",
+        exact=lambda values: _text(values).str.lower(),
+    )
+    found.loc[found["source_column"].eq("ID"), "source_column"] = " / ".join(identifiers)
+    return found
+
+
+def _known_account(rows: pd.DataFrame, sources: Mapping[str, pd.DataFrame]) -> pd.DataFrame | None:
+    """Le compte de l'écriture est-il connu de `accounts` ou de `mapping_pci_exception` ? Sinon : absent de `accounts`."""
+    accounts, exceptions = sources.get("accounts"), sources.get("mapping_pci_exception")
+    if accounts is None or not _has(accounts, "Code"):
+        return None
+    codes = [accounts["Code"], *([exceptions["PCI"]] if exceptions is not None and _has(exceptions, "PCI") else [])]
+    known = pd.DataFrame({"Code": pd.concat(codes, ignore_index=True)})
+    return lookup_origins(rows["PCI"], known, key_column="Code", value_column=None, source="accounts", entries_column="PCI")
+
+
+def _by_rule(found: pd.DataFrame, rows: pd.Series, rule: str, source_column: str) -> None:
+    """Compte connu, « Missing » par une règle du traitement : l'exception se renseigne dans `mapping_pci_exception`."""
+    found.loc[rows, ["code", "rule", "source", "source_column"]] = [PROCESSING_RULE, rule, "mapping_pci_exception", source_column]
+
+
+def _pci_classification(synthesis: pd.DataFrame, sources: Mapping[str, pd.DataFrame]) -> pd.DataFrame | None:
+    if not _has(synthesis, "PCI_Classification", "PCI"):
+        return None
+    rows = _missing(synthesis, "PCI_Classification")
+    found = _known_account(rows, sources)
+    if found is None:
+        return None
+    account, known = _text(rows["PCI"]), found["code"].eq(UNEXPLAINED)
+    # Mêmes défauts que `_build_pci` : pas de classification pour un compte non numérique ni pour un compte 566.
+    _by_rule(found, known & pd.to_numeric(account.str[:1], errors="coerce").isna(), RULE_PCI_NOT_NUMERIC, "PCI_Classification")
+    _by_rule(found, known & pd.to_numeric(account.str[:3], errors="coerce").eq(566), RULE_PCI_566, "PCI_Classification")
+    return found
+
+
+def _pci_exclusion(synthesis: pd.DataFrame, sources: Mapping[str, pd.DataFrame]) -> pd.DataFrame | None:
+    if not _has(synthesis, "Is_PCI_Excluded", "PCI"):
+        return None
+    rows = _missing(synthesis, "Is_PCI_Excluded")
+    found = _known_account(rows, sources)
+    if found is None:
+        return None
+    account, known = _text(rows["PCI"]), found["code"].eq(UNEXPLAINED)
+    empty = pd.Series("", index=rows.index)
+    root_cause = _text(rows["Exception_root_cause"]) if "Exception_root_cause" in rows else empty
+    label = _text(rows["PCI_Description"]) if "PCI_Description" in rows else empty
+    # Même règle que `_enrich_entries` : libellé IFT En-cours/Emprunt sans cause d'exception renseignée.
+    ift = root_cause.eq("") & label.str.contains("IFT", regex=False) & label.str.contains("En-cours/Emprunt", regex=False)
+    _by_rule(found, known & ift, RULE_IFT_OUTSTANDING, "Exception_root_cause")
+    _by_rule(found, known & pd.to_numeric(account.str[:3], errors="coerce").eq(566), RULE_PCI_566, "Is_PCI_Excluded")
+    return found
+
+
+def _account_typology(synthesis: pd.DataFrame, accounts: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Typologie autre que STANDARD : inconnue (trou dans `accounts`) ou connue et non standard (constat)."""
+    if not _has(synthesis, "Account_Typology", "PCI") or accounts is None or not _has(accounts, "Code", "Accounts type"):
+        return None
+    typology = _text(synthesis["Account_Typology"])
+    rows = synthesis.loc[typology.ne("STANDARD")]
+    found = lookup_origins(rows["PCI"], accounts, key_column="Code", value_column="Accounts type", source="accounts", entries_column="PCI")
+    seen = typology.loc[rows.index]
+    known = found["code"].eq(UNEXPLAINED) & ~seen.isin(["", MISSING])
+    found.loc[known, ["code", "source_column"]] = [BUSINESS_VALUE, "Accounts type"]
+    found.loc[known, "found"] = seen[known]
+    return found
+
+
+def _section(synthesis: pd.DataFrame, perimeters: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Section sans statut : la section déduite de l'activité, cherchée dans `perimeters` pour son service."""
+    if not _has(synthesis, "Section_T_NT", "Section") or perimeters is None or not _has(perimeters, "Section", "Service"):
+        return None
+    # Une section peut avoir plusieurs lignes (sous-sections) : celle sans service explique le « Missing ».
+    reference = perimeters.loc[_text(perimeters["Service"]).ne("").sort_values(kind="stable").index]
+    found = lookup_origins(
+        _missing(synthesis, "Section_T_NT")["Section"],
+        reference,
+        key_column="Section",
+        value_column="Service",
+        source="perimeters",
+        entries_column="Section",
+    )
+    found.loc[found["code"].eq(KEY_EMPTY), ["source_column", "key_column"]] = ["Activity", "Activity"]
+    return found
+
+
+def _business_unit(synthesis: pd.DataFrame, mapping: pd.DataFrame | None) -> pd.DataFrame | None:
+    """BU agrégée : la BU de la section (lue dans `perimeters`), cherchée dans `mapping_bu_agr` pour son libellé court."""
+    if not _has(synthesis, "BU3_BU5_ShortName", "BU3_BU5", "Section") or mapping is None:
+        return None
+    if not _has(mapping, "BU3_BU5_FullName", "BU3_BU5_ShortName"):
+        return None
+    rows = _missing(synthesis, "BU3_BU5_ShortName")
+    found = lookup_origins(
+        rows["BU3_BU5"],
+        mapping,
+        key_column="BU3_BU5_FullName",
+        value_column="BU3_BU5_ShortName",
+        source="mapping_bu_agr",
+        entries_column="BU3_BU5",
+    )
+    # Pas de BU à chercher : c'est la section qui n'en a pas dans `perimeters` (BU 5 sous Global Markets, BU 3 sinon).
+    unset = found["code"].eq(KEY_EMPTY)
+    global_markets = _text(rows["BU3"]).eq("Global Markets") if "BU3" in rows else pd.Series(False, index=rows.index)
+    found.loc[unset, ["code", "source", "key_column"]] = [VALUE_EMPTY, "perimeters", "Section"]
+    found.loc[unset, "source_column"] = pd.Series("Business unit 3", index=rows.index).mask(global_markets, "Bu 5 - domain")[unset]
+    found.loc[unset, "value"] = _text(rows["Section"])[unset]
+    return found
+
+
+def _four_eyes(synthesis: pd.DataFrame) -> pd.DataFrame | None:
+    """Écriture validée par personne ou par son opérateur, comme le contrôle `operator_validator` du traitement."""
+    if not _has(synthesis, "Operator_ID", "Validator_ID"):
+        return None
+    operator = synthesis["Operator_ID"].fillna("").astype(str)
+    validator = synthesis["Validator_ID"].fillna("").astype(str)
+    alone = validator.isin(["", " "])
+    rows = ~operator.isin(["", " ", "batch"]) & (alone | operator.eq(validator))
+    return pd.DataFrame(
+        {
+            "code": pd.Series(SAME_OPERATOR, index=synthesis.index).mask(alone, VALIDATOR_EMPTY)[rows],
+            "rule": "",
+            "source": ENTRIES_SOURCE,
+            "source_column": "Validator_ID",
+            "key_column": "Operator_ID",
+            "value": _text(operator)[rows],
+            "found": "",
+        }
+    )
+
+
+def diagnose(synthesis: pd.DataFrame, sources: Mapping[str, pd.DataFrame]) -> tuple[dict[str, Any], pd.DataFrame]:
+    """Origine des anomalies de la synthèse OD : (résumé pour les métriques, table du fichier de détail).
+
+    `sources` : les fichiers déposés, tels que le traitement les a lus. C'est dans ces fichiers que les causes se
+    cherchent, parce que ce sont eux que le métier corrige.
+    """
+    found = {
+        "Section_T_NT": _section(synthesis, sources.get("perimeters")),
+        "PCI_Classification": _pci_classification(synthesis, sources),
+        "Is_PCI_Excluded": _pci_exclusion(synthesis, sources),
+        "Account_Typology": _account_typology(synthesis, sources.get("accounts")),
+        "Entry_Type": _mapped(
+            synthesis, sources.get("mapping_app_passage"), column="Entry_Type", key="Accounting_Application", source="mapping_app_passage"
+        ),
+        "Department": _department(synthesis, sources.get("mapping_user_department")),
+        "BU3_BU5_ShortName": _business_unit(synthesis, sources.get("mapping_bu_agr")),
+        "Management_Application_Description": _mapped(
+            synthesis,
+            sources.get("mapping_app_description"),
+            column="Management_Application_Description",
+            key="Management_Application",
+            source="mapping_app_description",
+        ),
+        "Validator_ID": _four_eyes(synthesis),
+    }
+    return summarize(found), detail(found)
