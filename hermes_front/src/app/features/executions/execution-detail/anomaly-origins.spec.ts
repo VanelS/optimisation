@@ -1,0 +1,169 @@
+import { ExecutionDetail } from '../../../core/models';
+import { hasOrigins, originText, ruleOrigins } from './anomaly-origins';
+
+const ORIGINS = {
+  version: 1,
+  columns: {
+    PCI_Classification: {
+      n_rows: 142,
+      origins: [
+        {
+          code: 'key_absent',
+          source: 'accounts',
+          source_column: 'Code',
+          key_column: 'PCI',
+          n_rows: 120,
+          n_values: 12,
+          values: [
+            { value: '60512000', n_rows: 100 },
+            { value: '70611000', n_rows: 15 },
+          ],
+        },
+        {
+          code: 'processing_rule',
+          rule: 'pci_566',
+          source: 'mapping_pci_exception',
+          source_column: 'PCI_Classification',
+          key_column: 'PCI',
+          n_rows: 22,
+          n_values: 1,
+          values: [{ value: '56600000', n_rows: 22 }],
+        },
+      ],
+    },
+    Account_Typology: {
+      n_rows: 40,
+      origins: [
+        {
+          code: 'business_value',
+          source: 'accounts',
+          source_column: 'Accounts type',
+          key_column: 'PCI',
+          n_rows: 40,
+          n_values: 1,
+          values: [{ value: '60110000', n_rows: 40, found: 'TECHNIQUE' }],
+        },
+      ],
+    },
+    Entry_Type: {
+      n_rows: 3,
+      origins: [{ code: 'key_format', source: 'mapping_app_passage', source_column: 'Accounting_Application', key_column: 'Accounting_Application', n_rows: 3, n_values: 1, values: [{ value: 'sap', n_rows: 3 }] }],
+    },
+  },
+};
+
+const SOURCES = { accounts: 'inputs/2026-12/Comptes_2026-12.xlsx', entries_od: 'C:\\depot\\OD_decembre.csv' };
+
+const run = (status: string, transform_metrics: Record<string, unknown> | null, sources: Record<string, string> = SOURCES): ExecutionDetail =>
+  ({ run_id: 'R1', control_id: 'od_data_generation', status, transform_metrics, sources }) as unknown as ExecutionDetail;
+
+const odRun = run('succeeded', { control_counts: { pci: 142 }, anomaly_origins: ORIGINS });
+const haltedFused = run('halted', {
+  fusion: { phase: 'enrichment' },
+  enrichment: { status_counts: { ko: 142 }, n_rows: 4982, transform_metrics: { anomaly_origins: ORIGINS } },
+});
+
+describe('ruleOrigins', () => {
+  it('reads the origins of an OD run launched on its own', () => {
+    const [absent, byRule] = ruleOrigins(odRun, ['PCI_Classification']);
+
+    expect(absent).toEqual({
+      column: 'PCI_Classification',
+      code: 'key_absent',
+      rule: null,
+      source: 'accounts',
+      file: 'Comptes_2026-12.xlsx',
+      sourceColumn: 'Code',
+      keyColumn: 'PCI',
+      rows: 120,
+      valueCount: 12,
+      values: [
+        { value: '60512000', rows: 100, found: null },
+        { value: '70611000', rows: 15, found: null },
+      ],
+      more: 10,
+      owner: 'business',
+    });
+    expect([byRule.code, byRule.rule, byRule.file, byRule.more]).toEqual(['processing_rule', 'pci_566', null, 0]);
+  });
+
+  it('reads the origins of a halted fused run in the metrics of its enrichment', () => {
+    expect(ruleOrigins(haltedFused, ['PCI_Classification']).map((origin) => origin.code)).toEqual(['key_absent', 'processing_rule']);
+    expect(hasOrigins(haltedFused)).toBe(true);
+  });
+
+  it('shows no enrichment origin once a fused run has reached its categorization', () => {
+    const resumed = run('succeeded', {
+      fusion: { phase: 'categorization' },
+      enrichment: { status_counts: { ko: 142 }, transform_metrics: { anomaly_origins: ORIGINS } },
+    });
+
+    expect(ruleOrigins(resumed, ['PCI_Classification'])).toEqual([]);
+    expect(hasOrigins(resumed)).toBe(false);
+  });
+
+  it('gives nothing for a run without origins, or a rule whose columns have none', () => {
+    expect(ruleOrigins(run('succeeded', { control_counts: {} }), ['PCI_Classification'])).toEqual([]);
+    expect(ruleOrigins(run('succeeded', null), ['PCI_Classification'])).toEqual([]);
+    expect(ruleOrigins(null, ['PCI_Classification'])).toEqual([]);
+    expect(ruleOrigins(odRun, undefined)).toEqual([]);
+    expect(ruleOrigins(odRun, ['Custom_Column'])).toEqual([]);
+    expect(ruleOrigins(run('succeeded', { anomaly_origins: { columns: { X: { origins: 'broken' } } } }), ['X'])).toEqual([]);
+    expect(hasOrigins(run('succeeded', { anomaly_origins: { version: 1, columns: {} } }))).toBe(false);
+    expect(hasOrigins(odRun)).toBe(true);
+  });
+
+  it('joins the origins of every column a rule tests, biggest first', () => {
+    const origins = ruleOrigins(odRun, ['Account_Typology', 'PCI_Classification', 'PCI_Classification']);
+
+    expect(origins.map((origin) => [origin.column, origin.rows])).toEqual([
+      ['PCI_Classification', 120],
+      ['Account_Typology', 40],
+      ['PCI_Classification', 22],
+    ]);
+    expect(origins[1].values).toEqual([{ value: '60110000', rows: 40, found: 'TECHNIQUE' }]);
+  });
+
+  it('names the file dropped for the source, whatever the path separators', () => {
+    const absentKey = { ...ORIGINS.columns.Entry_Type.origins[0], code: 'key_empty', source: 'entries_od' };
+    const exec = run('succeeded', { anomaly_origins: { columns: { Entry_Type: { origins: [absentKey] } } } });
+
+    expect(ruleOrigins(exec, ['Entry_Type'])[0].file).toBe('OD_decembre.csv');
+  });
+
+  it('gives the gaps of our own processing to the team, the others to the business', () => {
+    const unexplained = { ...ORIGINS.columns.Entry_Type.origins[0], code: 'unexplained' };
+    const exec = run('succeeded', { anomaly_origins: { columns: { Entry_Type: { origins: [ORIGINS.columns.Entry_Type.origins[0], unexplained] } } } });
+
+    expect(ruleOrigins(exec, ['Entry_Type']).map((origin) => origin.owner)).toEqual(['team', 'team']);
+    expect(ruleOrigins(odRun, ['Account_Typology'])[0].owner).toBe('business');
+  });
+});
+
+describe('originText', () => {
+  const [absent, byRule] = ruleOrigins(odRun, ['PCI_Classification']);
+
+  it('gives the translation keys of a cause, with what its sentences name', () => {
+    expect(originText(absent)).toEqual({
+      title: 'EXECUTIONS.ORIGINS.KEY_ABSENT.TITLE',
+      operation: 'EXECUTIONS.ORIGINS.KEY_ABSENT.OPERATION',
+      action: 'EXECUTIONS.ORIGINS.KEY_ABSENT.ACTION',
+      note: null,
+      params: { source: 'accounts', sourceColumn: 'Code', keyColumn: 'PCI', column: 'PCI_Classification' },
+    });
+  });
+
+  it('has its own sentences for each rule of the processing', () => {
+    expect(originText(byRule).title).toBe('EXECUTIONS.ORIGINS.PROCESSING_RULE.PCI_566.TITLE');
+    expect(originText({ ...byRule, rule: 'a_rule_added_later' }).title).toBe('EXECUTIONS.ORIGINS.PROCESSING_RULE.OTHER.TITLE');
+  });
+
+  it('falls back on the unexplained sentences for a cause it does not know', () => {
+    expect(originText({ ...absent, code: 'a_cause_added_later' }).action).toBe('EXECUTIONS.ORIGINS.UNEXPLAINED.ACTION');
+  });
+
+  it('adds what to know about the column, when its value is not read as such in the entries', () => {
+    expect(originText({ ...absent, column: 'Section_T_NT' }).note).toBe('EXECUTIONS.ORIGINS.NOTE.SECTION_T_NT');
+    expect(originText({ ...absent, column: 'Department' }).note).toBe('EXECUTIONS.ORIGINS.NOTE.DEPARTMENT');
+  });
+});

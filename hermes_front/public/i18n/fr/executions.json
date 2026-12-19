@@ -159,6 +159,87 @@
     "DELETE_RUNNING": "Cette exécution est encore en cours. Attendez la fin avant de la supprimer.",
     "DELETE_RETAINED": "Cette exécution a une piste d'audit publiée et doit être conservée.",
     "DELETE_ERROR": "Impossible de supprimer l'exécution. Veuillez réessayer.",
+    "ORIGINS": {
+      "HEADING": "D’où viennent ces anomalies",
+      "ROWS": "Écritures concernées : {{count}}",
+      "FILE": "fichier déposé : {{file}}",
+      "FOUND": "trouvé : {{found}}",
+      "VALUE_ROWS": "{{value}} : {{count}} écritures",
+      "MORE": "et {{count}} autres valeurs",
+      "MORE_FILE": "Voir toutes les valeurs (CSV)",
+      "DOWNLOAD": "Télécharger toutes les valeurs à corriger (CSV)",
+      "OWNER": {
+        "BUSINESS": "À corriger dans vos fichiers",
+        "TEAM": "Pour l’équipe Hermès"
+      },
+      "NOTE": {
+        "SECTION_T_NT": "La section est déduite de l’activité de l’écriture : ses caractères 3 à 5, ou l’activité entière si elle commence par « AA ».",
+        "DEPARTMENT": "Seules les écritures manuelles sont examinées : les autres prennent leur application de gestion pour département.",
+        "BU3_BU5_SHORTNAME": "La BU d’une section se lit dans perimeters : la BU 5 sous « Global Markets », la BU 3 sinon."
+      },
+      "KEY_EMPTY": {
+        "TITLE": "{{keyColumn}} vide dans le fichier des écritures",
+        "OPERATION": "La colonne {{keyColumn}} de ces écritures est vide : il n’y a rien à chercher.",
+        "ACTION": "Complétez {{keyColumn}} dans l’export des écritures, puis relancez."
+      },
+      "KEY_ABSENT": {
+        "TITLE": "Valeurs absentes de {{source}}",
+        "OPERATION": "{{keyColumn}} de l’écriture est cherché dans la colonne {{sourceColumn}} de {{source}} : ces valeurs n’y sont pas.",
+        "ACTION": "Ajoutez ces valeurs à {{source}}, puis relancez."
+      },
+      "KEY_FORMAT": {
+        "TITLE": "Valeurs écrites autrement dans {{source}}",
+        "OPERATION": "Ces valeurs existent dans la colonne {{sourceColumn}} de {{source}}, à une différence d’écriture près : espace, majuscules, zéros de tête ou « .0 » final.",
+        "ACTION": "Signalez-le à l’équipe Hermès. En attendant, écrire la valeur de la même façon dans les deux fichiers corrige le run."
+      },
+      "VALUE_EMPTY": {
+        "TITLE": "{{sourceColumn}} vide dans {{source}}",
+        "OPERATION": "Ces valeurs sont bien dans {{source}}, mais leur colonne {{sourceColumn}} est vide.",
+        "ACTION": "Renseignez {{sourceColumn}} pour ces valeurs dans {{source}}, puis relancez."
+      },
+      "BUSINESS_VALUE": {
+        "TITLE": "Valeurs présentes dans {{source}}, à vérifier",
+        "OPERATION": "Ces valeurs sont dans {{source}} ; leur colonne {{sourceColumn}} ne porte pas la valeur attendue.",
+        "ACTION": "Rien ne manque dans vos fichiers : vérifiez que ces écritures sont attendues."
+      },
+      "UNEXPLAINED": {
+        "TITLE": "Origine non expliquée",
+        "OPERATION": "Ces valeurs sont dans {{source}} et pourtant {{column}} n’est pas renseigné.",
+        "ACTION": "Rien à corriger dans vos fichiers : signalez-le à l’équipe Hermès."
+      },
+      "VALIDATOR_EMPTY": {
+        "TITLE": "Écritures sans validateur",
+        "OPERATION": "La colonne {{sourceColumn}} de ces écritures est vide dans l’export.",
+        "ACTION": "Vérifiez la validation de ces écritures dans l’outil comptable."
+      },
+      "SAME_OPERATOR": {
+        "TITLE": "Écritures validées par leur opérateur",
+        "OPERATION": "{{sourceColumn}} et {{keyColumn}} portent le même identifiant dans l’export.",
+        "ACTION": "Vérifiez ces écritures : le contrôle des quatre yeux n’est pas respecté."
+      },
+      "PROCESSING_RULE": {
+        "PCI_566": {
+          "TITLE": "Comptes 566 sans valeur par défaut",
+          "OPERATION": "Règle du traitement : un compte 566 n’a pas de valeur par défaut pour {{column}}.",
+          "ACTION": "Renseignez {{sourceColumn}} pour ces comptes dans {{source}}, puis relancez."
+        },
+        "PCI_NOT_NUMERIC": {
+          "TITLE": "Comptes qui ne commencent pas par un chiffre",
+          "OPERATION": "Règle du traitement : la classification par défaut se lit dans le premier chiffre du compte.",
+          "ACTION": "Renseignez {{sourceColumn}} pour ces comptes dans {{source}}, puis relancez."
+        },
+        "IFT_OUTSTANDING": {
+          "TITLE": "Comptes IFT En-cours/Emprunt à qualifier",
+          "OPERATION": "Règle du traitement : un compte dont le libellé contient « IFT » et « En-cours/Emprunt » doit porter une cause d’exception.",
+          "ACTION": "Renseignez {{sourceColumn}} pour ces comptes dans {{source}}, puis relancez."
+        },
+        "OTHER": {
+          "TITLE": "Règle du traitement",
+          "OPERATION": "Une règle du traitement laisse {{column}} sans valeur pour ces écritures.",
+          "ACTION": "Renseignez {{sourceColumn}} pour ces valeurs dans {{source}}, puis relancez."
+        }
+      }
+    },
     "FUSED": {
       "HALT_TITLE": "Arrêtée à l’enrichissement",
       "HALT_TEXT": "Les contrôles de cohérence signalent {{ko}} KO sur {{rows}} écritures enrichies. La catégorisation n’a pas démarré.",
