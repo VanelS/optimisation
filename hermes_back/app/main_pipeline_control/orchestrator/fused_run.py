@@ -8,13 +8,18 @@ l'enrichissement est archivée et la catégorisation tourne dessus, sans changem
 Ce module porte la logique ; `runner.py` et les routes ne font que l'appeler.
 """
 
+import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from app.core import control_store
+from app.core.utils_hash import sha256_file
 from app.main_pipeline_control.graph.builder import InvalidDefinitionError, validate_static
+from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
+from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION_CONTROL_ID
 
 #: Source que l'enrichissement fournit au contrôle, fichier qu'il écrit (`nodes._write_od_outputs`) et lecture de ce
 #: fichier : celle du dépôt manuel de la synthèse.
@@ -23,6 +28,9 @@ SYNTHESIS_FILE = "synthese_od.csv"
 SYNTHESIS_READ = {"mode": "csv", "separator": ";", "encoding": "utf-8-sig", "resolution": None, "cell_range": None}
 PHASE_ENRICHMENT = "enrichment"
 PHASE_CATEGORIZATION = "categorization"
+#: Copies des sources propres au contrôle (Q-1), figées au lancement dans le répertoire du run. Pas sous
+#: `execution_captures` : la réconciliation du démarrage y supprime tout dossier qu'aucun manifeste ne référence.
+FROZEN_DIR = "frozen_inputs"
 #: Étapes d'un run fusionné, dans l'ordre : chaque phase et, sous elle, les quatre nœuds du graphe. Chaque phase
 #: s'exécute avec un rapporteur de progression préfixé (`ProgressReporter.scope`). Libellés provisoires.
 STEPS: tuple[tuple[str, str], ...] = (
@@ -100,6 +108,8 @@ def plan(controls_root: Path, params: ControlParams, sources: dict[str, str], *,
     La version d'enrichissement est celle demandée, sinon celle du bloc, sinon le champion. Tout refus est une
     `FusedRunError` : rien n'est lancé.
     """
+    if params.control_id != CATEGORIZATION_CONTROL_ID:
+        raise FusedRunError(f"Seul le contrôle {CATEGORIZATION_CONTROL_ID} peut porter un enrichissement ({params.control_id}).")
     version = _enrichment_version(controls_root, params, enrichment_version)
     enrichment = version.params
     _disjoint(params, enrichment)
@@ -122,3 +132,137 @@ def plan(controls_root: Path, params: ControlParams, sources: dict[str, str], *,
         enrichment_sources={name: path for name, path in sources.items() if name in enrichment.source_names},
         own_sources={name: path for name, path in sources.items() if name in own_names},
     )
+
+
+# --- lancement ---------------------------------------------------------------------------------------------------------
+
+
+def check_files(confined: Mapping[str, str]) -> None:
+    """Refuse le lancement si un fichier source manque : avant toute copie et toute ligne en base."""
+    missing = sorted(name for name, path in confined.items() if not Path(path).is_file())
+    if missing:
+        raise FusedRunError(f"Fichiers sources introuvables : {missing}.")
+
+
+def freeze_own_sources(plan: FusedPlan, confined: Mapping[str, str], run_dir: Path) -> dict[str, dict[str, str]]:
+    """Fige les sources propres au contrôle : copie sous `run_dir/frozen_inputs/<source>/`, nom d'origine et empreinte.
+
+    Un fichier remplacé pendant l'enrichissement n'a alors aucun effet sur la catégorisation.
+    """
+    frozen: dict[str, dict[str, str]] = {}
+    for name in plan.own_sources:
+        source = Path(confined[name])
+        destination = run_dir / FROZEN_DIR / name / source.name
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=False)
+            shutil.copyfile(source, destination)
+        except OSError as error:
+            discard_frozen(run_dir)
+            raise FusedRunError(f"Source {name} illisible ({source.name}) : {type(error).__name__}.") from None
+        frozen[name] = {"path": str(destination), "original_reference": source.name, "sha256": sha256_file(destination)}
+    return frozen
+
+
+def discard_frozen(run_dir: Path) -> None:
+    """Retire les copies figées d'un lancement qui n'a pas abouti, et le répertoire du run s'il est vide."""
+    shutil.rmtree(run_dir / FROZEN_DIR, ignore_errors=True)
+    try:
+        run_dir.rmdir()
+    except OSError:
+        pass
+
+
+def launch_state(
+    plan: FusedPlan,
+    frozen: dict[str, dict[str, str]],
+    *,
+    definition_path: Path,
+    deviations: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Bloc `transform_metrics.fusion` écrit à la création du run.
+
+    `launch` porte ce que la capture différée et la reprise rejouent à l'identique (paramètres préparés, définition,
+    écarts) : ces données ne sortent pas par l'API (`public_metrics`).
+    """
+    return {
+        "enrichment_control_id": plan.enrichment.control_id,
+        "enrichment_version": plan.enrichment.version,
+        "phase": PHASE_ENRICHMENT,
+        "frozen_sources": frozen,
+        "launch": {
+            "run_params": plan.params.model_dump(mode="json"),
+            "definition_path": str(definition_path),
+            "deviations": list(deviations or []),
+        },
+    }
+
+
+# --- phase 1 -----------------------------------------------------------------------------------------------------------
+
+
+def state(execution: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Bloc `fusion` d'une ligne d'exécution, ou None si le run n'est pas fusionné."""
+    fusion = ((execution or {}).get("transform_metrics") or {}).get("fusion")
+    return fusion if isinstance(fusion, dict) and fusion else None
+
+
+def enrichment_pending(execution: Mapping[str, Any] | None) -> bool:
+    """Vrai si la phase d'enrichissement de ce run reste à exécuter."""
+    fusion = state(execution)
+    if fusion is None or fusion.get("phase") != PHASE_ENRICHMENT:
+        return False
+    return not ((execution or {}).get("transform_metrics") or {}).get(PHASE_ENRICHMENT)
+
+
+def enrichment_run(controls_root: Path, fusion: Mapping[str, Any], sources: Mapping[str, str]) -> tuple[ControlParams, dict[str, str]]:
+    """Définition d'enrichissement à la version figée au lancement, et celles des sources du run qui lui reviennent."""
+    reference = f"{fusion['enrichment_control_id']}@{fusion['enrichment_version']}"
+    try:
+        enrichment = control_store.read_control(controls_root, reference).params
+    except (control_store.ControlNotFoundError, ValueError) as error:
+        raise FusedRunError(f"Définition d'enrichissement introuvable ou invalide ({reference}) : {error}") from None
+    return enrichment, {name: path for name, path in sources.items() if name in enrichment.source_names}
+
+
+def enrichment_result(final: ControlState, enrichment: ControlParams, run_dir: Path, *, duration_s: float) -> dict[str, Any]:
+    """Résultat de la phase 1, écrit dans `transform_metrics.enrichment` : il décide de la porte et sert la reprise."""
+    synthesis = run_dir / SYNTHESIS_FILE
+    if not synthesis.is_file():
+        raise FusedRunError(f"L'enrichissement {enrichment.control_id} n'a pas écrit {SYNTHESIS_FILE}.")
+    counts = {str(status): int(count) for status, count in (final.get("status_counts") or {}).items()}
+    return {
+        "control_id": enrichment.control_id,
+        "control_version": enrichment.version,
+        "status_counts": counts,
+        "n_rows": sum(counts.values()),
+        "rules": [rule.model_dump(mode="json") for rule in enrichment.process_control.rules],
+        "processed_path": str(final.get("processed_path") or ""),
+        "source_shas": dict(final.get("source_shas") or {}),
+        "synthesis_sha256": sha256_file(synthesis),
+        "transform_metrics": dict(final.get("transform_metrics") or {}),
+        "duration_s": round(duration_s, 3),
+    }
+
+
+def blocked(result: Mapping[str, Any]) -> bool:
+    """La porte : l'enrichissement a des KO de cohérence. Les statuts `pending` ne bloquent pas."""
+    return int((result.get("status_counts") or {}).get("ko") or 0) > 0
+
+
+# --- ce que l'API montre -----------------------------------------------------------------------------------------------
+
+
+def public_metrics(metrics: Mapping[str, Any]) -> dict[str, Any]:
+    """Métriques d'un run telles que l'API les rend : ni chemin de fichier ni données de lancement."""
+    public = dict(metrics)
+    fusion = metrics.get("fusion")
+    if isinstance(fusion, dict):
+        public["fusion"] = {key: value for key, value in fusion.items() if key not in ("launch", "frozen_sources")}
+        public["fusion"]["frozen_sources"] = {
+            name: {key: entry[key] for key in ("original_reference", "sha256") if key in entry}
+            for name, entry in (fusion.get("frozen_sources") or {}).items()
+        }
+    enrichment = metrics.get(PHASE_ENRICHMENT)
+    if isinstance(enrichment, dict):
+        public[PHASE_ENRICHMENT] = {key: value for key, value in enrichment.items() if key != "processed_path"}
+    return public

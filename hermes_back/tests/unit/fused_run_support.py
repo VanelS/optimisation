@@ -6,10 +6,28 @@ Module d'appui partagé par les tests `test_fused_run_*` : il ne contient aucun 
 from pathlib import Path
 from typing import Any
 
-from app.core import control_store
+import pandas as pd
+import pytest
+
+from app import config
+from app.core import control_store, repository
+from app.core.migrations.runner import run_migrations
+from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+from app.main_pipeline_control.step2_data_transformation.transform import registry
 
 CATEGORIZATION = "manual_entries_categorization"
 OD = "od_data_generation"
+#: Enrichissement de test : recopie la source et rend les deux artefacts que l'action OD écrit en CSV.
+ENRICH = "fused_test.enrich@v1"
+ENTRIES = "Key;Department;PCI_Classification;Amount\nK1;FDI;Missing;10\nK2;FDI;Classified;20\nK3;OPS;Classified;30\n"
+Q1 = "Key;Macro_Category\nK1;Fees\n"
+
+if ENRICH not in registry._REGISTRY:
+
+    @registry.register("fused_test.enrich", version="v1")
+    def _enrich(sources: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, dict[str, Any]]:
+        frame = sources["entries_od"].copy()
+        return frame, {"artifacts": {"full_data": frame.copy(), "synthese_od": frame.copy()}}
 
 
 def enrichment_definition(*, transform_ref: str = "passthrough.copy@v1", rule_status: str = "ko") -> dict[str, Any]:
@@ -62,3 +80,54 @@ def save_controls(controls_root: Path, **definitions: dict[str, Any]) -> None:
     """Enregistre chaque définition comme nouvelle version champion de son contrôle."""
     for definition in definitions.values():
         control_store.save_version(controls_root, definition["control_id"], definition)
+
+
+def make_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **definitions: dict[str, Any]) -> dict[str, Path]:
+    """Dossier de données, base, contrôles et fichiers d'entrée d'un run fusionné de test."""
+    untracked = tmp_path / "untracked"
+    monkeypatch.setenv("UNTRACKED_DIR", str(untracked))
+    monkeypatch.setattr(config, "get_untracked_dir", lambda: untracked)
+    controls = tmp_path / "controls"
+    save_controls(
+        controls,
+        **{"enrichment": enrichment_definition(transform_ref=ENRICH), "categorization": categorization_definition(), **definitions},
+    )
+    db_path = tmp_path / "hermes.db"
+    run_migrations(db_path)
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    (inputs / "entries.csv").write_text(ENTRIES, encoding="utf-8")
+    (inputs / "q1.csv").write_text(Q1, encoding="utf-8")
+    return {"db": db_path, "controls": controls, "inputs": inputs, "untracked": untracked}
+
+
+FUSED_SOURCES = {"entries_od": "entries.csv", "synthese_od_q1": "q1.csv"}
+
+
+def launch(workspace: dict[str, Path], *, sources: dict[str, str] | None = None, run: bool = True, **options: Any) -> dict[str, Any]:
+    """Lance le contrôle fusionné et rend sa ligne d'exécution. `run=False` : le worker ne s'exécute pas (ligne `queued`)."""
+    runner = ExecutionRunner(db_path=workspace["db"], controls_root=workspace["controls"], isolation="thread")
+    if not run:
+        runner._run = lambda *args, **kwargs: None  # type: ignore[method-assign]
+    try:
+        submitted = runner.submit(
+            CATEGORIZATION, dict(FUSED_SOURCES if sources is None else sources), inputs_root=workspace["inputs"], **options
+        )
+        runner.wait(submitted.run_id, timeout=120)
+    finally:
+        runner.shutdown(wait=True)
+    return repository.get_execution(workspace["db"], submitted.run_id) or {}
+
+
+def steps(workspace: dict[str, Path], run_id: str) -> dict[str, str]:
+    return {step["step_key"]: step["status"] for step in repository.list_steps(workspace["db"], run_id)}
+
+
+def history(workspace: dict[str, Path], run_id: str) -> list[tuple[str, str]]:
+    """(type d'action, résultat) des événements d'historique du run, du plus ancien au plus récent."""
+    from app.core.database import get_connection
+
+    rows = get_connection(workspace["db"]).execute(
+        "SELECT action_type, result FROM history_events WHERE run_id = ? ORDER BY occurred_at, rowid", (run_id,)
+    )
+    return [(row["action_type"], row["result"]) for row in rows]

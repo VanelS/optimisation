@@ -107,3 +107,10 @@ def test_launch_sources_merge_both_definitions_without_the_synthesis(controls: P
     assert list(sources) == ["entries_od", "synthese_od_q1", "mapping_categorization"]
     assert sources["entries_od"].required is True
     assert sources["synthese_od_q1"].required is False
+
+
+def test_only_the_categorization_control_can_be_fused(controls: Path):
+    other = _params(controls).model_copy(update={"control_id": "section_setting"})
+
+    with pytest.raises(fused_run.FusedRunError, match="manual_entries_categorization"):
+        fused_run.plan(controls, other, {"entries_od": "entries.csv"})

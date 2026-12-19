@@ -170,6 +170,7 @@ def create_execution(
     author_label: str | None = None,
     occurrence_id: int | None = None,
     execution_manifest: dict[str, Any] | None = None,
+    run_metrics: dict[str, Any] | None = None,
 ) -> str:
     """Insère l'exécution en `queued`, AVANT de la soumettre au pool.
     L'ordre compte : soumettre puis insérer laisse une fenêtre où le worker écrit
@@ -177,6 +178,7 @@ def create_execution(
     l'exécution devient invisible jusqu'à sa fin.
     `control_date` est la date MÉTIER du contrôle (ex. fin de mois), distincte de
     `started_at` qui est l'horodatage technique d'exécution.
+    `run_metrics` : métriques posées dès la création, dans la même transaction (bloc `fusion` d'un run fusionné).
     """
     database.initialize_raw_db(path)
     if rerun_key and not all((rerun_owner, rerun_request_fingerprint, rerun_fingerprint, parent_run_id)):
@@ -223,6 +225,11 @@ def create_execution(
                         json.dumps({name: entry["sha256"] for name, entry in execution_manifest.get("inputs", {}).items()}),
                         run_id,
                     ),
+                )
+            if run_metrics is not None:
+                conn.execute(
+                    "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+                    (_dump_metrics(run_metrics), run_id),
                 )
             conn.execute(
                 """

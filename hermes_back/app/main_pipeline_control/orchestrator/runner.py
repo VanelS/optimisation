@@ -47,6 +47,7 @@ from app.main_pipeline_control.graph.execute import _next_node, execute_control
 from app.main_pipeline_control.graph.nodes import NodeFailureError
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams
+from app.main_pipeline_control.orchestrator import fused_run
 from app.services.audit_publication import AuditPublicationError, publish_audit
 from app.services.audit_runtime import AuditRuntime, RuntimeSource
 from app.services.audit_settings import AuditResourceLimits, AuditSettingsError, audit_capture_eligible, load_audit_flag
@@ -339,11 +340,17 @@ class ExecutionRunner:
             raise RerunPreflightChangedError("historical definition changed after validation; refresh preparation")
         logger.debug("[submit] Params extraits : {}", params)
         params, sources = prepare_execution_params(params, sources, rules_source=rules_source, choice_origin=choice_origin)
-        check_sources(params, sources)
+        # Run fusionné (bloc `enrichment`, synthèse non fournie) : `plan` valide les sources et les deux définitions.
+        fused = fused_run.plan(self.controls_root, params, sources) if fused_run.is_fused(params, sources) else None
+        if fused is None:
+            check_sources(params, sources)
         logger.debug("[submit] ✅ check_sources OK")
         confined = confine_sources(sources, inputs_root)
         logger.debug("[submit] ✅ confine_sources OK — sources confinées : {}", confined)
-        validate_static(params)
+        if fused is None:
+            validate_static(params)
+        else:
+            fused_run.check_files(confined)
         if expected_source_shas is not None:
             actual_shas = {name: sha256_file(Path(path)) for name, path in confined.items()}
             if actual_shas != expected_source_shas:
@@ -352,7 +359,18 @@ class ExecutionRunner:
         identifier = run_id or str(ULID())
         logger.debug("[submit] Identifiant d'exécution généré : {}", identifier)
         capture = None
-        if params.control_id == CATEGORIZATION_CONTROL_ID:
+        fusion: dict[str, Any] | None = None
+        fused_dir: Path | None = None
+        if fused is not None:
+            # Aucune capture au lancement : la synthèse n'existe pas encore. Les sources propres (Q-1) sont figées.
+            fused_dir = run_directory(config.get_untracked_dir(), params.control_id, identifier)
+            fusion = fused_run.launch_state(
+                fused,
+                fused_run.freeze_own_sources(fused, confined, fused_dir),
+                definition_path=definition_path or version.path,
+                deviations=deviations,
+            )
+        elif params.control_id == CATEGORIZATION_CONTROL_ID:
             parent = repository.get_execution(self.db_path, parent_run_id) if parent_run_id else None
             parent_manifest = ((parent or {}).get("transform_metrics") or {}).get("execution_manifest") or {}
             original_references = {
@@ -396,14 +414,19 @@ class ExecutionRunner:
                 author_label=launched_by,
                 occurrence_id=occurrence_id,
                 execution_manifest=capture.manifest if capture else None,
+                run_metrics={"fusion": fusion} if fusion is not None else None,
             )
         except BaseException:
             if capture:
                 discard_execution_capture(capture)
+            if fused_dir is not None:
+                fused_run.discard_frozen(fused_dir)
             raise
         if reserved_id != identifier:
             if capture:
                 discard_execution_capture(capture)
+            if fused_dir is not None:
+                fused_run.discard_frozen(fused_dir)
             existing = repository.get_execution(self.db_path, reserved_id)
             if existing["submission_error"]:
                 raise PoolSubmissionError(reserved_id)
@@ -799,6 +822,10 @@ class ExecutionRunner:
         audit_slot = False
         audit_suppressed = None
         try:
+            # ── Run fusionné : phase d'enrichissement, puis porte ─────────────
+            halted = self._enrichment_phase(sources, run_id, control_date, started, phases)
+            if halted is not None:
+                return halted
             manifest = self._worker_manifest(params, run_id)
             if manifest is not None:
                 params, sources = load_captured_execution(manifest)
@@ -902,6 +929,69 @@ class ExecutionRunner:
                 self._audit_slots.release()
         logger.debug("[_run] ✅ Fin — control_id={} run_id={} durée totale={:.2f}s", params.control_id, run_id, time.monotonic() - started)
         return final
+    def _enrichment_phase(
+        self, sources: dict[str, str], run_id: str, control_date: str | None, started: float, phases: _PhaseClock
+    ) -> ControlState | None:
+        """Phase 1 d'un run fusionné : l'enrichissement tourne dans ce run, avec sa définition figée au lancement.
+
+        Rend l'état final de l'enrichissement si le run s'arrête là (KO de cohérence : statut `halted`). Rend None
+        s'il n'y a pas d'enrichissement à exécuter (run non fusionné, ou reprise) ou si le run continue. Le graphe
+        est celui de tout contrôle ; ses fichiers vont dans `runs/<contrôle d'enrichissement>/<run_id>/` et ses étapes
+        sous la clé `enrichment`.
+        """
+        execution = repository.get_execution(self.db_path, run_id)
+        fusion = fused_run.state(execution)
+        if fusion is None or not fused_run.enrichment_pending(execution):
+            return None
+        enrichment, enrichment_sources = fused_run.enrichment_run(self.controls_root, fusion, sources)
+        repository.mark_running(self.db_path, run_id)
+        reporter = progress.current()
+        reporter.plan(fused_run.STEPS)
+        reporter.start(fused_run.PHASE_ENRICHMENT)
+        reporter.scope(fused_run.PHASE_ENRICHMENT)
+        reporter.start(next(iter(progress.NODE_LABELS)))
+        self._record_history_transition(run_id, "running", "Exécution démarrée", system=True)
+        agent = (
+            build_graph()
+            .compile()
+            .with_config(
+                {
+                    "configurable": {
+                        "params": enrichment,
+                        "execution_manifest": None,
+                        "execution_db_path": self.db_path,
+                        "audit_context": None,
+                    }
+                }
+            )
+        )
+        state = initial_state(enrichment, enrichment_sources, run_id=run_id, control_date=control_date)
+
+        def on_node_completed(done: str, following: str | None, _state: ControlState) -> None:
+            # Les chemins de cette phase restent hors de la ligne d'exécution : elle portera ceux de la catégorisation.
+            phases.mark(f"{fused_run.PHASE_ENRICHMENT}/{done}")
+            reporter.finish(done)
+            if following:
+                repository.mark_node(self.db_path, run_id, following)
+                reporter.start(following)
+
+        final = execute_control(agent, state, enrichment, mode="api", on_node_completed=on_node_completed)
+        reporter.scope(None)
+        reporter.finish(fused_run.PHASE_ENRICHMENT)
+        result = fused_run.enrichment_result(
+            final,
+            enrichment,
+            run_directory(config.get_untracked_dir(), enrichment.control_id, run_id),
+            duration_s=time.monotonic() - started,
+        )
+        repository.set_run_metrics(self.db_path, run_id, {fused_run.PHASE_ENRICHMENT: result})
+        if not fused_run.blocked(result):
+            return None
+        repository.mark_halted(self.db_path, run_id, duration_s=time.monotonic() - started, node_durations=phases.durations())
+        self._record_history_transition(run_id, "halted", "Exécution arrêtée : enrichissement incomplet", system=True)
+        logger.info("exécution {} arrêtée à l'enrichissement : {}", run_id, result["status_counts"])
+        return final
+
     def _on_node(self, run_id: str, done: str, following: str | None, state: ControlState) -> None:
         """Met à jour le nœud courant et stocke les chemins d'artefacts pour l'audit."""
         reporter = progress.current()
@@ -943,9 +1033,13 @@ class ExecutionRunner:
         report = None
         try:
             execution = repository.get_execution(self.db_path, run_id)
-            if execution and execution["control_id"] == "od_data_generation":
+            # Un run fusionné qui échoue pendant son enrichissement garde le rapport d'échec de l'OD.
+            failed_control = execution["control_id"] if execution else None
+            if fused_run.enrichment_pending(execution):
+                failed_control = (fused_run.state(execution) or {}).get("enrichment_control_id")
+            if failed_control == "od_data_generation":
                 from app.core.issue_explainer import build_failure_report
-                report = build_failure_report(error, run_id=run_id, control_id=execution["control_id"])
+                report = build_failure_report(error, run_id=run_id, control_id=failed_control)
         except Exception:
             logging.getLogger(__name__).exception(
                 "OD failure_report indisponible",
