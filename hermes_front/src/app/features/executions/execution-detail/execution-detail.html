@@ -261,9 +261,17 @@
               <span class="chip chip-ko">{{ r.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
               <hermes-icon name="chevron-right" [size]="14" />
             </button>
+            @if (originsByRule().get(r.rule_name); as origins) {
+              <hermes-anomaly-origins [origins]="origins" [moreHref]="originsHref()" />
+            }
           </li>
         }
       </ul>
+      @if (originsHref(); as href) {
+        <a class="origins-file small" [href]="href" download>
+          <hermes-icon name="download" [size]="14" />{{ 'EXECUTIONS.ORIGINS.DOWNLOAD' | translate }}
+        </a>
+      }
     </ng-template>
 
     @if (succeeded()) {

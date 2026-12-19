@@ -325,6 +325,22 @@ h3.phase-files {
 .more-rules {
   margin-top: var(--space-3);
 }
+/* A rule followed by the origins of its anomalies: the rule line closes the pair, not the button. */
+.top-rules li:has(hermes-anomaly-origins) {
+  border-bottom: 1px solid var(--border);
+}
+.top-rules li:has(hermes-anomaly-origins) .top-rule {
+  border-bottom: none;
+}
+.top-rules li:last-child {
+  border-bottom: none;
+}
+.origins-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
 .rows-mode {
   margin-bottom: var(--space-3);
 }

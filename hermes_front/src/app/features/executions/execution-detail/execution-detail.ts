@@ -41,6 +41,8 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
+import { ruleOrigins } from './anomaly-origins';
+import { AnomalyOrigins } from './anomaly-origins.component';
 import { FusedPhase, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
 import { FusedRunApi } from './fused-run-api';
 import { HaltCard } from './halt-card';
@@ -50,6 +52,8 @@ import { RunSource, RunSourcesApi, shortSha } from './run-sources-api';
 const POLL_MS = 2000;
 /** Rules shown in the synthesis, worst first. */
 const TOP_RULES = 5;
+/** Every value to fix, by source: written by the OD generation next to its synthesis when it has anomalies. */
+const ORIGINS_FILE = 'anomaly_origins.csv';
 const CATEGORIZATION = 'manual_entries_categorization';
 /** Failures the user repairs by correcting the mapping and relaunching from the control. */
 export const isMappingError = (error: string | null | undefined): boolean =>
@@ -91,6 +95,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     StatusBadgeComponent,
     EmptyStateComponent,
     NodeTimeline,
+    AnomalyOrigins,
     RowsGrid,
     DispositionPanel,
     RerunConfirmation,
@@ -174,6 +179,17 @@ export class ExecutionDetail {
     (this.halted() ? haltRules(this.exec(), this.rulesKo()) : this.rulesKo()).slice(0, TOP_RULES),
   );
   /** Excel and CSV in view; parquet, archives and the rest folded: the business does not use them. */
+  /** Where the anomalies of each listed rule come from (an OD run, or the enrichment of a halted fused run). */
+  protected readonly originsByRule = computed(() => {
+    const origins = this.topRules().map((rule) => [rule.rule_name, ruleOrigins(this.exec(), rule.columns)] as const);
+    return new Map(origins.filter(([, found]) => found.length > 0));
+  });
+  /** Link to the file that lists every value to fix, when the run wrote it. */
+  protected readonly originsHref = computed(() => {
+    const exec = this.exec();
+    const written = this.artifacts().data?.some((file) => file.name === ORIGINS_FILE);
+    return exec && written ? this.artifactHref(exec.run_id, ORIGINS_FILE, null) : null;
+  });
   protected readonly artifactGroups = computed(() => splitArtifacts(this.artifacts().data));
   protected readonly enrichmentGroups = computed(() => splitArtifacts(this.enrichmentArtifacts().data));
   /** Cause when the perimeter workbook, the only Excel of a categorization run, could not be written; null otherwise. */
