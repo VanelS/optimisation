@@ -113,6 +113,8 @@
                 <td class="results">
                   @if (e.status === 'failed') {
                     <a class="error-text" [routerLink]="['/executions', e.run_id]" [title]="e.error ?? ''">{{ e.error || ('EXECUTIONS.FAILED_NO_DETAIL' | translate) }}</a>
+                  } @else if (e.status === 'halted') {
+                    <a class="error-text" [routerLink]="['/executions', e.run_id]">{{ 'EXECUTIONS.HALTED_HINT' | translate: { count: (haltedKo(e) | hNumber) } }}</a>
                   } @else if (e.status === 'succeeded') {
                     <span class="chips">
                       <span class="chip chip-ok"><hermes-icon name="check-circle" [size]="12" />{{ 'STATUS.OK' | translate }}<span class="sep"></span>{{ e.n_ok | hNumber }}</span>

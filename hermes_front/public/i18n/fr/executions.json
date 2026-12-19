@@ -143,6 +143,7 @@
     "NEW_KO": "{{count}} nouveaux",
     "WAITING": "En attente d'un worker",
     "FAILED_NO_DETAIL": "L'exécution a échoué sans message d'erreur.",
+    "HALTED_HINT": "{{count}} KO de cohérence à l'enrichissement : à continuer ou à relancer",
     "RERUN": "Relancer",
     "RERUN_RUNNING": "Seules les exécutions terminées peuvent être relancées",
     "LOAD_MORE": "Charger plus",

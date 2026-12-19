@@ -25,13 +25,15 @@ import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
 import { StatusBadgeComponent } from '../../../shared/status-badge.component';
+import { fusedRun } from '../execution-detail/fused-run';
 import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 
-export const TERMINAL_STATUSES = new Set(['succeeded', 'failed']);
+/** `halted` (stopped at the enrichment, waiting for a decision) no longer changes by itself: terminal for the poll. */
+export const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'halted']);
 export const isTerminal = (status: string | null | undefined): boolean => TERMINAL_STATUSES.has(status ?? '');
 const LIMIT = 100;
 const POLL_MS = 2000;
-const STATUSES = ['succeeded', 'failed', 'running', 'queued'];
+const STATUSES = ['succeeded', 'failed', 'halted', 'running', 'queued'];
 
 /**
  * Applies a fresh first page to the loaded list: updated runs in place, new runs on top.
@@ -80,6 +82,8 @@ export class ExecutionsList implements OnInit {
 
   protected readonly statuses = STATUSES;
   protected readonly isTerminal = isTerminal;
+  /** Coherence KO that stopped a fused run at its enrichment. */
+  protected readonly haltedKo = (e: ExecutionSummary): number => fusedRun(e)?.koByStatus['ko'] ?? 0;
   protected readonly scoped = computed(() => !!this.scopedControlId());
 
   protected readonly controls = signal<ControlSummary[]>([]);

@@ -178,7 +178,8 @@ export interface EvidenceListResponse {
 }
 
 // ---------- Executions ----------
-export type ExecutionStatus = 'queued' | 'running' | 'succeeded' | 'failed' | string;
+/** `halted`: a fused run stopped at its enrichment, waiting for a decision (continue or rerun). */
+export type ExecutionStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'halted' | string;
 
 export interface ExecutionSummary {
   run_id: string;

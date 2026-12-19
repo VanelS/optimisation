@@ -1,0 +1,116 @@
+import { ExecutionDetail, StepProgress } from '../../../core/models';
+import { fusedRun, groupSteps } from './fused-run';
+
+const run = (status: string, transform_metrics: Record<string, unknown> | null): ExecutionDetail =>
+  ({ run_id: 'R1', control_id: 'manual_entries_categorization', status, transform_metrics }) as unknown as ExecutionDetail;
+
+const step = (step_key: string, status: string, ordinal: number, extra: Partial<StepProgress> = {}): StepProgress => ({
+  step_key,
+  parent_key: step_key.includes('/') ? step_key.slice(0, step_key.lastIndexOf('/')) : null,
+  ordinal,
+  label: step_key,
+  status,
+  done: 0,
+  ...extra,
+});
+
+describe('fusedRun', () => {
+  it('is null for a run that is not fused', () => {
+    expect(fusedRun(null)).toBeNull();
+    expect(fusedRun(run('succeeded', null))).toBeNull();
+    expect(fusedRun(run('succeeded', { fdi_rows: 2 }))).toBeNull();
+  });
+
+  it('reads a run halted at the enrichment, with its counts by status', () => {
+    const view = fusedRun(
+      run('halted', {
+        fusion: { phase: 'enrichment', enrichment_control_id: 'od_data_generation', enrichment_version: 'v003' },
+        enrichment: { status_counts: { ok: 2, ko: 150, pending: 4 }, n_rows: 156 },
+      }),
+    );
+
+    expect(view).toEqual({
+      phase: 'enrichment',
+      halted: true,
+      koByStatus: { ok: 2, ko: 150, pending: 4 },
+      rows: 156,
+      accepted: null,
+    });
+  });
+
+  it('reads who accepted the gaps of a resumed run', () => {
+    const view = fusedRun(
+      run('succeeded', {
+        fusion: { phase: 'categorization', accepted: { by: 'sub:u1', by_name: 'Ada', at: '2026-12-19T10:00:00+00:00', ko: 150 } },
+        enrichment: { status_counts: { ko: 150 }, n_rows: 150 },
+      }),
+    );
+
+    expect(view?.phase).toBe('categorization');
+    expect(view?.halted).toBe(false);
+    expect(view?.accepted).toEqual({ byName: 'Ada', at: '2026-12-19T10:00:00+00:00', ko: 150 });
+  });
+
+  it('falls back on the author id, and tolerates a run whose enrichment has not finished', () => {
+    const resumed = fusedRun(run('running', { fusion: { phase: 'enrichment', accepted: { by: 'sub:u1', by_name: null, at: null, ko: 3 } } }));
+    const starting = fusedRun(run('running', { fusion: { phase: 'enrichment' } }));
+
+    expect(resumed?.accepted).toEqual({ byName: 'sub:u1', at: null, ko: 3 });
+    expect(starting).toEqual({ phase: 'enrichment', halted: false, koByStatus: {}, rows: null, accepted: null });
+  });
+});
+
+describe('groupSteps', () => {
+  const steps = [
+    step('enrichment', 'done', 0, { label: 'Enrichissement' }),
+    step('enrichment/data_ingestion', 'done', 1),
+    step('enrichment/process_control', 'done', 3),
+    step('categorization', 'running', 5, { label: 'Catégorisation' }),
+    step('categorization/data_ingestion', 'done', 6),
+    step('categorization/data_transformation', 'running', 7, { done: 50, total: 200 }),
+    step('categorization/data_transformation/rules_pass1', 'running', 24, { done: 10, total: 40 }),
+    step('categorization/process_control', 'pending', 8),
+  ];
+
+  it('makes one group per root step, children in order under it', () => {
+    const groups = groupSteps(steps);
+
+    expect(groups.map((g) => [g.key, g.label])).toEqual([
+      ['enrichment', 'Enrichissement'],
+      ['categorization', 'Catégorisation'],
+    ]);
+    expect(groups[0].children.map((s) => s.step_key)).toEqual(['enrichment/data_ingestion', 'enrichment/process_control']);
+    expect(groups[1].children.map((s) => [s.step_key, s.depth])).toEqual([
+      ['categorization/data_ingestion', 1],
+      ['categorization/data_transformation', 1],
+      ['categorization/data_transformation/rules_pass1', 2],
+      ['categorization/process_control', 1],
+    ]);
+  });
+
+  it('computes the progress of a step that has a total', () => {
+    const [, categorization] = groupSteps(steps);
+
+    expect(categorization.children.map((s) => s.pct)).toEqual([null, 25, 25, null]);
+  });
+
+  it('gives each group the status of its root step, and of its children when the root has none', () => {
+    expect(groupSteps(steps).map((g) => g.status)).toEqual(['done', 'running']);
+    const orphans = groupSteps([step('a/x', 'done', 0), step('a/y', 'failed', 1), step('b/x', 'done', 2), step('b/y', 'pending', 3)]);
+    expect(orphans.map((g) => [g.key, g.status])).toEqual([
+      ['a', 'failed'],
+      ['b', 'pending'],
+    ]);
+    expect(groupSteps([step('c/x', 'done', 0), step('c/y', 'running', 1)])[0].status).toBe('running');
+    expect(groupSteps([step('d/x', 'done', 0), step('d/y', 'done', 1)])[0].status).toBe('done');
+  });
+
+  it('keeps the four plain nodes of a run that is not fused as four groups without children', () => {
+    const plain = groupSteps([step('data_ingestion', 'done', 0), step('data_transformation', 'running', 1)]);
+
+    expect(plain.map((g) => [g.key, g.children.length])).toEqual([
+      ['data_ingestion', 0],
+      ['data_transformation', 0],
+    ]);
+  });
+});

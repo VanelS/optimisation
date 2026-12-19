@@ -143,6 +143,7 @@
     "NEW_KO": "{{count}} new",
     "WAITING": "Waiting for a worker",
     "FAILED_NO_DETAIL": "The execution failed without an error message.",
+    "HALTED_HINT": "{{count}} coherence KO at the enrichment: continue or rerun",
     "RERUN": "Rerun",
     "RERUN_RUNNING": "Only finished executions can be rerun",
     "LOAD_MORE": "Load more",

@@ -47,6 +47,7 @@
     "OK": "OK",
     "KO": "KO",
     "FAILED": "Failed",
+    "HALTED": "Halted",
     "RUNNING": "Running",
     "QUEUED": "Queued",
     "PENDING": "Pending"
