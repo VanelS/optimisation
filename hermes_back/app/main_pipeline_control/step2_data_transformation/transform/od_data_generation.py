@@ -1,11 +1,14 @@
 """Reproduction déterministe du projet EasyMorph de génération des données OD."""
 from __future__ import annotations
+import logging
 import re
 from typing import Any
 import pandas as pd
 from rapidfuzz import fuzz
 from app.core.data_issues import MAX_CONCERNED_KEYS, DataIssue, IssueCode
+from app.main_pipeline_control.step2_data_transformation.transform import od_anomaly_origins
 from app.main_pipeline_control.step2_data_transformation.transform.registry import register
+_logger = logging.getLogger(__name__)
 MISSING = "Missing"
 REQUIRED_SOURCES = frozenset(
     {
@@ -735,6 +738,13 @@ def _controls(
                 .drop(columns="iup", errors="ignore")
             )
     return controls
+def _anomaly_origins(synthesis: pd.DataFrame, sources: dict[str, pd.DataFrame]) -> tuple[dict[str, Any], pd.DataFrame] | None:
+    """Origine des anomalies de la synthèse (résumé, table de détail). Une aide : son échec ne coûte pas le run."""
+    try:
+        return od_anomaly_origins.diagnose(synthesis, sources)
+    except Exception as error:  # noqa: BLE001 - le diagnostic ne doit jamais faire échouer la génération OD
+        _logger.warning("Origine des anomalies non calculée (%s: %s) : le run continue sans elle.", type(error).__name__, error)
+        return None
 @register("od_data_generation.build", version="v1")
 def build(
     sources: dict[str, pd.DataFrame],
@@ -844,7 +854,7 @@ def build(
         **{f"control_{name}": value for name, value in controls.items()},
     }
     control_counts = {name: len(data) for name, data in controls.items()}
-    return synthesis, {
+    metrics: dict[str, Any] = {
         "artifacts": artifacts,
         "control_counts": control_counts,
         "draft": any(control_counts.values()),
@@ -852,3 +862,10 @@ def build(
         "n_rows_synthese_od": len(synthesis),
         "synthesis_entity_filter": entities is not None,
     }
+    # D'où vient chaque anomalie : résumé dans les métriques, valeurs à corriger dans `anomaly_origins.csv`.
+    origins = _anomaly_origins(synthesis, sources)
+    if origins is not None:
+        metrics["anomaly_origins"], origin_values = origins
+        if not origin_values.empty:
+            artifacts["control_anomaly_origins"] = origin_values
+    return synthesis, metrics

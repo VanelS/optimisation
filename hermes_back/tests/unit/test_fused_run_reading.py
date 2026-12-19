@@ -90,6 +90,13 @@ def test_the_detail_exposes_fusion_and_enrichment(halted: SimpleNamespace):
 # --- lignes et règles par phase ----------------------------------------------------------------------------------------
 
 
+def test_the_rules_summary_gives_the_columns_each_rule_tests(halted: SimpleNamespace):
+    """Le lien entre un contrôle et l'origine de ses anomalies : les colonnes que sa règle teste."""
+    rules = executions.rules_summary(halted.run_id, halted.ctx, scope=None)
+
+    assert {rule.rule_name: rule.columns for rule in rules} == {"pci_missing": ["PCI_Classification"], "(sans règle)": []}
+
+
 def test_a_halted_run_reads_its_enrichment_rows_and_rules_by_default(halted: SimpleNamespace):
     page = executions.explore_rows(halted.run_id, halted.ctx, scope=None)
     rules = executions.rules_summary(halted.run_id, halted.ctx, scope=None)

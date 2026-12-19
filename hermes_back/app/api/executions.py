@@ -987,10 +987,22 @@ def rules_summary(run_id: str, ctx: Context, phase: Phase = None, scope: Scope =
                 expected_value=expected_value,
                 current_value=current_value,
                 description=rule_defs.get(name, {}).get("description") or None,
+                columns=_rule_columns(rule_defs.get(name, {})),
             )
         )
 
     return result
+
+
+def _rule_columns(rule_def: dict) -> list[str]:
+    """Colonnes testées par une règle (any_of / all_of / none_of), sans doublon, dans l'ordre de la définition."""
+    columns: list[str] = []
+    for mode in ("any_of", "all_of", "none_of"):
+        for condition in rule_def.get(mode) or []:
+            column = condition.get("column") if isinstance(condition, dict) else None
+            if isinstance(column, str) and column and column not in columns:
+                columns.append(column)
+    return columns
 
 
 def _most_common(values: list[str]) -> str | None:
