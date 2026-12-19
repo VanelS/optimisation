@@ -24,7 +24,8 @@ import { MockReply, MockRoute, fail, reply } from './mock-types';
  * 218 k-row runs page instantly. /categorization-evaluations/* belongs to mock-evaluations.ts.
  */
 
-const TERMINAL = new Set(['succeeded', 'failed']);
+// `halted`: a fused run stopped at its enrichment, waiting for a decision (continue or rerun).
+const TERMINAL = new Set(['succeeded', 'failed', 'halted']);
 const NODES = ['data_ingestion', 'data_transformation', 'process_control', 'action'] as const;
 const NODE_END = [0.15, 0.6, 0.85, 1]; // cumulative share of the run duration per node
 const CATEGORIZATION = 'manual_entries_categorization';
@@ -60,6 +61,8 @@ const ME_RULES = ['uncategorized_entry', 'low_confidence_ai', 'macro_mismatch_hi
 const OD_RULES = MOCK_OD_RULES.map((r) => r.name);
 /** Written descriptions travel in the rules summary, as Rule.description does in the real back. */
 const RULE_DESCRIPTIONS = new Map(MOCK_OD_RULES.map((r) => [r.name, r.description]));
+/** Columns each rule tests, as the rules summary of the back gives them: the link to the origins of its anomalies. */
+const RULE_COLUMNS = new Map(MOCK_OD_RULES.map((r) => [r.name, [...new Set([...(r.any_of ?? []), ...(r.all_of ?? [])].map((c) => c.column))]]));
 const GENERIC_RULES = ['check_amount', 'check_counterparty'];
 
 const DETAILS: Record<string, (i: number) => string> = {
@@ -79,17 +82,15 @@ const DETAILS: Record<string, (i: number) => string> = {
   low_confidence_ai: (i) => `AI confidence 0.${41 + (i % 30)} below threshold 0.75`,
   macro_mismatch_history: () => 'Macro differs from the Q1 history of the same account',
   missing_justification: () => 'Manual entry without justification',
-  section_not_treated: (i) => `Section SEC${4100 + (i % 60)}: Section_T_NT = ${['NT', 'Missing'][i % 2]}`,
-  pci_not_standard: (i) =>
+  section_non_referencee: (i) => `Section SEC${4100 + (i % 60)}: Section_T_NT = ${['NT', 'Missing'][i % 2]}`,
+  pci_manquant: (i) =>
     i % 3 === 0
       ? `Account ${6061000 + (i % 37) * 100}: PCI classification Missing`
       : `Account ${6061000 + (i % 37) * 100}: typology ${['TECHNICAL', 'DECLARATIVE'][i % 2]} instead of STANDARD`,
-  entry_type_missing: (i) => `No entry type for writing typology ${['AJ', 'RC', 'PR'][i % 3]}`,
-  department_missing: (i) => `Author U${String(20000 + (i % 400)).padStart(6, '0')} not found in the directory`,
-  bu_missing: (i) => `No BU3 / BU5 for section SEC${4100 + (i % 60)}`,
-  app_description_missing: (i) => `No description for application APP-${['GL', 'TRD', 'PAY', 'REC'][i % 4]}`,
-  operator_is_validator: (i) =>
-    i % 4 === 0 ? 'No validator recorded' : `Operator and validator are the same user (U${String(30000 + (i % 90)).padStart(6, '0')})`,
+  type_entree_manquant: (i) => `No entry type for writing typology ${['AJ', 'RC', 'PR'][i % 3]}`,
+  departement_manquant: (i) => `Operator u${String(20000 + (i % 400)).padStart(6, '0')} not found in the operator mapping`,
+  bu_manquante: (i) => `No BU3 / BU5 for section SEC${4100 + (i % 60)}`,
+  description_application_manquante: (i) => `No description for application APP-${['GL', 'TRD', 'PAY', 'REC'][i % 4]}`,
 };
 const EXPECTED: Record<string, string> = {
   service_incorrect: 'service_actual = service_expected',
@@ -97,10 +98,9 @@ const EXPECTED: Record<string, string> = {
   section_mgr_missing: 'section_mgr_actual is not empty',
   financing_tick_inconsistent: 'financing_tick matches section type',
   low_confidence_ai: 'confidence ≥ 0.75',
-  section_not_treated: 'Section_T_NT = T',
-  pci_not_standard: 'PCI classified, Account_Typology = STANDARD',
-  department_missing: 'author found in the directory',
-  operator_is_validator: 'Validator_ID ≠ Operator_ID',
+  section_non_referencee: 'Section_T_NT = T',
+  pci_manquant: 'PCI classified, Account_Typology = STANDARD',
+  departement_manquant: 'operator found in the mapping',
 };
 const SECTION_NAMES = [
   'Equity Derivatives Paris',
@@ -151,6 +151,121 @@ function identityOf(controlId: string, sec: number): { cols: string[]; values: R
 const findRun = (id: string) => MOCK_EXECUTIONS.find((e) => e.run_id === id);
 const notFound = (id: string) => fail(404, `Execution '${id}' not found`);
 
+// ---------------------------------------------------------------- fused runs (enrichment then categorization)
+
+const ENRICHMENT = 'od_data_generation';
+type Fusion = { phase: string; enrichment_control_id: string; enrichment_version: string; accepted?: Record<string, unknown> };
+const fusionOf = (run: ExecutionSummary): Fusion | null => (run.transform_metrics?.['fusion'] as Fusion | undefined) ?? null;
+const enrichmentCounts = (run: ExecutionSummary): Record<string, number> =>
+  ((run.transform_metrics?.['enrichment'] as { status_counts?: Record<string, number> } | undefined)?.status_counts ?? {});
+
+/**
+ * The run as the read routes see it for a phase (`fused_run.phase_view` of the back): by default the categorization
+ * when the run has reached it, else the enrichment. The enrichment view carries the enrichment control and counts.
+ */
+function phaseView(run: ExecutionSummary, phase: string | null): ExecutionSummary | MockReply {
+  const fusion = fusionOf(run);
+  if (!fusion) return phase ? fail(404, "Ce run n'a pas de phase : ce n'est pas un run fusionné.") : run;
+  const reached = fusion.phase === 'categorization';
+  const wanted = phase ?? (reached ? 'categorization' : 'enrichment');
+  if (wanted === 'categorization') return reached ? run : fail(404, "Ce run n'a pas atteint la catégorisation.");
+  if (wanted !== 'enrichment') return fail(404, `Phase inconnue : '${phase}'.`);
+  const { ok = 0, ko = 0, pending = 0 } = enrichmentCounts(run);
+  const judged = ok + ko + pending > 0;
+  return {
+    ...run,
+    control_id: fusion.enrichment_control_id,
+    control_version: fusion.enrichment_version,
+    // The enrichment has its judged rows as soon as it has finished, whatever became of the run.
+    status: judged ? 'succeeded' : run.status,
+    status_counts: { ok, ko, pending },
+    n_rows: ok + ko + pending,
+    n_ok: ok,
+    n_ko: ko,
+    n_pending: pending,
+  };
+}
+
+/** The run of `id` for the phase asked in the query, or the 404 to answer. */
+function readRun(id: string, phase: string | null): ExecutionSummary | MockReply {
+  const run = findRun(id);
+  return run ? phaseView(run, phase) : notFound(id);
+}
+
+const FUSED_STEPS: [string, string][] = [
+  ['enrichment', 'Enrichissement'],
+  ['enrichment/data_ingestion', 'Lecture des sources'],
+  ['enrichment/data_transformation', 'Enrichissement des écritures'],
+  ['enrichment/process_control', 'Contrôles de cohérence'],
+  ['enrichment/action', "Fichiers d'enrichissement"],
+  ['categorization', 'Catégorisation'],
+  ['categorization/data_ingestion', 'Lecture de la synthèse'],
+  ['categorization/data_transformation', 'Règles, Q-1, ML, IA'],
+  ['categorization/process_control', 'Contrôle'],
+  ['categorization/action', 'Restitution'],
+];
+
+/** The ten planned steps of a fused run, from how far each phase has gone (0 to 1). */
+function fusedSteps(run: ExecutionSummary, enrichment: number, categorization: number): StepProgress[] {
+  const started = run.started_at ?? null;
+  const steps: StepProgress[] = [];
+  const nodeStatus = (f: number, i: number): string => {
+    const start = i === 0 ? 0 : NODE_END[i - 1];
+    return f >= NODE_END[i] ? 'done' : f > start || (f === start && f > 0) ? 'running' : 'pending';
+  };
+  FUSED_STEPS.forEach(([key, label], ordinal) => {
+    const [phase, node] = key.split('/');
+    const f = phase === 'enrichment' ? enrichment : categorization;
+    const i = node ? NODES.indexOf(node as (typeof NODES)[number]) : -1;
+    const status = node ? nodeStatus(f, i) : f >= 1 ? 'done' : f > 0 ? 'running' : 'pending';
+    const rows = phase === 'enrichment' ? 4982 : 1728;
+    const counted = node === 'data_transformation';
+    steps.push({
+      step_key: key,
+      parent_key: node ? phase : null,
+      ordinal,
+      label,
+      status,
+      done: counted ? (status === 'done' ? rows : status === 'running' ? Math.round(rows * 0.4) : 0) : 0,
+      total: counted ? rows : null,
+      unit: counted ? 'lignes' : null,
+      started_at: status === 'pending' ? null : started,
+      updated_at: status === 'pending' ? null : started,
+      ended_at: status === 'done' ? started : null,
+      message: null,
+    });
+  });
+  const transformation = steps.find((s) => s.step_key === 'categorization/data_transformation')!;
+  if (transformation.status !== 'pending')
+    steps.push({
+      ...transformation,
+      step_key: 'categorization/data_transformation/rules_pass1',
+      parent_key: 'categorization/data_transformation',
+      ordinal: steps.length,
+      label: 'Règles, passe 1',
+    });
+  return steps;
+}
+
+/** POST /executions/{id}/continue: the categorization of a halted run starts despite its coherence KO, once. */
+function continueRun(id: string): MockReply | ExecutionSummary {
+  const run = findRun(id);
+  if (!run) return notFound(id);
+  const fusion = fusionOf(run);
+  if (!fusion || run.status !== 'halted') return fail(409, "Seul un run arrêté à l'enrichissement peut être repris.");
+  run.transform_metrics = {
+    ...run.transform_metrics,
+    fusion: {
+      ...fusion,
+      accepted: { by: MOCK_USER.sub ?? null, by_name: MOCK_USER.name ?? null, at: new Date().toISOString(), ko: enrichmentCounts(run)['ko'] ?? 0 },
+    },
+  };
+  run.status = 'queued';
+  run.ended_at = null;
+  simulate(id, 14000, finalCounts(1493, 204, 31, 204));
+  return run;
+}
+
 // ---------------------------------------------------------------- live progress
 
 interface Sim {
@@ -182,6 +297,18 @@ function tick(): void {
     run.duration_s = Math.round((f * sim.durationMs) / 1000);
     if (f >= 1) {
       const ended = new Date(Date.parse(run.started_at ?? new Date().toISOString()) + sim.durationMs);
+      const fusion = fusionOf(run);
+      if (fusion && !fusion.accepted && run.transform_metrics?.['halts']) {
+        // A fused run of the demo whose enrichment finds coherence KO: it stops there, waiting for a decision.
+        const metrics = { ...run.transform_metrics };
+        delete metrics['halts'];
+        Object.assign(run, { status: 'halted', current_node: null, ended_at: ended.toISOString(), transform_metrics: metrics });
+        const launched = MOCK_CONTROLS.find((c) => c.control_id === run.control_id);
+        if (launched?.last_execution?.run_id === id) launched.last_execution = { ...launched.last_execution, status: 'halted' };
+        SIMS.delete(id);
+        continue;
+      }
+      if (fusion) run.transform_metrics = { ...run.transform_metrics, fusion: { ...fusion, phase: 'categorization' } };
       Object.assign(run, sim.final, { status: 'succeeded', current_node: 'action', ended_at: ended.toISOString() });
       const control = MOCK_CONTROLS.find((c) => c.control_id === run.control_id);
       if (control?.last_execution?.run_id === id) control.last_execution = { ...control.last_execution, status: 'succeeded' };
@@ -303,6 +430,17 @@ function detailOf(run: ExecutionSummary): ExecutionDetail {
   const failedNode = run.status === 'failed' ? ((run.duration_s ?? 0) < 2 ? 0 : 1) : null;
   const f = sim ? fraction(sim) : run.status === 'succeeded' ? 1 : failedNode !== null ? NODE_END[failedNode] - 0.05 : 0;
   const terminal = TERMINAL.has(run.status);
+  const fusion = fusionOf(run);
+  // Fused run: how far each phase has gone. A resumed run only has its categorization left; a run that will halt
+  // only runs its enrichment; any other simulated run spends half its time in each phase.
+  let enriched = 0;
+  let categorized = 0;
+  if (run.status === 'succeeded') enriched = categorized = 1;
+  else if (run.status === 'halted') enriched = 1;
+  else if (sim && fusion?.accepted) [enriched, categorized] = [1, f];
+  else if (sim && run.transform_metrics?.['halts']) enriched = f;
+  else if (sim) [enriched, categorized] = [Math.min(1, f * 2), Math.max(0, f * 2 - 1)];
+  const steps = fusion ? fusedSteps(run, enriched, categorized) : stepsFor(run, f, failedNode);
   return {
     ...run,
     current_node: failedNode !== null ? NODES[failedNode] : sim ? NODES[nodeIndex(f)] : (run.current_node ?? null),
@@ -312,7 +450,7 @@ function detailOf(run: ExecutionSummary): ExecutionDetail {
       run.status === 'succeeded'
         ? [{ send_id: `SND-${run.run_id}`, status: 'skipped', sent_at: run.ended_at ?? null, recipient: null }]
         : [],
-    steps: stepsFor(run, f, failedNode),
+    steps,
     last_heartbeat_at: terminal ? (run.ended_at ?? null) : new Date().toISOString(),
     is_stalled: false,
     eta_s: sim ? Math.max(1, Math.round(((1 - f) * sim.durationMs) / 1000)) : null,
@@ -387,6 +525,7 @@ function rulesSummary(run: ExecutionSummary): RuleSummary[] {
       expected_value: EXPECTED[rule] ?? null,
       current_value: n_ko ? detailFor(rule, ri) : null,
       description: RULE_DESCRIPTIONS.get(rule) ?? null,
+      columns: RULE_COLUMNS.get(rule) ?? [],
     };
   });
 }
@@ -582,6 +721,8 @@ function artifactsOf(run: ExecutionSummary): ArtifactEntry[] {
       ? [
           { name: 'full_data.csv', path: 'full_data.csv', size: 90_000 + rows * 64, is_dir: false },
           { name: 'synthese_od.csv', path: 'synthese_od.csv', size: 60_000 + rows * 48, is_dir: false },
+          // Every value to fix, by source: written when the run has anomalies.
+          ...((run.n_ko ?? 0) > 0 ? [{ name: 'anomaly_origins.csv', path: 'anomaly_origins.csv', size: 4_812, is_dir: false }] : []),
         ]
       : run.control_id === CATEGORIZATION
         ? PERIMETERS_FAILED.has(run.run_id)
@@ -622,12 +763,18 @@ const IDEMPOTENCY = new Map<string, string>(); // key → new run id
 
 function rerunContext(run: ExecutionSummary): RerunContext {
   const control = MOCK_CONTROLS.find((c) => c.control_id === run.control_id);
-  const names = control?.source_names ?? Object.keys(run.sources);
+  const fused = !!fusionOf(run);
+  // A plain categorization read the synthesis and the mapping; a fused run, the sources of its launch.
+  const names =
+    run.control_id === CATEGORIZATION && !fused
+      ? ['synthese_od', MAPPING_SOURCE]
+      : (control?.source_names ?? Object.keys(run.sources)).filter((name) => !fused || name !== MAPPING_SOURCE);
   const month = (run.control_date ?? run.started_at ?? '2026-12').slice(0, 7);
-  const categorization = run.control_id === CATEGORIZATION;
+  // A fused run is rerun from the files of its launch, like any control: no replay of an archived capture.
+  const categorization = run.control_id === CATEGORIZATION && !fused;
   const sources: RerunSourceContext[] = names.map((name, i) => {
-    const required = !OPTIONAL_SOURCES.has(name);
-    const state: RerunSourceContext['state'] = categorization
+    const required = !OPTIONAL_SOURCES.has(name) && !(fused && control?.optional_source_names?.includes(name));
+    const state: RerunSourceContext['state'] = categorization || fused
       ? 'available'
       : name === 'excluded_sections'
         ? 'missing'
@@ -757,6 +904,15 @@ function submitRerun(parentId: string, body: RerunRequest) {
     ended_at: null,
     error: null,
     audit_available: false,
+    // A fused origin gives a fused run again; with other sources, the demo lets it go to the end.
+    ...(fusionOf(parent)
+      ? {
+          transform_metrics: {
+            fusion: { ...fusionOf(parent)!, phase: 'enrichment', accepted: undefined },
+            enrichment: { ...(parent.transform_metrics?.['enrichment'] as object), status_counts: { ok: 4982, ko: 0, pending: 0 }, n_rows: 4982 },
+          },
+        }
+      : {}),
   });
   IDEMPOTENCY.set(body.idempotency_key, runId);
   simulate(runId, 12000, finalCounts(ok, ko, pending, Math.round(ko * 0.04)));
@@ -941,7 +1097,9 @@ function manualEntryValues(sec: number, identity: Record<string, unknown>): Reco
 }
 
 function explorerEntries(run: ExecutionSummary): ExplorerEntry[] {
-  const cached = EXPLORER_CACHE.get(run.run_id);
+  // A fused run has two sets of rows, one per phase: the cache is keyed by the control the view carries.
+  const cacheKey = `${run.run_id}|${run.control_id}`;
+  const cached = EXPLORER_CACHE.get(cacheKey);
   if (cached) return cached;
   const rules = rulesOf(run.control_id);
   const entries: ExplorerEntry[] = [];
@@ -957,7 +1115,7 @@ function explorerEntries(run: ExecutionSummary): ExplorerEntry[] {
         values: run.control_id.includes('manual_entries') ? { ...base, ...manualEntryValues(sec, values) } : base,
       });
     }
-  EXPLORER_CACHE.set(run.run_id, entries);
+  EXPLORER_CACHE.set(cacheKey, entries);
   return entries;
 }
 
@@ -1086,6 +1244,16 @@ export const executionsMocks: MockRoute[] = [
   },
   {
     method: 'POST',
+    path: /^\/executions\/([^/]+)\/continue$/,
+    handle: ({ params: [id] }) => {
+      const run = continueRun(id);
+      return run instanceof MockReply
+        ? run
+        : reply(202, { run_id: run.run_id, control_id: run.control_id, control_version: run.control_version, status: 'queued', warnings: [] });
+    },
+  },
+  {
+    method: 'POST',
     path: /^\/executions\/([^/]+)\/perimeters$/,
     handle: ({ params: [id] }) => regeneratePerimeters(id),
   },
@@ -1100,9 +1268,9 @@ export const executionsMocks: MockRoute[] = [
   {
     method: 'GET',
     path: /^\/executions\/([^/]+)\/artifacts$/,
-    handle: ({ params: [id] }) => {
-      const run = findRun(id);
-      return run ? artifactsOf(run) : notFound(id);
+    handle: ({ params: [id], query }) => {
+      const run = readRun(id, query.get('phase'));
+      return run instanceof MockReply ? run : artifactsOf(run);
     },
   },
   {
@@ -1132,8 +1300,8 @@ export const executionsMocks: MockRoute[] = [
     method: 'GET',
     path: /^\/executions\/([^/]+)\/rows-explorer$/,
     handle: ({ params: [id], query }) => {
-      const run = findRun(id);
-      if (!run) return notFound(id);
+      const run = readRun(id, query.get('phase'));
+      if (run instanceof MockReply) return run;
       if (run.status !== 'succeeded') return fail(404, 'aucune ligne jugée pour ce run');
       const q = explorerQuery(run, query);
       if (q.error) return q.error;
@@ -1165,8 +1333,8 @@ export const executionsMocks: MockRoute[] = [
     method: 'GET',
     path: /^\/executions\/([^/]+)\/rows-explorer\/values$/,
     handle: ({ params: [id], query }) => {
-      const run = findRun(id);
-      if (!run) return notFound(id);
+      const run = readRun(id, query.get('phase'));
+      if (run instanceof MockReply) return run;
       const column = query.get('column') ?? '';
       const q = explorerQuery(run, query, column);
       if (q.error) return q.error;
@@ -1196,8 +1364,8 @@ export const executionsMocks: MockRoute[] = [
     method: 'GET',
     path: /^\/executions\/([^/]+)\/rows-explorer\/export$/,
     handle: ({ params: [id], query }) => {
-      const run = findRun(id);
-      if (!run) return notFound(id);
+      const run = readRun(id, query.get('phase'));
+      if (run instanceof MockReply) return run;
       const q = explorerQuery(run, query);
       if (q.error) return q.error;
       const selected = selectedColumns(q.columns!, query.get('columns'));
@@ -1217,9 +1385,10 @@ export const executionsMocks: MockRoute[] = [
   {
     method: 'POST',
     path: /^\/executions\/([^/]+)\/rows-explorer\/judge$/,
-    handle: ({ params: [id], body }) => {
-      const run = findRun(id);
-      if (!run) return notFound(id);
+    handle: ({ params: [id], query, body }) => {
+      const run = readRun(id, query.get('phase'));
+      if (run instanceof MockReply) return run;
+      if (run.control_id === ENRICHMENT && fusionOf(findRun(id)!)) return fail(409, "Les lignes d'enrichissement ne se jugent pas.");
       const b = (body ?? {}) as { status?: string | null; filters?: MockFilter[]; judgment?: string; reason?: string; author?: string; expected_count?: number };
       if (!['accepted', 'rejected', 'to_follow'].includes(String(b.judgment)) || !b.reason?.trim() || !b.author?.trim())
         return fail(422, 'judgment, reason and author are required');
@@ -1289,9 +1458,9 @@ export const executionsMocks: MockRoute[] = [
   {
     method: 'GET',
     path: /^\/executions\/([^/]+)\/rules-summary$/,
-    handle: ({ params: [id] }) => {
-      const run = findRun(id);
-      if (!run) return notFound(id);
+    handle: ({ params: [id], query }) => {
+      const run = readRun(id, query.get('phase'));
+      if (run instanceof MockReply) return run;
       return run.status === 'succeeded' ? rulesSummary(run) : fail(404, 'aucune ligne jugée pour ce run');
     },
   },

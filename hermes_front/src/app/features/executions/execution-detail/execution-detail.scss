@@ -46,6 +46,40 @@
   gap: 8px;
   margin: var(--space-4) 0 0;
 }
+/* Fused run: one block per phase (enrichment, categorization) inside the pipeline card, split by a hairline. */
+.phases {
+  display: flex;
+  flex-direction: column;
+}
+.phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+.phase:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.phase:last-child {
+  padding-bottom: 0;
+}
+.phase-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.phase .steps {
+  margin-top: var(--space-2);
+}
+/* Enrichment files of a fused run, under the files of its categorization. */
+.phase-files {
+  margin-top: var(--space-5);
+}
+h3.phase-files {
+  margin-bottom: var(--space-2);
+}
 .steps {
   list-style: none;
   margin: var(--space-5) 0 0;
@@ -269,6 +303,14 @@
 .top-rules li:last-child .top-rule {
   border-bottom: none;
 }
+.top-rule.no-meter {
+  grid-template-columns: minmax(0, 1fr) auto 14px;
+}
+/* The check heads the causes listed under it. */
+.top-rule .name {
+  color: var(--ink);
+  font-weight: 500;
+}
 .top-rule:hover {
   background: var(--violet-50);
 }
@@ -289,6 +331,36 @@
   color: var(--muted);
 }
 .more-rules {
+  margin-top: var(--space-3);
+}
+/* A rule followed by the origins of its anomalies: the rule line closes the pair, not the button. */
+.top-rules li:has(hermes-anomaly-origins) {
+  border-bottom: 1px solid var(--border);
+}
+.top-rules li:has(hermes-anomaly-origins) .top-rule {
+  border-bottom: none;
+}
+.top-rules li:last-child {
+  border-bottom: none;
+}
+/* The coherence checks of a halted run, under the two ways out, with the choice of listing their causes by file. */
+.halt-rules-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+.halt-rules {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.origins-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   margin-top: var(--space-3);
 }
 .rows-mode {

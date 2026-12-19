@@ -18,3 +18,29 @@ describe('nodeStates', () => {
     expect(nodeStates('queued', null)).toEqual(['pending', 'pending', 'pending', 'pending']);
   });
 });
+
+describe('NodeTimeline with its own items', () => {
+  it('draws the items it is given instead of the four pipeline nodes', async () => {
+    const { TestBed } = await import('@angular/core/testing');
+    const { provideTranslateService } = await import('@ngx-translate/core');
+    const { NodeTimeline } = await import('./node-timeline');
+    TestBed.configureTestingModule({ providers: [provideTranslateService()] });
+    const fixture = TestBed.createComponent(NodeTimeline);
+    fixture.componentRef.setInput('status', 'running');
+    fixture.componentRef.setInput('items', [
+      { key: 'enrichment/data_ingestion', state: 'done', label: 'Lecture des sources' },
+      { key: 'enrichment/process_control', state: 'current', label: 'Contrôles de cohérence' },
+      { key: 'enrichment/action', state: 'pending', label: 'Fichiers' },
+    ]);
+    await fixture.whenStable();
+
+    const nodes = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.node')];
+    expect(nodes.map((node) => node.querySelector('.label')?.textContent?.trim())).toEqual([
+      'Lecture des sources',
+      'Contrôles de cohérence',
+      'Fichiers',
+    ]);
+    expect(nodes.map((node) => node.className.replace('node', '').trim())).toEqual(['done', 'current', 'pending']);
+    expect(nodes[1].getAttribute('aria-current')).toBe('step');
+  });
+});

@@ -41,22 +41,22 @@ export interface MockJudgeRule {
 }
 
 /**
- * The seven checks of the real OD generation (od_data_generation.py, `_controls`, after EasyMorph Module 2),
- * on the columns it writes: "Missing" marks a lookup that failed.
+ * The six rules of the real definition (od_data_generation v002), on the columns the OD generation writes:
+ * "Missing" marks a lookup that failed. All of them stop a fused run (status `ko`).
  */
 export const MOCK_OD_RULES: MockJudgeRule[] = [
   {
-    name: 'section_not_treated',
+    name: 'section_non_referencee',
     status: 'ko',
     enabled: true,
-    all_of: [{ column: 'Section_T_NT', op: 'ne', value: 'T' }],
+    any_of: [{ column: 'Section_T_NT', op: 'ne', value: 'T' }],
     description: {
-      fr: 'Signale une écriture dont la section n’est pas marquée « T » (traitée) dans les périmètres, ou dont la section est introuvable (« Missing »).',
-      en: 'Flags an entry whose section is not marked "T" (treated) in the perimeters, or whose section cannot be found ("Missing").',
+      fr: 'Signale une écriture dont la section est introuvable dans les périmètres, ou n’y a pas de service (« Missing »).',
+      en: 'Flags an entry whose section cannot be found in the perimeters, or has no service there ("Missing").',
     },
   },
   {
-    name: 'pci_not_standard',
+    name: 'pci_manquant',
     status: 'ko',
     enabled: true,
     any_of: [
@@ -70,59 +70,160 @@ export const MOCK_OD_RULES: MockJudgeRule[] = [
     },
   },
   {
-    name: 'entry_type_missing',
+    name: 'type_entree_manquant',
     status: 'ko',
     enabled: true,
-    all_of: [{ column: 'Entry_Type', op: 'eq', value: 'Missing' }],
+    any_of: [{ column: 'Entry_Type', op: 'eq', value: 'Missing' }],
     description: {
-      fr: 'Signale une écriture dont le type (manuelle, automatique…) ne peut pas être déduit de sa typologie d’écriture.',
-      en: 'Flags an entry whose type (manual, automatic…) cannot be derived from its writing typology.',
+      fr: 'Signale une écriture dont le type (manuelle, automatique…) ne peut pas être déduit de son application comptable.',
+      en: 'Flags an entry whose type (manual, automatic…) cannot be derived from its accounting application.',
     },
   },
   {
-    name: 'department_missing',
+    name: 'departement_manquant',
     status: 'ko',
     enabled: true,
-    all_of: [{ column: 'Department', op: 'eq', value: 'Missing' }],
+    any_of: [{ column: 'Department', op: 'eq', value: 'Missing' }],
     description: {
-      fr: 'Signale une écriture dont l’auteur est introuvable dans l’annuaire : son département est donc inconnu.',
-      en: 'Flags an entry whose author is not found in the directory, so their department is unknown.',
+      fr: 'Signale une écriture manuelle dont l’opérateur est introuvable dans le mapping des opérateurs : son département est donc inconnu.',
+      en: 'Flags a manual entry whose operator is not found in the operator mapping, so their department is unknown.',
     },
   },
   {
-    name: 'bu_missing',
+    name: 'bu_manquante',
     status: 'ko',
     enabled: true,
-    all_of: [{ column: 'BU3_BU5_ShortName', op: 'eq', value: 'Missing' }],
+    any_of: [{ column: 'BU3_BU5_ShortName', op: 'eq', value: 'Missing' }],
     description: {
-      fr: 'Signale une écriture dont la section n’a pas de BU3 / BU5 (unité métier) dans les périmètres.',
-      en: 'Flags an entry whose section has no BU3 / BU5 business unit in the perimeters.',
+      fr: 'Signale une écriture dont la section n’a pas de BU agrégée : BU absente des périmètres ou du mapping des BU.',
+      en: 'Flags an entry whose section has no aggregated BU: BU missing from the perimeters or from the BU mapping.',
     },
   },
   {
-    name: 'app_description_missing',
+    name: 'description_application_manquante',
     status: 'ko',
     enabled: true,
-    all_of: [{ column: 'Management_Application_Description', op: 'eq', value: 'Missing' }],
+    any_of: [{ column: 'Management_Application_Description', op: 'eq', value: 'Missing' }],
     description: {
       fr: 'Signale une écriture dont l’application de gestion n’a pas de description dans le mapping des applications.',
       en: 'Flags an entry whose management application has no description in the application mapping.',
     },
   },
-  {
-    name: 'operator_is_validator',
-    status: 'ko',
-    enabled: true,
-    any_of: [
-      { column: 'Validator_ID', op: 'col_eq', other_column: 'Operator_ID' },
-      { column: 'Validator_ID', op: 'is_null' },
-    ],
-    description: {
-      fr: 'Signale une écriture validée par la personne qui l’a saisie, ou sans validateur : le principe des quatre yeux n’est pas respecté.',
-      en: 'Flags an entry validated by the person who entered it, or with no validator: the four-eyes principle is not met.',
-    },
-  },
 ];
+
+type MockOrigin = {
+  code: string;
+  rule?: string;
+  source: string;
+  source_column: string;
+  key_column: string;
+  n_rows: number;
+  n_values: number;
+  values: { value: string; n_rows: number; found?: string }[];
+};
+const origin = (
+  code: string,
+  source: string,
+  source_column: string,
+  key_column: string,
+  values: [string, number, string?][],
+  more: [number, number] = [0, 0],
+  rule?: string,
+): MockOrigin => ({
+  code,
+  ...(rule ? { rule } : {}),
+  source,
+  source_column,
+  key_column,
+  n_rows: values.reduce((sum, [, rows]) => sum + rows, 0) + more[1],
+  n_values: values.length + more[0],
+  values: values.map(([value, n_rows, found]) => ({ value, n_rows, ...(found ? { found } : {}) })),
+});
+const column = (...origins: MockOrigin[]) => ({ n_rows: origins.reduce((sum, o) => sum + o.n_rows, 0), origins });
+
+/**
+ * Where the anomalies of the OD enrichment come from (`transform_metrics.anomaly_origins` of the back), by enriched
+ * column: the file to act on, the lookup that found nothing, and the values concerned.
+ */
+export const MOCK_ANOMALY_ORIGINS = {
+  version: 1,
+  columns: {
+    Section_T_NT: column(
+      origin('key_absent', 'perimeters', 'Section', 'Section', [['K41', 14], ['Z07', 6]]),
+      origin('value_empty', 'perimeters', 'Service', 'Section', [['B22', 4]]),
+    ),
+    PCI_Classification: column(
+      origin(
+        'key_absent',
+        'accounts',
+        'Code',
+        'PCI',
+        [['60512000', 31], ['70611400', 12], ['60650010', 9], ['61320000', 7], ['70880200', 5], ['60110900', 4], ['62260000', 3], ['70410300', 3], ['60640000', 2], ['61560100', 2]],
+        [4, 5],
+      ),
+      origin('processing_rule', 'mapping_pci_exception', 'PCI_Classification', 'PCI', [['56610000', 11]], [0, 0], 'pci_566'),
+    ),
+    Is_PCI_Excluded: column(
+      origin('processing_rule', 'mapping_pci_exception', 'Exception_root_cause', 'PCI', [['70230000', 8]], [0, 0], 'ift_outstanding'),
+    ),
+    Account_Typology: column(origin('business_value', 'accounts', 'Accounts type', 'PCI', [['60110000', 9, 'TECHNIQUE'], ['70990000', 3, 'DECLARATIF']])),
+    Entry_Type: column(origin('key_format', 'mapping_app_passage', 'Accounting_Application', 'Accounting_Application', [['sap-gl', 6]])),
+    Department: column(
+      origin('key_absent', 'mapping_user_department', 'ID_Letter / ID_Number', 'Operator_ID', [['dmartin', 9], ['a04512', 5], ['lpetit', 2]]),
+      origin('value_empty', 'mapping_user_department', 'Department', 'Operator_ID', [['sroux', 3]]),
+    ),
+    BU3_BU5_ShortName: column(origin('key_absent', 'mapping_bu_agr', 'BU3_BU5_FullName', 'BU3_BU5', [['Global Credit Solutions', 7]])),
+    Management_Application_Description: column(
+      origin('value_empty', 'mapping_app_description', 'Management_Application_Description', 'Management_Application', [['APP-REC', 4]]),
+    ),
+  },
+};
+
+/** The same origins for a run with `factor` times more anomalies. */
+const scaledOrigins = (factor: number) => ({
+  ...MOCK_ANOMALY_ORIGINS,
+  columns: Object.fromEntries(
+    Object.entries(MOCK_ANOMALY_ORIGINS.columns).map(([name, { n_rows, origins }]) => [
+      name,
+      {
+        n_rows: n_rows * factor,
+        origins: origins.map((o) => ({ ...o, n_rows: o.n_rows * factor, values: o.values.map((v) => ({ ...v, n_rows: v.n_rows * factor })) })),
+      },
+    ]),
+  ),
+});
+
+/** Files dropped for the sources of the OD generation, as the back records them on the run. */
+export const MOCK_OD_FILES: Record<string, string> = {
+  entries_od: 'inputs/2026-12/OD_cumul_2026-12.csv',
+  accounts: 'inputs/2026-12/eMatch_List_of_accounts_2026-12.xlsx',
+  perimeters: 'inputs/2026-12/eMatch_List_of_perimeters_2026-12.xlsx',
+  mapping_pci_exception: 'inputs/2026-12/Mapping_PCI_Exception.xlsx',
+  mapping_bu_agr: 'inputs/2026-12/Mapping_BU_AGR.xlsx',
+  mapping_app_passage: 'inputs/2026-12/Mapping_APP_Passage.xlsx',
+  mapping_user_department: 'inputs/2026-12/Mapping_User_Departement.xlsx',
+  mapping_app_description: 'inputs/2026-12/Mapping_APP_Description.xlsx',
+};
+
+/** Sources of the OD generation; the fused categorization asks for them too (its enrichment phase). */
+export const MOCK_OD_SOURCES = [
+  'entries_od',
+  'accounts',
+  'accounting_entities',
+  'perimeters',
+  'excluded_sections',
+  'fx_rates',
+  'ematch_correction_details',
+  'directory_windows',
+  'directory_people',
+  'mapping_pci_exception',
+  'mapping_section_exception',
+  'mapping_bu_agr',
+  'mapping_app_passage',
+  'mapping_user_department',
+  'mapping_app_description',
+];
+export const MOCK_OD_OPTIONAL_SOURCES = ['directory_windows', 'directory_people'];
 
 export const MOCK_CONTROLS: ControlSummary[] = [
   {
@@ -149,7 +250,10 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     label: 'Manual Entries Categorization — Synthèse PNL & CRS (ME-001)',
     champion: 'v004',
     versions: ['v001', 'v002', 'v003', 'v004'],
-    source_names: ['synthese_od', 'mapping_categorization'],
+    // Fused control: the sources of its enrichment (the OD generation), then its own, without the synthesis
+    // the enrichment writes (controls API of the back, `_fused_launch_fields`).
+    source_names: [...MOCK_OD_SOURCES, 'synthese_od_q1', 'mapping_categorization'],
+    optional_source_names: [...MOCK_OD_OPTIONAL_SOURCES, 'synthese_od_q1', 'mapping_categorization'],
     last_execution: { run_id: '01M9EXCAT001', status: 'failed', started_at: '2026-12-09T15:06:00' },
     section_code: 'ME-001',
     periodicity: 'monthly',
@@ -161,25 +265,9 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     label: 'Génération et enrichissement des entrées manuelles OD',
     champion: 'v003',
     versions: ['v001', 'v002', 'v003'],
-    source_names: [
-      'entries_od',
-      'accounts',
-      'accounting_entities',
-      'perimeters',
-      'excluded_sections',
-      'fx_rates',
-      'ematch_correction_details',
-      'directory_windows',
-      'directory_people',
-      'mapping_pci_exception',
-      'mapping_section_exception',
-      'mapping_bu_agr',
-      'mapping_app_passage',
-      'mapping_user_department',
-      'mapping_app_description',
-    ],
+    source_names: [...MOCK_OD_SOURCES],
     // Optional by design in the back (optional_sources.py): the generation runs without the directories.
-    optional_source_names: ['directory_windows', 'directory_people'],
+    optional_source_names: [...MOCK_OD_OPTIONAL_SOURCES],
     last_execution: { run_id: '01M97XTCGK64', status: 'succeeded', started_at: '2026-12-07T12:22:00' },
     periodicity: 'monthly',
     owner: 'ccc-team@hermes.local',
@@ -198,7 +286,7 @@ function exec(
   control_id: string,
   version: string,
   started: string,
-  status: 'succeeded' | 'failed' | 'running',
+  status: 'succeeded' | 'failed' | 'running' | 'halted',
   opts: Partial<ExecutionSummary> = {},
 ): ExecutionSummary {
   const ok = opts.n_ok ?? null;
@@ -231,6 +319,10 @@ function exec(
         ? (opts.error ?? 'Categorization execution failed; see audit stage and diagnostics.')
         : null,
     audit_available: status !== 'running',
+    // A finished OD generation says where its anomalies come from, and which files were dropped for its sources.
+    ...(control_id === 'od_data_generation' && status === 'succeeded'
+      ? { transform_metrics: { anomaly_origins: scaledOrigins(Math.max(1, Math.round((ko ?? 0) / 162))) }, sources: MOCK_OD_FILES }
+      : {}),
     ...opts,
   };
 }
@@ -238,8 +330,49 @@ function exec(
 const SS_ERR =
   'MlflowException: (sqlite3.OperationalError) disk I/O error (Background on this error at: https://sqlalche.me/e/21/e3q8)';
 
+/** Enrichment result of a fused run, as the back writes it in `transform_metrics.enrichment`. */
+const enrichment = (ok: number, ko: number, pending: number) => ({
+  control_id: 'od_data_generation',
+  control_version: 'v003',
+  status_counts: { ok, ko, pending },
+  n_rows: ok + ko + pending,
+  // The rules of the enrichment version that ran: those at the `ko` status are the coherence checks that stop the run.
+  rules: MOCK_OD_RULES.map(({ name, status, enabled }) => ({ name, status, enabled })),
+  // What the OD generation itself reported, kept whole: among it, where its anomalies come from.
+  transform_metrics: { anomaly_origins: MOCK_ANOMALY_ORIGINS },
+  duration_s: 412,
+});
+const fusion = (phase: 'enrichment' | 'categorization', accepted: Record<string, unknown> | null = null) => ({
+  enrichment_control_id: 'od_data_generation',
+  enrichment_version: 'v003',
+  phase,
+  frozen_sources: {},
+  ...(accepted ? { accepted } : {}),
+});
+
 export const MOCK_EXECUTIONS: ExecutionSummary[] = [
   exec('manual_entries_categorization', 'v004', '2026-12-09T15:06:00', 'running', { run_id: '01M9EXCAT001', duration_s: null }),
+  // Fused runs (enrichment then categorization in one execution). The first stopped at its enrichment: 162 entries
+  // fail the coherence checks; the page offers to rerun with other sources or to continue anyway.
+  exec('manual_entries_categorization', 'v004', '2026-12-09T14:02:00', 'halted', {
+    run_id: '01M9FUSED001',
+    duration_s: 412,
+    send_status: null,
+    sources: MOCK_OD_FILES,
+    transform_metrics: { fusion: fusion('enrichment'), enrichment: enrichment(4820, 162, 0) },
+  }),
+  // The second was resumed despite 38 coherence KO, and went to the end of its categorization.
+  exec('manual_entries_categorization', 'v004', '2026-12-09T12:10:00', 'succeeded', {
+    run_id: '01M9FUSED002',
+    n_ok: 1493,
+    n_ko: 204,
+    n_pending: 31,
+    duration_s: 1108,
+    transform_metrics: {
+      fusion: fusion('categorization', { by: 'u-0002', by_name: 'Léa Bernard', at: '2026-12-09T12:19:00', ko: 38 }),
+      enrichment: enrichment(5010, 38, 0),
+    },
+  }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:21:00', 'succeeded', { n_ok: 1658, n_ko: 43664, n_pending: 73, duration_s: 1343 }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:12:00', 'failed', { duration_s: 188 }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T10:34:00', 'failed'),

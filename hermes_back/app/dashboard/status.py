@@ -20,7 +20,8 @@ def compute_status(
     1. late        : due_at < maintenant et pas done
     2. done        : étape Planning done, ou dernier run succeeded et 0 KO non jugé
     3. blocked     : dernier run failed
-    4. in_progress : run en cours (queued/running) ou étape Planning in_progress
+    4. in_progress : run en cours (queued/running), run arrêté à l'enrichissement (halted, il attend une
+                     décision) ou étape Planning in_progress
     5. to_judge    : dernier run succeeded et KO non jugés > 0
     6. to_run      : aucun run sur la période
     """
@@ -62,7 +63,7 @@ def compute_status(
         return "blocked"
 
     # Condition 4 : in_progress (run en cours ou planning in_progress)
-    if run_status in ("queued", "running") or planning_step_status == "in_progress":
+    if run_status in ("queued", "running", "halted") or planning_step_status == "in_progress":
         return "in_progress"
 
     # Condition 5 : to_judge (dernier run succeeded et KO non jugés > 0)

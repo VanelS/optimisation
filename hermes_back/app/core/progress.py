@@ -57,6 +57,8 @@ class _NullReporter:
         return None
     def heartbeat(self) -> None:
         return None
+    def scope(self, prefix: str | None) -> None:
+        return None
 NULL_REPORTER: Final = _NullReporter()
 _current: ContextVar[Any] = ContextVar("hermes_progress_reporter", default=NULL_REPORTER)
 def current() -> Any:
@@ -107,6 +109,7 @@ class ProgressReporter:
         self._last_beat = float("-inf")
         self._warned = False
         self._lock = threading.Lock()
+        self._prefix: str | None = None
     # -- écriture ---------------------------------------------------------------
     def _write(self, query: str, params: tuple[Any, ...]) -> None:
         try:
@@ -119,19 +122,32 @@ class ProgressReporter:
         ordinal = self._ordinal
         self._ordinal += 1
         return ordinal
+    def _key(self, step: str) -> str:
+        """Clé d'étape écrite en base : `step` sous le préfixe de phase courant (`scope`)."""
+        return f"{self._prefix}/{step}" if self._prefix else step
     def _ensure(self, step: str, label: str | None) -> None:
         """Crée la ligne si elle manque (INSERT OR IGNORE), sans écraser une étape planifiée."""
         parent = step.rsplit("/", 1)[0] if "/" in step else None
+        bare = step[len(self._prefix) + 1 :] if self._prefix and step.startswith(f"{self._prefix}/") else step
         self._write(
             "INSERT OR IGNORE INTO execution_steps (run_id, step_key, parent_key, ordinal, label, status, updated_at) "
             "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
-            (self._run_id, step, parent, self._next_ordinal(), label or NODE_LABELS.get(step, step), now_iso()),
+            (self._run_id, step, parent, self._next_ordinal(), label or NODE_LABELS.get(bare, bare), now_iso()),
         )
     # -- API publique ---------------------------------------------------------
+    def scope(self, prefix: str | None) -> None:
+        """Préfixe appliqué aux clés d'étape des appels suivants ; `None` l'enlève.
+
+        Un run en plusieurs phases (`orchestrator/fused_run.py`) range les étapes de chaque phase sous la sienne
+        (`enrichment/data_ingestion`) sans que les nœuds changent leurs clés.
+        """
+        with self._lock:
+            self._prefix = prefix or None
     def plan(self, steps: Sequence[tuple[str, str]]) -> None:
         """Déclare, dans l'ordre, les étapes prévues : toutes `pending`."""
         with self._lock:
-            for key, label in steps:
+            for bare, label in steps:
+                key = self._key(bare)
                 self._write(
                     "INSERT OR IGNORE INTO execution_steps (run_id, step_key, parent_key, ordinal, label, status, updated_at) "
                     "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
@@ -140,6 +156,7 @@ class ProgressReporter:
     def start(self, step: str, *, total: int | None = None, unit: str | None = None, label: str | None = None) -> None:
         """Passe l'étape en `running`. Un second appel complète total/unité sans rien réinitialiser."""
         with self._lock:
+            step = self._key(step)
             state = self._steps.get(step)
             if state is None:
                 state = self._steps[step] = _StepState(total)
@@ -156,6 +173,7 @@ class ProgressReporter:
             state.last_write = self._clock()
     def set_total(self, step: str, total: int) -> None:
         with self._lock:
+            step = self._key(step)
             state = self._steps.setdefault(step, _StepState(total))
             state.total = total
             self._write(
@@ -165,6 +183,7 @@ class ProgressReporter:
     def advance(self, step: str, n: int = 1) -> None:
         """Ajoute `n` au compteur ; n'écrit en base que si `min_interval_s` est écoulé."""
         with self._lock:
+            step = self._key(step)
             state = self._steps.setdefault(step, _StepState(None))
             state.done += n
             now = self._clock()
@@ -178,6 +197,7 @@ class ProgressReporter:
     def finish(self, step: str) -> None:
         """Clôt l'étape en `done` avec son compteur final, sans attendre l'intervalle."""
         with self._lock:
+            step = self._key(step)
             state = self._steps.setdefault(step, _StepState(None))
             self._ensure(step, None)
             now = now_iso()
@@ -189,6 +209,7 @@ class ProgressReporter:
     def fail(self, step: str, message: str | None = None) -> None:
         """Marque l'étape `failed`. `message` est exposé par l'API : jamais d'erreur brute."""
         with self._lock:
+            step = self._key(step)
             state = self._steps.setdefault(step, _StepState(None))
             self._ensure(step, None)
             now = now_iso()

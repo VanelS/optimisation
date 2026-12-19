@@ -47,6 +47,7 @@ from app.main_pipeline_control.graph.execute import _next_node, execute_control
 from app.main_pipeline_control.graph.nodes import NodeFailureError
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams
+from app.main_pipeline_control.orchestrator import fused_run
 from app.services.audit_publication import AuditPublicationError, publish_audit
 from app.services.audit_runtime import AuditRuntime, RuntimeSource
 from app.services.audit_settings import AuditResourceLimits, AuditSettingsError, audit_capture_eligible, load_audit_flag
@@ -198,6 +199,9 @@ class _PhaseClock:
         self._last = now
     def durations(self) -> dict[str, float]:
         return dict(self._durations)
+    def restore(self, durations: dict[str, float]) -> None:
+        """Reprend les durées déjà mesurées (run repris après un arrêt) : elles restent avec celles de ce worker."""
+        self._durations = {**durations, **self._durations}
 @dataclass
 class _RunAudit:
     """Owned exclusively by the worker, including its immutable publication identity."""
@@ -274,6 +278,8 @@ class ExecutionRunner:
         self._process_args: dict[str, tuple[Any, ...]] = {}
         # Audit slots taken here for runs computed in another process (each process counts only its own run).
         self._process_slots: set[str] = set()
+        # Une reprise à la fois : vérification, capacité d'audit et réservation forment un tout.
+        self._resume_lock = threading.Lock()
     # -- cycle de vie -------------------------------------------------------
     def sweep_interrupted(self) -> int:
         """À appeler au DÉMARRAGE. Rend le nombre d'exécutions repassées en échec."""
@@ -318,12 +324,19 @@ class ExecutionRunner:
         prepared_params: ControlParams | None = None,
         definition_path: Path | None = None,
         deviations: list[dict[str, Any]] | None = None,
+        enrichment_read_options: dict[str, dict[str, Any]] | None = None,
+        enrichment_version: str | None = None,
     ) -> SubmittedExecution:
         """Valide, insère en `queued`, PUIS soumet. L'ordre n'est pas négociable.
 
         Soumettre avant d'insérer laisse une fenêtre pendant laquelle le worker
         écrit `running` sur une ligne qui n'existe pas : l'UPDATE ne touche rien et
         l'exécution reste invisible jusqu'à sa fin.
+
+        `enrichment_read_options` : options de lecture (séparateur, encodage) choisies au lancement pour des sources
+        de l'enrichissement d'un run fusionné ; refusées pour tout autre lancement.
+        `enrichment_version` : version d'enrichissement d'un run fusionné d'origine (relance) ; sinon celle du bloc
+        `enrichment` du contrôle, à défaut le champion.
         """
         logger.debug("[submit] ▶ Début — control_reference={} run_id={} control_date={}", control_reference, run_id, control_date)
         logger.debug("[submit] Sources brutes reçues : {}", sources)
@@ -339,11 +352,24 @@ class ExecutionRunner:
             raise RerunPreflightChangedError("historical definition changed after validation; refresh preparation")
         logger.debug("[submit] Params extraits : {}", params)
         params, sources = prepare_execution_params(params, sources, rules_source=rules_source, choice_origin=choice_origin)
-        check_sources(params, sources)
+        # Run fusionné (bloc `enrichment`, synthèse non fournie) : `plan` valide les sources et les deux définitions.
+        fused = (
+            fused_run.plan(self.controls_root, params, sources, enrichment_version=enrichment_version)
+            if fused_run.is_fused(params, sources)
+            else None
+        )
+        if fused is None:
+            if enrichment_read_options:
+                raise fused_run.FusedRunError("Options de lecture d'enrichissement pour un lancement qui n'en a pas.")
+            check_sources(params, sources)
         logger.debug("[submit] ✅ check_sources OK")
         confined = confine_sources(sources, inputs_root)
         logger.debug("[submit] ✅ confine_sources OK — sources confinées : {}", confined)
-        validate_static(params)
+        if fused is None:
+            validate_static(params)
+        else:
+            fused_run.check_files(confined)
+            enrichment_read_options = fused_run.read_options(fused, enrichment_read_options)
         if expected_source_shas is not None:
             actual_shas = {name: sha256_file(Path(path)) for name, path in confined.items()}
             if actual_shas != expected_source_shas:
@@ -352,7 +378,19 @@ class ExecutionRunner:
         identifier = run_id or str(ULID())
         logger.debug("[submit] Identifiant d'exécution généré : {}", identifier)
         capture = None
-        if params.control_id == CATEGORIZATION_CONTROL_ID:
+        fusion: dict[str, Any] | None = None
+        fused_dir: Path | None = None
+        if fused is not None:
+            # Aucune capture au lancement : la synthèse n'existe pas encore. Les sources propres (Q-1) sont figées.
+            fused_dir = run_directory(config.get_untracked_dir(), params.control_id, identifier)
+            fusion = fused_run.launch_state(
+                fused,
+                fused_run.freeze_own_sources(fused, confined, fused_dir),
+                definition_path=definition_path or version.path,
+                deviations=deviations,
+                enrichment_read_options=enrichment_read_options,
+            )
+        elif params.control_id == CATEGORIZATION_CONTROL_ID:
             parent = repository.get_execution(self.db_path, parent_run_id) if parent_run_id else None
             parent_manifest = ((parent or {}).get("transform_metrics") or {}).get("execution_manifest") or {}
             original_references = {
@@ -396,14 +434,19 @@ class ExecutionRunner:
                 author_label=launched_by,
                 occurrence_id=occurrence_id,
                 execution_manifest=capture.manifest if capture else None,
+                run_metrics={"fusion": fusion} if fusion is not None else None,
             )
         except BaseException:
             if capture:
                 discard_execution_capture(capture)
+            if fused_dir is not None:
+                fused_run.discard_frozen(fused_dir)
             raise
         if reserved_id != identifier:
             if capture:
                 discard_execution_capture(capture)
+            if fused_dir is not None:
+                fused_run.discard_frozen(fused_dir)
             existing = repository.get_execution(self.db_path, reserved_id)
             if existing["submission_error"]:
                 raise PoolSubmissionError(reserved_id)
@@ -417,10 +460,15 @@ class ExecutionRunner:
         except Exception as error:  # noqa: BLE001
             logger.warning("[submit] ⚠️ set_rules_snapshot a échoué (non bloquant) : {}", error)
         run_sources = capture.sources if capture else confined
-        if self.isolation == "process" and capture is not None:
+        if self.isolation == "process" and (capture is not None or fused is not None):
             # The audit capacity is shared by every run: it is counted here, not in the worker process.
+            # A fused run has no capture yet: the same decision is taken from its plan.
             try:
-                if self._acquire_audit_slot(capture.manifest):
+                if (
+                    self._acquire_audit_slot(capture.manifest)
+                    if capture is not None
+                    else self._acquire_fused_audit_slot(params, fused.own_sources if fused is not None else ())
+                ):
                     self._process_slots.add(identifier)
             except (AuditCapacityError, AuditSettingsError) as error:
                 self._record_failure(identifier, error, 0.0)
@@ -459,6 +507,100 @@ class ExecutionRunner:
         )
         logger.debug("[submit] ✅ Fin — retour : {}", vars(result))
         return result
+    def resume(self, run_id: str, *, author_id: str | None = None, launched_by: str | None = None) -> SubmittedExecution:
+        """Reprend un run fusionné arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
+
+        Même run, mêmes paramètres qu'au lancement. Une seule reprise : les demandes passent une à une, et la
+        transition `halted → queued` est atomique. Tout refus est une `FusedRunError` et laisse le run `halted`. Une
+        reprise acceptée qui ne peut pas partir (`PoolSubmissionError`) est annulée : le run redevient `halted`, son
+        enrichissement n'est pas perdu.
+        """
+        with self._resume_lock:
+            execution = repository.get_execution(self.db_path, run_id)
+            params, sources = fused_run.resume_inputs(execution, config.get_untracked_dir())
+            assert execution is not None
+            fusion = fused_run.state(execution) or {}
+            # Comme au lancement : la capacité d'audit se compte ici, pas dans le processus de calcul. Si le processus
+            # du lancement n'a pas encore rendu la sienne, le run la garde : une seule par run.
+            acquired = False
+            if self.isolation == "process" and run_id not in self._process_slots:
+                try:
+                    acquired = self._acquire_fused_audit_slot(params, fusion.get("frozen_sources") or ())
+                except (AuditCapacityError, AuditSettingsError) as error:
+                    raise fused_run.FusedRunError(f"Reprise impossible pour le moment : {error}") from None
+                if acquired:
+                    self._process_slots.add(run_id)
+            accepted = fused_run.acceptance(execution, author_id=author_id, launched_by=launched_by)
+            try:
+                reserved = repository.reserve_continue(self.db_path, run_id, accepted=accepted)
+            except Exception:
+                if acquired:
+                    self._release_process_slot(run_id)
+                raise
+            if reserved is None:
+                if acquired:
+                    self._release_process_slot(run_id)
+                raise fused_run.FusedRunError("Seul un run arrêté à l'enrichissement peut être repris.")
+            control_date = execution.get("control_date")
+            try:
+                if self.isolation == "process":
+                    future = self._submit_to_processes(run_id, (params, sources, run_id, control_date))
+                else:
+                    future = self._pool.submit(tracking.propagate_context(self._run), params, sources, run_id, control_date)
+            except Exception as error:
+                # L'enrichissement est fait : la reprise est annulée, le run reste à reprendre.
+                if acquired:
+                    self._release_process_slot(run_id)
+                self._cancel_resume(run_id, execution)
+                raise PoolSubmissionError(run_id) from error
+            self._futures[run_id] = future
+
+            def _cleanup(fut: Future[Any], *, _rid: str = run_id) -> None:
+                if self._futures.get(_rid) is fut:
+                    self._futures.pop(_rid, None)
+
+            future.add_done_callback(_cleanup)
+        self._record_acceptance(run_id, params, execution, accepted, author_id=author_id, launched_by=launched_by)
+        return SubmittedExecution(run_id, params.control_id, params.version, repository.STATUS_QUEUED)
+
+    def _cancel_resume(self, run_id: str, execution: dict[str, Any]) -> None:
+        """Reprise réservée qui n'a pas pu partir : le run redevient `halted`, comme avant la demande."""
+        try:
+            repository.release_continue(self.db_path, run_id, ended_at=execution.get("ended_at"))
+        except Exception as error:  # noqa: BLE001 - l'appelant signale déjà l'envoi refusé ; le balayage du démarrage rattrape
+            logger.critical("exécution {} : reprise non annulée après un envoi refusé ({})", run_id, error)
+
+    def _record_acceptance(
+        self,
+        run_id: str,
+        params: ControlParams,
+        execution: dict[str, Any],
+        accepted: dict[str, Any],
+        *,
+        author_id: str | None,
+        launched_by: str | None,
+    ) -> None:
+        """Historique de la décision de continuer. La reprise est partie et `fusion.accepted` la porte déjà."""
+        try:
+            conn = get_connection(self.db_path)
+            append_event(
+                conn,
+                control_id=params.control_id,
+                action_type="enrichment_gaps_accepted",
+                description="Écarts d'enrichissement acceptés : l'exécution continue",
+                result="succeeded",
+                user={"sub": author_id, "full_name": launched_by} if author_id or launched_by else None,
+                system=not (author_id or launched_by),
+                operation_id=f"{run_id}:continue",
+                run_id=run_id,
+                parent_run_id=execution.get("parent_run_id"),
+                control_version=params.version,
+                metadata={"ko": accepted["ko"]},
+            )
+            conn.commit()
+        except Exception as error:  # noqa: BLE001 - la reprise ne doit pas échouer sur sa trace
+            logger.error("exécution {} : acceptation des écarts non tracée dans l'historique ({})", run_id, error)
+
     # -- calcul dans des processus séparés ---------------------------------
     def _process_pool(self) -> ProcessPoolExecutor:
         with self._process_lock:
@@ -507,6 +649,10 @@ class ExecutionRunner:
         When a worker dies (memory), the pool breaks and every run it held fails with `BrokenProcessPool`:
         a run that had started is failed with a clear message; a run still waiting goes to a new pool.
         """
+        if self._futures.get(run_id) not in (None, future):
+            # Le run a été repris avant la fin de ce processus : ses arguments et sa capacité d'audit sont ceux du
+            # processus de reprise, qui les rendra à sa propre fin.
+            return
         args = self._process_args.pop(run_id, None)
         requeued = False
         try:
@@ -799,6 +945,12 @@ class ExecutionRunner:
         audit_slot = False
         audit_suppressed = None
         try:
+            # ── Run fusionné : phase d'enrichissement, puis porte ─────────────
+            halted = self._enrichment_phase(sources, run_id, control_date, started, phases)
+            if halted is not None:
+                return halted
+            # Run repris : sa durée et ses durées par nœud comptent aussi l'enrichissement fait avant l'arrêt.
+            started -= self._deferred_capture(params, run_id, control_date, phases)
             manifest = self._worker_manifest(params, run_id)
             if manifest is not None:
                 params, sources = load_captured_execution(manifest)
@@ -902,6 +1054,107 @@ class ExecutionRunner:
                 self._audit_slots.release()
         logger.debug("[_run] ✅ Fin — control_id={} run_id={} durée totale={:.2f}s", params.control_id, run_id, time.monotonic() - started)
         return final
+    def _enrichment_phase(
+        self, sources: dict[str, str], run_id: str, control_date: str | None, started: float, phases: _PhaseClock
+    ) -> ControlState | None:
+        """Phase 1 d'un run fusionné : l'enrichissement tourne dans ce run, avec sa définition figée au lancement.
+
+        Rend l'état final de l'enrichissement si le run s'arrête là (KO de cohérence : statut `halted`). Rend None
+        s'il n'y a pas d'enrichissement à exécuter (run non fusionné, ou reprise) ou si le run continue. Le graphe
+        est celui de tout contrôle ; ses fichiers vont dans `runs/<contrôle d'enrichissement>/<run_id>/` et ses étapes
+        sous la clé `enrichment`.
+        """
+        execution = repository.get_execution(self.db_path, run_id)
+        fusion = fused_run.state(execution)
+        if fusion is None or not fused_run.enrichment_pending(execution):
+            return None
+        enrichment, enrichment_sources = fused_run.enrichment_run(self.controls_root, fusion, sources)
+        repository.mark_running(self.db_path, run_id)
+        reporter = progress.current()
+        reporter.plan(fused_run.STEPS)
+        reporter.start(fused_run.PHASE_ENRICHMENT)
+        reporter.scope(fused_run.PHASE_ENRICHMENT)
+        reporter.start(next(iter(progress.NODE_LABELS)))
+        self._record_history_transition(run_id, "running", "Exécution démarrée", system=True)
+        agent = (
+            build_graph()
+            .compile()
+            .with_config(
+                {
+                    "configurable": {
+                        "params": enrichment,
+                        "execution_manifest": None,
+                        "execution_db_path": self.db_path,
+                        "audit_context": None,
+                    }
+                }
+            )
+        )
+        state = initial_state(enrichment, enrichment_sources, run_id=run_id, control_date=control_date)
+
+        def on_node_completed(done: str, following: str | None, _state: ControlState) -> None:
+            # Les chemins de cette phase restent hors de la ligne d'exécution : elle portera ceux de la catégorisation.
+            phases.mark(f"{fused_run.PHASE_ENRICHMENT}/{done}")
+            reporter.finish(done)
+            if following:
+                repository.mark_node(self.db_path, run_id, following)
+                reporter.start(following)
+
+        final = execute_control(agent, state, enrichment, mode="api", on_node_completed=on_node_completed)
+        reporter.scope(None)
+        reporter.finish(fused_run.PHASE_ENRICHMENT)
+        result = fused_run.enrichment_result(
+            final,
+            enrichment,
+            run_directory(config.get_untracked_dir(), enrichment.control_id, run_id),
+            duration_s=time.monotonic() - started,
+        )
+        repository.set_run_metrics(self.db_path, run_id, {fused_run.PHASE_ENRICHMENT: result})
+        if not fused_run.blocked(result):
+            return None
+        repository.mark_halted(self.db_path, run_id, duration_s=time.monotonic() - started, node_durations=phases.durations())
+        self._record_history_transition(run_id, "halted", "Exécution arrêtée : enrichissement incomplet", system=True)
+        logger.info("exécution {} arrêtée à l'enrichissement : {}", run_id, result["status_counts"])
+        return final
+
+    def _deferred_capture(self, params: ControlParams, run_id: str, control_date: str | None, phases: _PhaseClock) -> float:
+        """Run fusionné dont l'enrichissement est passé (ou repris) : archive la synthèse et ouvre la catégorisation.
+
+        Sans effet pour un run non fusionné ou déjà capturé. Ensuite le corps d'exécution est celui de toute
+        catégorisation : il relit le manifeste enregistré ici ; ses étapes vont sous la clé `categorization`.
+        Rend la durée déjà passée avant ce worker (enrichissement d'un run repris), 0 sinon.
+        """
+        execution = repository.get_execution(self.db_path, run_id)
+        fusion = fused_run.state(execution)
+        if execution is None or fusion is None or fusion.get("phase") != fused_run.PHASE_ENRICHMENT:
+            return 0.0
+        earlier = 0.0
+        if fusion.get("accepted"):
+            phases.restore(execution.get("node_durations") or {})
+            earlier = float((execution["transform_metrics"].get(fused_run.PHASE_ENRICHMENT) or {}).get("duration_s") or 0.0)
+        fused_run.capture_categorization(
+            self.db_path,
+            params,
+            Path(fused_run.launch_of(fusion)["definition_path"]),
+            execution,
+            untracked_dir=config.get_untracked_dir(),
+            control_date=control_date,
+        )
+        reporter = progress.current()
+        reporter.scope(None)
+        reporter.plan(fused_run.STEPS)
+        reporter.start(fused_run.PHASE_CATEGORIZATION)
+        reporter.scope(fused_run.PHASE_CATEGORIZATION)
+        return earlier
+
+    def _acquire_fused_audit_slot(self, params: ControlParams, own_sources: Any) -> bool:
+        """Prend la capacité d'audit d'un run fusionné dès son lancement ou sa reprise (isolation `process`)."""
+        limit = fused_run.audit_concurrency(params, own_sources)
+        if limit is None:
+            return False
+        self._audit_slots.acquire(limit)
+        return True
+
     def _on_node(self, run_id: str, done: str, following: str | None, state: ControlState) -> None:
         """Met à jour le nœud courant et stocke les chemins d'artefacts pour l'audit."""
         reporter = progress.current()
@@ -943,9 +1196,13 @@ class ExecutionRunner:
         report = None
         try:
             execution = repository.get_execution(self.db_path, run_id)
-            if execution and execution["control_id"] == "od_data_generation":
+            # Un run fusionné qui échoue pendant son enrichissement garde le rapport d'échec de l'OD.
+            failed_control = execution["control_id"] if execution else None
+            if fused_run.enrichment_pending(execution):
+                failed_control = (fused_run.state(execution) or {}).get("enrichment_control_id")
+            if failed_control == "od_data_generation":
                 from app.core.issue_explainer import build_failure_report
-                report = build_failure_report(error, run_id=run_id, control_id=execution["control_id"])
+                report = build_failure_report(error, run_id=run_id, control_id=failed_control)
         except Exception:
             logging.getLogger(__name__).exception(
                 "OD failure_report indisponible",

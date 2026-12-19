@@ -47,9 +47,11 @@
     "OK": "OK",
     "KO": "KO",
     "FAILED": "Échec",
+    "HALTED": "Arrêtée",
     "RUNNING": "En cours",
     "QUEUED": "En file",
-    "PENDING": "En attente"
+    "PENDING": "En attente",
+    "SKIPPED": "Non exécutée"
   },
   "ROLES": {
     "CONTROLLER": "Contrôleur",

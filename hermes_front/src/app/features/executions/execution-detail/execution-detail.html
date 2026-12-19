@@ -41,7 +41,7 @@
             <hermes-icon name="file-sheet" [size]="14" />{{ 'EXECUTIONS.DETAIL.EXPORT_EXCEL' | translate }}
           </a>
         }
-        @if (e.is_terminal) {
+        @if (e.is_terminal && !halted()) {
           <!-- New KO waiting for a judgement is the task of this page: it takes the primary slot. -->
           <button type="button" class="btn btn-sm" [class.btn-primary]="!toJudge()" (click)="rerunOpen.set(true)">
             <hermes-icon name="refresh" [size]="14" />{{ 'EXECUTIONS.RERUN' | translate }}
@@ -76,6 +76,50 @@
           </p>
         }
       </section>
+    }
+
+    <!-- A fused run stopped at its enrichment: why, and the two ways out, before the facts. -->
+    @if (halted() && fused(); as f) {
+      <hermes-halt-card
+        [runId]="e.run_id"
+        [ko]="counts().ko"
+        [rows]="f.rows"
+        (rerun)="rerunOpen.set(true)"
+        (continued)="reloadExecution()"
+      >
+        @if (rules().error) {
+          <div class="panel-error row" role="alert">
+            <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+            <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+          </div>
+        } @else if (topRules().length) {
+          @let byFile = originsView() === 'file' && fileOrigins().length > 0;
+          <div class="halt-rules-head">
+            <h3 class="halt-rules">{{ (byFile ? 'EXECUTIONS.ORIGINS.FILES' : 'EXECUTIONS.FUSED.HALT_RULES') | translate }}</h3>
+            <!-- The same causes, under their check or under the file to open: one view at a time. -->
+            @if (fileOrigins().length) {
+              <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.ORIGINS.VIEW' | translate">
+                <button type="button" data-view="check" [class.active]="!byFile" [attr.aria-pressed]="!byFile" (click)="setOriginsView('check')">
+                  {{ 'EXECUTIONS.ORIGINS.BY_CHECK' | translate }}
+                </button>
+                <button type="button" data-view="file" [class.active]="byFile" [attr.aria-pressed]="byFile" (click)="setOriginsView('file')">
+                  {{ 'EXECUTIONS.ORIGINS.BY_FILE' | translate }}
+                </button>
+              </div>
+            }
+          </div>
+          @if (byFile) {
+            <hermes-origins-by-file [files]="fileOrigins()" [moreHref]="originsHref()" />
+            @if (originsHref(); as href) {
+              <a class="origins-file small" [href]="href" download>
+                <hermes-icon name="download" [size]="14" />{{ 'EXECUTIONS.ORIGINS.DOWNLOAD' | translate }}
+              </a>
+            }
+          } @else {
+            <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
+          }
+        }
+      </hermes-halt-card>
     }
 
     <!-- The only Excel of a categorization run: its failure is said here, with the way to rebuild it. -->
@@ -147,44 +191,116 @@
           <app-spinner [size]="16" label="EXECUTIONS.DETAIL.LIVE" />
         }
       </div>
-      <hermes-node-timeline [status]="e.status" [currentNode]="e.current_node" />
+      @if (fused()) {
+        <!-- Fused run: one line per phase; the detailed steps only for the phase that is running or has failed. -->
+        @if (!stepGroups().length) {
+          <p class="muted small">{{ 'EXECUTIONS.WAITING' | translate }}…</p>
+        }
+        <div class="phases">
+          @for (g of stepGroups(); track g.key) {
+            <div class="phase">
+              <div class="phase-head">
+                <h3>{{ g.labelKey ? (g.labelKey | translate) : g.label }}</h3>
+                <hermes-status-badge [status]="g.status" />
+              </div>
+              <hermes-node-timeline [status]="g.status" [items]="timelineItems(g)" />
+              @if ((g.status === 'running' || g.status === 'failed') && g.children.length) {
+                <ol class="steps">
+                  @for (s of g.children; track s.step_key) {
+                    <ng-container [ngTemplateOutlet]="stepItem" [ngTemplateOutletContext]="{ $implicit: s, child: s.depth > 1 }" />
+                  }
+                </ol>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <hermes-node-timeline [status]="e.status" [currentNode]="e.current_node" />
+      }
+      @if (fused()?.accepted; as a) {
+        <p class="panel-warn small stalled" role="note">
+          <hermes-icon name="alert-triangle" [size]="14" />
+          {{
+            (a.byName ? 'EXECUTIONS.FUSED.ACCEPTED' : 'EXECUTIONS.FUSED.ACCEPTED_ANON')
+              | translate: { ko: (a.ko | hNumber), name: a.byName, date: (a.at | hDateTime) }
+          }}
+        </p>
+      }
       @if (e.is_stalled) {
         <p class="panel-warn small stalled" role="status">
           <hermes-icon name="alert-triangle" [size]="14" />
           {{ 'EXECUTIONS.DETAIL.STALLED' | translate: { time: (e.last_heartbeat_at | hDateTime) } }}
         </p>
       }
-      @if (!succeeded() && steps().length) {
+      @if (!fused() && !succeeded() && steps().length) {
         <ol class="steps">
           @for (s of steps(); track s.step_key) {
-            <li class="step" [class.child]="s.depth > 0">
-              <div class="step-head">
-                <span class="step-label">{{ s.label || (s.step_key | formatLabel) }}</span>
-                <hermes-status-badge [status]="s.status" />
-                <span class="spacer"></span>
-                <span class="small muted mono">
-                  @if (s.total) {
-                    {{ s.done | hNumber }} / {{ s.total | hNumber }}
-                  } @else if (s.done) {
-                    {{ s.done | hNumber }}
-                  }
-                  {{ s.unit ?? '' }}
-                </span>
-              </div>
-              @if (s.pct !== null) {
-                <div class="bar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.label || s.step_key">
-                  <span [style.width.%]="s.pct"></span>
-                </div>
-              }
-              <!-- A failed step's raw error lives in the failure card's technical detail. -->
-              @if (s.message && (s.status !== 'failed' || !e.error)) {
-                <p class="small muted">{{ s.message }}</p>
-              }
-            </li>
+            <ng-container [ngTemplateOutlet]="stepItem" [ngTemplateOutletContext]="{ $implicit: s, child: s.depth > 0 }" />
           }
         </ol>
       }
+      <!-- One step of the run: label, status, counter and progress. `child`: drawn under the step above it. -->
+      <ng-template #stepItem let-s let-child="child">
+        <li class="step" [class.child]="child">
+          <div class="step-head">
+            <span class="step-label">{{ s.labelKey ? (s.labelKey | translate) : s.label || (s.step_key | formatLabel) }}</span>
+            <hermes-status-badge [status]="s.status" />
+            <span class="spacer"></span>
+            <span class="small muted mono">
+              @if (s.total) {
+                {{ s.done | hNumber }} / {{ s.total | hNumber }}
+              } @else if (s.done) {
+                {{ s.done | hNumber }}
+              }
+              {{ s.unit ?? '' }}
+            </span>
+          </div>
+          @if (s.pct !== null) {
+            <div class="bar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.label || s.step_key">
+              <span [style.width.%]="s.pct"></span>
+            </div>
+          }
+          <!-- A failed step's raw error lives in the failure card's technical detail. -->
+          @if (s.message && (s.status !== 'failed' || !e.error)) {
+            <p class="small muted">{{ s.message }}</p>
+          }
+        </li>
+      </ng-template>
     </section>
+
+    <!-- Rules with KO, worst first: the synthesis of the Rules card, and the coherence checks of a halted run (without
+         the share of KO: a few percent on every check, it says nothing there that the count does not). -->
+    <ng-template #topRulesList let-label="label" let-meter="meter">
+      <ul class="top-rules" id="rules-body" [attr.aria-label]="label | translate">
+        @for (r of topRules(); track r.rule_name) {
+          <li>
+            <button
+              type="button"
+              class="top-rule"
+              [class.no-meter]="meter === false"
+              [attr.title]="'EXECUTIONS.DETAIL.RULE_ROWS' | translate: { rule: r.rule_name }"
+              (click)="showRule(r.rule_name)"
+            >
+              <span class="mono truncate name">{{ r.rule_name }}</span>
+              @if (meter !== false) {
+                <span class="meter" aria-hidden="true"><span [style.width.%]="r.pct_ko"></span></span>
+                <span class="small mono muted">{{ r.pct_ko }}%</span>
+              }
+              <span class="chip chip-ko">{{ r.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
+              <hermes-icon name="chevron-right" [size]="14" />
+            </button>
+            @if (originsByRule().get(r.rule_name); as origins) {
+              <hermes-anomaly-origins [origins]="origins" [moreHref]="originsHref()" />
+            }
+          </li>
+        }
+      </ul>
+      @if (originsHref(); as href) {
+        <a class="origins-file small" [href]="href" download>
+          <hermes-icon name="download" [size]="14" />{{ 'EXECUTIONS.ORIGINS.DOWNLOAD' | translate }}
+        </a>
+      }
+    </ng-template>
 
     @if (succeeded()) {
       <nav class="pill-group jump" [attr.aria-label]="'EXECUTIONS.DETAIL.JUMP' | translate">
@@ -272,24 +388,7 @@
           <p class="empty">{{ 'EXECUTIONS.DETAIL.NO_RULES' | translate }}</p>
         } @else if (!rulesOpen()) {
           @if (topRules().length) {
-            <ul class="top-rules" id="rules-body" [attr.aria-label]="'EXECUTIONS.DETAIL.RULES_TOP' | translate">
-              @for (r of topRules(); track r.rule_name) {
-                <li>
-                  <button
-                    type="button"
-                    class="top-rule"
-                    [attr.title]="'EXECUTIONS.DETAIL.RULE_ROWS' | translate: { rule: r.rule_name }"
-                    (click)="showRule(r.rule_name)"
-                  >
-                    <span class="mono truncate">{{ r.rule_name }}</span>
-                    <span class="meter" aria-hidden="true"><span [style.width.%]="r.pct_ko"></span></span>
-                    <span class="small mono muted">{{ r.pct_ko }}%</span>
-                    <span class="chip chip-ko">{{ r.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
-                    <hermes-icon name="chevron-right" [size]="14" />
-                  </button>
-                </li>
-              }
-            </ul>
+            <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.DETAIL.RULES_TOP' }" />
             @if (rulesKo().length > topRules().length) {
               <button type="button" class="link-btn small more-rules" (click)="rulesOpen.set(true)">
                 {{ 'EXECUTIONS.DETAIL.RULES_MORE' | translate: { count: rulesKo().length - topRules().length } }}
@@ -343,7 +442,11 @@
           </div>
         }
       </section>
+    }
 
+    <!-- Rows of the run. A halted run shows the rows of its enrichment, read-only: they are judged after the categorization. -->
+    @if (succeeded() || halted()) {
+      @let n = counts();
       <section class="card" id="dispositions">
         <div class="card-head fold-head" [class.closed]="!rowsOpen()">
           <div>
@@ -359,28 +462,30 @@
               </button>
             </h2>
             <p class="sub">
-              @if (!rowsOpen()) {
-                {{ 'EXECUTIONS.DETAIL.ROWS_SYNTHESIS' | translate: { count: (e.n_rows | hNumber) } }}
+              @if (halted()) {
+                {{ 'EXECUTIONS.FUSED.ROWS_SUB' | translate: { count: (n.rows | hNumber) } }}
+              } @else if (!rowsOpen()) {
+                {{ 'EXECUTIONS.DETAIL.ROWS_SYNTHESIS' | translate: { count: (n.rows | hNumber) } }}
               } @else {
                 {{ (rowsMode() === 'judged' ? 'EXECUTIONS.DETAIL.ROWS_SUB' : 'EXECUTIONS.DETAIL.EVAL_ROWS_SUB') | translate }}
               }
             </p>
           </div>
           <span class="fold-side">
-            @if (e.n_ko) {
-              <span class="chip chip-ko">{{ e.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
+            @if (n.ko) {
+              <span class="chip chip-ko">{{ n.ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
             }
-            @if (e.n_pending) {
-              <span class="chip chip-warn">{{ e.n_pending | hNumber }} {{ 'STATUS.PENDING' | translate }}</span>
+            @if (n.pending) {
+              <span class="chip chip-warn">{{ n.pending | hNumber }} {{ 'STATUS.PENDING' | translate }}</span>
             }
-            <span class="chip chip-ok">{{ e.n_ok | hNumber }} {{ 'STATUS.OK' | translate }}</span>
+            <span class="chip chip-ok">{{ n.ok | hNumber }} {{ 'STATUS.OK' | translate }}</span>
             <hermes-icon [name]="rowsOpen() ? 'chevron-up' : 'chevron-down'" [size]="16" />
           </span>
         </div>
         <!-- Not rendered while folded: the grid loads its first page only when someone asks for the rows. -->
         @if (rowsOpen()) {
           <div id="rows-body">
-            @if (isCategorization()) {
+            @if (isCategorization() && succeeded()) {
               <div class="segmented rows-mode" role="group" [attr.aria-label]="'EXECUTIONS.DETAIL.ROWS_MODE' | translate">
                 <button type="button" [class.active]="rowsMode() === 'judged'" [attr.aria-pressed]="rowsMode() === 'judged'" (click)="rowsMode.set('judged')">
                   {{ 'EXECUTIONS.DETAIL.MODE_JUDGED' | translate }}
@@ -396,6 +501,7 @@
               [evaluationMode]="rowsMode() === 'evaluation'"
               [focusKo]="focusKo()"
               [focusRule]="focusRule()"
+              [readOnly]="halted()"
               (judgeRow)="openRows([$event])"
               (bulkJudge)="openRows($event)"
               (batchJudged)="onJudged()"
@@ -405,12 +511,12 @@
           </div>
         }
       </section>
+    }
 
-      @if (isCategorization()) {
-        <section id="evaluations">
-          <hermes-categorization-evaluations [runId]="e.run_id" />
-        </section>
-      }
+    @if (succeeded() && isCategorization()) {
+      <section id="evaluations">
+        <hermes-categorization-evaluations [runId]="e.run_id" />
+      </section>
     }
 
     @if (e.is_terminal) {
@@ -466,45 +572,62 @@
           <app-spinner [overlay]="true" />
         } @else {
           @let groups = artifactGroups();
-          @if (groups.business.length) {
-            <ul class="artifacts">
-              @for (a of groups.business; track a.path) {
-                <li>
-                  <hermes-icon name="file-sheet" [size]="16" />
-                  <a class="mono" [href]="api.artifactUrl(e.run_id, a.name)" download>{{ a.name }}</a>
-                  <span class="spacer"></span>
-                  <span class="small muted">{{ a.size | hBytes }}</span>
-                </li>
-              }
-            </ul>
+          <ng-container [ngTemplateOutlet]="fileGroups" [ngTemplateOutletContext]="{ $implicit: groups, phase: null }" />
+          @if (!groups.business.length && !groups.technical.length) {
+            <p class="muted small">{{ 'EXECUTIONS.DETAIL.NO_ARTIFACTS' | translate }}</p>
           }
-          @if (groups.technical.length) {
-            <details class="tech-files" [class.alone]="!groups.business.length">
-              <summary>
-                <hermes-icon name="chevron-right" [size]="14" class="tech-chevron" />
-                <span class="tech-title">{{ 'EXECUTIONS.DETAIL.TECH_FILES' | translate: { count: groups.technical.length } }}</span>
-                <span class="small muted">{{ 'EXECUTIONS.DETAIL.TECH_FILES_HINT' | translate }}</span>
-              </summary>
+        }
+        <!-- Fused run past its enrichment: the files above are the categorization's; the enrichment's come after. -->
+        @if (fused()?.phase === 'categorization') {
+          @let enriched = enrichmentGroups();
+          @if (enrichmentArtifacts().error) {
+            <div class="panel-error row phase-files" role="alert">
+              <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+              <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+            </div>
+          } @else if (enriched.business.length || enriched.technical.length) {
+            <h3 class="phase-files">{{ 'EXECUTIONS.FUSED.ENRICHMENT_FILES' | translate }}</h3>
+            <ng-container [ngTemplateOutlet]="fileGroups" [ngTemplateOutletContext]="{ $implicit: enriched, phase: 'enrichment' }" />
+          }
+        }
+        <!-- Files of one phase: spreadsheets and CSV in view, the rest folded. `phase`: null for the run's default files. -->
+        <ng-template #fileGroups let-groups let-phase="phase">
+            @if (groups.business.length) {
               <ul class="artifacts">
-                @for (a of groups.technical; track a.path) {
+                @for (a of groups.business; track a.path) {
                   <li>
-                    <hermes-icon [name]="a.is_dir ? 'folder' : 'file'" [size]="16" />
-                    @if (a.is_dir) {
-                      <span class="mono">{{ a.name }}</span>
-                    } @else {
-                      <a class="mono" [href]="api.artifactUrl(e.run_id, a.name)" download>{{ a.name }}</a>
-                    }
+                    <hermes-icon name="file-sheet" [size]="16" />
+                    <a class="mono" [href]="artifactHref(e.run_id, a.name, phase)" download>{{ a.name }}</a>
                     <span class="spacer"></span>
                     <span class="small muted">{{ a.size | hBytes }}</span>
                   </li>
                 }
               </ul>
-            </details>
-          }
-          @if (!groups.business.length && !groups.technical.length) {
-            <p class="muted small">{{ 'EXECUTIONS.DETAIL.NO_ARTIFACTS' | translate }}</p>
-          }
-        }
+            }
+            @if (groups.technical.length) {
+              <details class="tech-files" [class.alone]="!groups.business.length">
+                <summary>
+                  <hermes-icon name="chevron-right" [size]="14" class="tech-chevron" />
+                  <span class="tech-title">{{ 'EXECUTIONS.DETAIL.TECH_FILES' | translate: { count: groups.technical.length } }}</span>
+                  <span class="small muted">{{ 'EXECUTIONS.DETAIL.TECH_FILES_HINT' | translate }}</span>
+                </summary>
+                <ul class="artifacts">
+                  @for (a of groups.technical; track a.path) {
+                    <li>
+                      <hermes-icon [name]="a.is_dir ? 'folder' : 'file'" [size]="16" />
+                      @if (a.is_dir) {
+                        <span class="mono">{{ a.name }}</span>
+                      } @else {
+                        <a class="mono" [href]="artifactHref(e.run_id, a.name, phase)" download>{{ a.name }}</a>
+                      }
+                      <span class="spacer"></span>
+                      <span class="small muted">{{ a.size | hBytes }}</span>
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
+        </ng-template>
       </section>
     }
 

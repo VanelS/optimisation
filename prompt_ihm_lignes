@@ -39,21 +39,27 @@ M  hermes_back/app/api/controls.py
 M  hermes_back/app/api/executions.py
 M  hermes_back/app/api/inputs.py
 M  hermes_back/app/api/mapping_assistance.py
+M  hermes_back/app/api/reruns.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
 M  hermes_back/app/config.py
 M  hermes_back/app/core/issue_templates.py
 M  hermes_back/app/core/mem_debug.py
 M  hermes_back/app/core/migrations/runner.py
+M  hermes_back/app/core/planning_progress.py
+M  hermes_back/app/core/progress.py
 M  hermes_back/app/core/repository.py
+M  hermes_back/app/dashboard/status.py
 M  hermes_back/app/domain/categorization_evaluations.py
 M  hermes_back/app/main_pipeline_control/graph/nodes.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/optional_sources.py
+A  hermes_back/app/main_pipeline_control/orchestrator/fused_run.py
 M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/excel.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/sources.py
 M  hermes_back/app/main_pipeline_control/step2_data_transformation/transform/manual_entries_categorization.py
+A  hermes_back/app/main_pipeline_control/step2_data_transformation/transform/od_anomaly_origins.py
 M  hermes_back/app/main_pipeline_control/step2_data_transformation/transform/od_data_generation.py
 M  hermes_back/app/main_pipeline_control/step3_process_control/rules.py
 M  hermes_back/app/main_pipeline_control/step4_action/postprocess/excel_report.py
@@ -68,9 +74,12 @@ A  hermes_back/app/services/categorization_rules_import.py
 M  hermes_back/app/services/control_trace.py
 M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
+M  hermes_back/app/services/occurrence_service.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
 M  hermes_back/requirements.txt
+A  hermes_back/tests/unit/fused_run_support.py
+A  hermes_back/tests/unit/od_origins_support.py
 A  hermes_back/tests/unit/test_categorization_action_excel.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_column_rules.py
@@ -80,11 +89,22 @@ A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_control_trace_limits.py
 A  hermes_back/tests/unit/test_excel_engine.py
 A  hermes_back/tests/unit/test_full_export_fast_writer.py
+A  hermes_back/tests/unit/test_fused_launch_api.py
+A  hermes_back/tests/unit/test_fused_run_categorization.py
+A  hermes_back/tests/unit/test_fused_run_continue.py
+A  hermes_back/tests/unit/test_fused_run_enrichment.py
+A  hermes_back/tests/unit/test_fused_run_plan.py
+A  hermes_back/tests/unit/test_fused_run_reading.py
+A  hermes_back/tests/unit/test_fused_run_steps.py
+A  hermes_back/tests/unit/test_halted_status.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_me_profiles.py
 A  hermes_back/tests/unit/test_mem_debug.py
 A  hermes_back/tests/unit/test_od_action_csv_only.py
+A  hermes_back/tests/unit/test_od_anomaly_origins.py
+A  hermes_back/tests/unit/test_od_anomaly_origins_build.py
+A  hermes_back/tests/unit/test_od_anomaly_origins_columns.py
 A  hermes_back/tests/unit/test_od_synthesis_entities.py
 A  hermes_back/tests/unit/test_optional_directories.py
 M  hermes_back/tests/unit/test_perimeter_outputs.py
@@ -101,11 +121,13 @@ A  hermes_back/tests/unit/test_xlsx_fast_rows.py
 M  hermes_front/public/env.js
 M  hermes_front/public/i18n/en/audit.json
 M  hermes_front/public/i18n/en/controls.json
+M  hermes_front/public/i18n/en/core.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
 M  hermes_front/public/i18n/en/planning.json
 M  hermes_front/public/i18n/fr/audit.json
 M  hermes_front/public/i18n/fr/controls.json
+M  hermes_front/public/i18n/fr/core.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
 M  hermes_front/public/i18n/fr/planning.json
@@ -161,15 +183,30 @@ M  hermes_front/src/app/features/executions/categorization-evaluations/evaluatio
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation-view.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/evaluation.model.ts
 M  hermes_front/src/app/features/executions/categorization-evaluations/full-export.ts
+A  hermes_front/src/app/features/executions/execution-detail/anomaly-origins.component.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/anomaly-origins.component.ts
+A  hermes_front/src/app/features/executions/execution-detail/anomaly-origins.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/anomaly-origins.ts
 A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run-api.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run-api.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run.ts
+A  hermes_front/src/app/features/executions/execution-detail/halt-card.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/halt-card.ts
+A  hermes_front/src/app/features/executions/execution-detail/origins-by-file.component.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/origins-by-file.component.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.ts
 A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.ts
+M  hermes_front/src/app/features/executions/executions-list/executions-list.html
+M  hermes_front/src/app/features/executions/executions-list/executions-list.spec.ts
+M  hermes_front/src/app/features/executions/executions-list/executions-list.ts
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.html
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.scss
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.ts
@@ -187,6 +224,7 @@ A  hermes_front/src/app/features/executions/rows-explorer/column-picker.ts
 A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.spec.ts
 A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.html
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.read-only.spec.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.scss
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.service.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.ts
@@ -198,6 +236,9 @@ M  hermes_front/src/app/features/executions/rows-grid/rows-grid.html
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.scss
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.spec.ts
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.ts
+M  hermes_front/src/app/shared/node-timeline/node-timeline.spec.ts
+M  hermes_front/src/app/shared/node-timeline/node-timeline.ts
+M  hermes_front/src/app/shared/status-badge.component.ts
 ```
 
 Respecte en entier `hermes_back/AGENTS.md` et `hermes_front/AGENTS.md` du dépôt local. En cas de conflit entre ce prompt
@@ -852,6 +893,342 @@ Front, à reprendre de la branche (aucun changement de back) :
   dans `evaluation-view.html` et `full-export.ts`.
 Dans MON back, vérifie que `POST …/import/preview` et `POST …/import/{preview_id}/commit` répondent bien ces formats
 (`categorization_evaluation_excel.preview_excel` et `commit_excel`) ; montre-moi tout écart.
+
+## 3 quinquies. Fusion « Écritures manuelles », lot 1 : un run en deux phases (lot du 2026-12-19)
+
+Le métier veut une seule brique à la place de « Enrichissement OD » puis « Catégorisation ». Ce lot livre le socle :
+**un seul run** du contrôle `manual_entries_categorization`, qui enrichit d'abord (le pipeline OD, inchangé), puis
+catégorise sur la synthèse qu'il vient d'écrire. Si l'enrichissement a des KO de cohérence, le run s'arrête au
+nouveau statut **`halted`** (« Arrêtée ») ; il peut être repris une fois (« Continuer quand même ») ou relancé avec
+d'autres sources.
+
+Ce qui ne change pas :
+- un contrôle sans bloc `enrichment`, ou un lancement qui fournit `synthese_od`, se comporte comme avant ;
+- le contrôle `od_data_generation` reste lançable seul ;
+- aucune migration, aucun fichier protégé.
+
+Conception et plan, à lire avant de reporter : `docs/superpowers/specs/2026-12-18-fusion-ecritures-manuelles-design.md`
+et `docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1.md`. Les décisions prises en cours de route, la
+relecture finale et les points mineurs reportés sont dans
+`docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1-decisions.md`.
+
+### Ce qu'il faut dans les données pour l'utiliser
+
+1. La définition champion de `od_data_generation` doit exister dans `data/controls/` (elle a disparu de ma machine :
+   ne lance rien tant qu'elle n'est pas revenue, et signale-le-moi).
+2. Ses règles au statut `ko` sont les contrôles de cohérence : un seul KO arrête le run. Les règles au statut
+   `pending` ne bloquent pas.
+3. La définition de `manual_entries_categorization` gagne le bloc
+   `"enrichment": {"control_id": "od_data_generation", "version": null}` (`null` : le champion de l'enrichissement au
+   lancement, figé dans le run). Sans ce bloc, rien ne change.
+4. Les noms de sources des deux définitions doivent être disjoints, sinon la version est refusée (422).
+5. Seul `od_data_generation` peut servir d'enrichissement (lui seul écrit `synthese_od.csv`), et le contrôle doit
+   déclarer la source `synthese_od` : sinon la version et le lancement sont refusés (422), avant qu'un
+   enrichissement ne tourne pour rien.
+
+### À reporter dans MON back
+
+Nouveau fichier, à reprendre tel quel :
+- `app/main_pipeline_control/orchestrator/fused_run.py` : toute la logique. Répartition des sources entre les deux
+  phases (`plan`, `launch_sources`), sources propres figées au lancement (`freeze_own_sources`), résultat de
+  l'enrichissement et porte (`enrichment_result`, `blocked`), capture différée (`capture_categorization`), reprise
+  (`resume_inputs`, `acceptance`), données de lancement relues telles qu'écrites (`launch_of`,
+  `launch_read_options` pour la relance), vue de phase pour la lecture (`phase_view`, `source_shas`), ce que l'API
+  montre (`public_metrics`).
+
+Points d'accroche dans les fichiers existants (lis chaque fichier en entier, reporte seulement ces changements) :
+- `app/main_pipeline_control/models/control_params.py` : classe `EnrichmentRef` et champ facultatif
+  `ControlParams.enrichment`.
+- `app/core/repository.py` :
+  - `STATUS_HALTED = "halted"`, ajouté à `TERMINAL_STATUSES` (relance et suppression possibles, le balayage du
+    démarrage n'y touche pas) ;
+  - `set_run_metrics`, `mark_halted` (`running → halted`, les étapes non commencées restent `pending`),
+    `reserve_continue` (`halted → queued`, atomique, écrit `fusion.accepted` dans la même transaction),
+    `release_continue` (`queued → halted` : annule une reprise réservée qui n'a pas pu partir) ;
+  - `create_execution` : paramètre facultatif `run_metrics`, écrit dans la transaction de création.
+- `app/core/progress.py` : `ProgressReporter.scope(prefix)` (et `_NullReporter.scope`) : les étapes d'une phase vont
+  sous sa clé (`enrichment/data_ingestion`), les nœuds gardent les leurs.
+- `app/main_pipeline_control/orchestrator/runner.py` :
+  - `submit` : pour un lancement fusionné, `fused_run.plan` remplace `check_sources` et `validate_static` ; aucune
+    capture ; copies figées et bloc `fusion` écrits avec la ligne ; nouveaux paramètres facultatifs
+    `enrichment_read_options` et `enrichment_version` ;
+  - `_run_body` : avant le manifeste, `_enrichment_phase` (phase 1, arrêt `halted` sur KO) puis `_deferred_capture`
+    (archive la synthèse, ouvre la catégorisation) ; le reste du corps est inchangé ;
+  - `resume` : reprise d'un run arrêté. Une reprise à la fois (`_resume_lock`) ; si l'envoi au pool échoue, la
+    reprise est annulée (`_cancel_resume`) et le run reste `halted` ; l'événement d'historique est écrit après
+    l'envoi (`_record_acceptance`) ;
+  - `_on_process_done` : ne touche à rien si le run a été repris dans un autre processus entre-temps (une seule
+    capacité d'audit par run) ;
+  - `_record_failure` : un échec pendant l'enrichissement garde le rapport d'échec de l'OD ;
+  - `_PhaseClock.restore`, `_acquire_fused_audit_slot` (en isolation `process`, la capacité d'audit est prise au
+    lancement et à la reprise).
+- `app/api/controls.py` :
+  - résumé du contrôle (`_fused_launch_fields`) : `source_names`, `optional_source_names`, `source_modes`,
+    `source_sheets` rendent les sources à demander (celles de l'enrichissement puis les siennes, sans la synthèse) ;
+  - `_validate_source`, `preview_source` : une source de l'enrichissement est lue avec le paramétrage qu'il déclare ;
+  - `_dry_run` → `_fused_dry_run` : l'exécution à blanc d'un lancement fusionné est celle de l'enrichissement
+    (`_record_dry_run` extrait, sans changement de comportement) ;
+  - `start_execution` : options de lecture réparties entre les deux phases (`_split_read_options`), refus fusionné
+    en 422 avec son motif ;
+  - `_save` : `fused_run.check_document` avant d'enregistrer ;
+  - `_last_execution` : la dernière exécution rendue par `GET /api/controls` et `GET /api/controls/{id}` passe par
+    `fused_run.public_metrics` quand c'est un run fusionné.
+- `app/api/executions.py` :
+  - `POST /api/executions/{run_id}/continue` (202 ; 404 run inconnu ou hors périmètre ; 409 run non arrêté, déjà
+    repris, synthèse modifiée ou définition du lancement supprimée ; 503 si la reprise n'a pas pu partir : dans ce
+    cas le run reste `halted` et se reprend plus tard) ;
+  - `_run_context(…, phase)` et paramètre de requête `phase` (`enrichment` ou `categorization`) sur `rows-explorer`,
+    `rows-explorer/values`, `rows-explorer/export`, `rows-explorer/judge` (409 en phase d'enrichissement),
+    `rules-summary`, `artifacts`, `artifacts/{name}` ; par défaut : la catégorisation si le run l'a atteinte, sinon
+    l'enrichissement ;
+  - `_public_execution` : blocs `fusion` et `enrichment` sans chemin de fichier ni données de lancement ;
+  - `_run_sources` : pour un run fusionné, les fichiers fournis (pas la synthèse), les sources propres servies depuis
+    leur copie ;
+  - `delete_execution` : supprime aussi `runs/od_data_generation/<run_id>/`.
+- `app/api/reruns.py` : la relance d'un run fusionné passe par la préparation générale, avec les sources du
+  lancement et la version d'enrichissement du run d'origine ; le nouveau run est fusionné. Elle relit ses fichiers
+  comme le run d'origine : séparateur ou encodage choisis à l'aperçu du lancement, pour les deux phases
+  (`fused_run.launch_read_options`).
+- `app/core/planning_progress.py`, `app/dashboard/status.py`, `app/services/occurrence_service.py` : un run `halted`
+  compte comme « en cours » (il attend une décision), ni « fait » ni « en échec ».
+
+Ce que le back écrit pour un run fusionné :
+- `transform_metrics.fusion` : `{enrichment_control_id, enrichment_version, phase, frozen_sources, launch,
+  accepted?}` (`phase` : `enrichment` puis `categorization` ; `accepted` : `{by, by_name, at, ko}` après une
+  reprise). `launch` est un **texte JSON** (`run_params`, `definition_path`, `deviations`,
+  `enrichment_read_options`) : ce que la capture différée, la reprise et la relance rejouent. Il est stocké en
+  texte parce que `json_patch` retire les clés à `null` ; il se lit par `fused_run.launch_of`. L'API ne le rend
+  jamais, ni les chemins de `frozen_sources` ;
+- `transform_metrics.enrichment` : `{control_id, control_version, status_counts, n_rows, rules, processed_path,
+  source_shas, synthesis_sha256, transform_metrics, duration_s}` (`processed_path`, lu par la vue de phase, n'est
+  pas rendu par l'API) ;
+- étapes (`execution_steps`) : `enrichment`, `enrichment/<nœud>`, `categorization`, `categorization/<nœud>` ;
+- fichiers : `runs/od_data_generation/<run_id>/` (phase 1, dont `synthese_od.csv`) et
+  `runs/manual_entries_categorization/<run_id>/` (phase 2, et `frozen_inputs/` pour les sources figées) ;
+- historique : événements `execution` / `halted` et `enrichment_gaps_accepted`.
+
+Tests (à reprendre, ils tournent sans réseau) : `tests/unit/fused_run_support.py` (appui, aucun test),
+`test_fused_run_plan.py`, `test_halted_status.py`, `test_fused_run_steps.py`, `test_fused_run_enrichment.py`,
+`test_fused_run_categorization.py`, `test_fused_run_continue.py`, `test_fused_launch_api.py`,
+`test_fused_run_reading.py`. Dans `test_rows_explorer.py` et `test_rule_description.py`, seule la signature du
+remplaçant de `_run_context` change (paramètre `phase`).
+
+Limites connues de ce lot, à ne pas corriger sans accord :
+- le contenu des contrôles de cohérence et leur origine (lot 2), les mappings dans la configuration (lot 3), la liste
+  des sources simplifiée et le nom du valideur (lot 4) ne sont pas dans ce lot ;
+- le lancement par l'assistant reste une catégorisation seule (il fournit `synthese_od`) ;
+- la route `/resolve` ne connaît pas les sources de l'enrichissement ;
+- le journal `run.log` d'un run fusionné est écrit dans `runs/manual_entries_categorization/<run_id>/` : tant que
+  le run n'a pas atteint la catégorisation (arrêté, ou en échec pendant l'enrichissement), l'écran ne le propose
+  pas, il se lit sur le disque ;
+- une relance garde la version d'enrichissement du run d'origine : après un changement des contrôles de cohérence,
+  il faut lancer depuis la fiche du contrôle pour prendre la nouvelle version (point à trancher avec le PO) ;
+- `POST /api/executions/{run_id}/rows/{key}/disposition` (jugement d'une ligne par l'API) n'est pas refusé sur un
+  run arrêté ; l'écran, lui, ne le propose pas.
+
+### Front (à reprendre de la branche, tel quel)
+
+Nouveaux fichiers :
+- `src/app/features/executions/execution-detail/fused-run.ts` (+ `.spec.ts`) : logique pure. `fusedRun(exec)` lit
+  `transform_metrics.fusion` et `.enrichment` (phase, arrêt, KO de cohérence, acceptation) ; `groupSteps(steps)`
+  range les étapes en deux groupes (`enrichment`, `categorization`) ; `timelineItems(group)` ; `blockingRules(exec)`
+  et `haltRules(exec, rules)` : la carte d'arrêt ne liste que les règles au statut `ko` de l'enrichissement
+  (`transform_metrics.enrichment.rules`), pas celles au statut `pending`.
+- `src/app/features/executions/execution-detail/fused-run-api.ts` (+ `.spec.ts`) : `continue(runId)`
+  (`POST /executions/{id}/continue`), `artifacts(runId, phase)`, `artifactUrl(runId, name, phase)`, et le message
+  d'erreur d'une reprise refusée.
+- `src/app/features/executions/execution-detail/halt-card.ts` (+ `.spec.ts`) : la carte « Arrêtée à
+  l'enrichissement » (nombre de KO, règles en cause, « Relancer avec d'autres sources », « Continuer quand même »
+  avec confirmation dans la carte, sans fenêtre modale).
+- `src/app/features/executions/rows-explorer/rows-explorer.read-only.spec.ts`.
+
+Fichiers modifiés :
+- `src/app/core/models.ts` : `ExecutionStatus` gagne `'halted'`.
+- `src/app/shared/status-badge.component.ts` : statuts `halted` (« Arrêtée », ambre) et `skipped`.
+- `src/app/shared/node-timeline/node-timeline.ts` (+ spec) : entrée facultative `items` (libellés et états fournis),
+  pour dessiner une frise par phase.
+- `src/app/features/executions/executions-list/*` : filtre de statut « Arrêtée », ligne arrêtée avec son message
+  (« N KO de cohérence à l'enrichissement : continuer ou relancer »).
+- `src/app/features/executions/execution-detail/execution-detail.{ts,html,scss}` : carte d'arrêt en tête, pipeline
+  en deux frises (Enrichissement, Catégorisation), rappel « N KO de cohérence acceptés par … », tableau des
+  écritures enrichies en lecture seule tant que le run est arrêté, fichiers de l'enrichissement sous ceux de la
+  catégorisation, bouton « Relancer » de l'en-tête masqué quand la carte d'arrêt le porte.
+- `src/app/features/executions/rows-explorer/rows-explorer.{ts,html,scss}` et `rows-grid/rows-grid.{ts,html}` :
+  entrée `readOnly` (pas de case à cocher, pas de « Juger le lot », pas d'ouverture de ligne).
+- `public/i18n/{fr,en}/core.json` : `STATUS.HALTED`, `STATUS.SKIPPED`.
+- `public/i18n/{fr,en}/executions.json` : `EXECUTIONS.HALTED_HINT` et tout le bloc `EXECUTIONS.FUSED.*` (carte
+  d'arrêt, confirmation, rappel d'acceptation, libellés des dix étapes `EXECUTIONS.FUSED.STEP.*`).
+- `src/app/core/mock/{fixtures,mock-controls,mock-executions}.ts` : la démo (voir plus bas).
+
+Le lancement ne change pas d'écran : le tiroir « Lancer le contrôle » lit `source_names` et
+`optional_source_names` du contrôle, que le back rend déjà fusionnés. Il n'y a donc rien à reporter dans
+`launch-drawer.*`.
+
+Ce que le front attend du back, et rien d'autre :
+- `status: "halted"` dans la liste et le détail ;
+- `transform_metrics.fusion.{phase, accepted}` et `transform_metrics.enrichment.{status_counts, n_rows, rules}` ;
+- les étapes `enrichment`, `enrichment/<nœud>`, `categorization`, `categorization/<nœud>` dans `steps` ;
+- `POST /executions/{id}/continue` (202 ; 409 avec un `detail` lisible ; 503 : le run reste arrêté) ;
+- le paramètre `phase=enrichment` sur `artifacts` et `artifacts/{name}` (les autres lectures prennent la phase par
+  défaut : l'enrichissement tant que le run est arrêté, la catégorisation ensuite).
+
+Démo (`mock: true`), pour voir les écrans sans back :
+- `/executions/01M9FUSED001` : run arrêté (162 KO de cohérence sur 4 982 écritures). « Continuer quand même » le
+  mène au bout en une quinzaine de secondes ; « Relancer avec d'autres sources » ouvre la relance avec les sources
+  du lancement.
+- `/executions/01M9FUSED002` : run fusionné terminé, repris malgré 38 KO.
+- Lancer `manual_entries_categorization` depuis sa fiche avec les 13 sources obligatoires de l'enrichissement : le
+  run tourne puis s'arrête à l'enrichissement.
+
+### Proposition à valider avec le PO avant de l'écrire dans les définitions
+
+Rien de ce qui suit n'est dans le code : ce sont deux blocs de configuration, à poser dans `data/controls/` quand le
+PO les a validés. Ne les écris pas de toi-même.
+
+1. Dans la définition champion de `manual_entries_categorization` (nouvelle version) :
+
+```json
+"enrichment": {"control_id": "od_data_generation", "version": null}
+```
+
+2. Dans `od_data_generation` : rien à ajouter pour un premier essai. Ta définition v002 porte déjà les contrôles
+   (`section_non_referencee`, `pci_manquant`, `type_entree_manquant`, `departement_manquant`, `bu_manquante`,
+   `description_application_manquante`), tous au statut `ko`. Ce sont eux qui arrêtent le
+   run fusionné : `ko` arrête, `pending` laisserait passer en restant visible dans le tableau.
+
+   Trois points à trancher avec le PO, parce qu'ils changent ce qui arrête un run :
+   - `pci_manquant` teste aussi `Account_Typology ne STANDARD`. Cette condition mélange deux cas : la typologie
+     inconnue (`Missing`, un trou de données) et la typologie connue mais non standard (un constat : le compte
+     existe). Pour n'arrêter le run que sur le trou, remplacer dans `pci_manquant` la condition par
+     `Account_Typology eq Missing`, et ajouter juste après une règle de constat :
+
+```json
+{"name": "typologie_compte_non_standard", "status": "pending",
+ "any_of": [{"column": "Account_Typology", "op": "ne", "value": "STANDARD"}]}
+```
+
+   - `departement_manquant` doit rester bloquant : le département d'une écriture manuelle vient de
+     `mapping_user_department`, une source obligatoire. (Une première version de cette note le disait non
+     bloquant « à cause des annuaires facultatifs » : c'était faux, les annuaires ne donnent que le nom de
+     l'opérateur.) ;
+   - la synthèse ne garde pas les sections « NT » : `section_non_referencee` (`Section_T_NT` différent de `T`)
+     n'y trouve donc que des `Missing`, c'est-à-dire des sections inconnues de `perimeters` ou sans service. Son
+     nom dit bien ce qu'elle attrape.
+
+   `Missing`, `T` et `STANDARD`, lus dans le code, sont bien les valeurs que ta v002 teste.
+
+## 3 sexies. Origine des anomalies de l'enrichissement (lot du 2026-12-19)
+
+Un contrôle de l'enrichissement dit « pci_manquant, 142 KO » et s'arrête là. Ce lot dit, pour chaque contrôle en
+anomalie : le fichier d'entrée concerné, la recherche qui n'a rien donné, ce qu'il y a à faire, le nombre d'écritures
+et les valeurs en cause. Conception et plan :
+`docs/superpowers/specs/2026-12-19-origine-anomalies-enrichissement-design.md`,
+`docs/superpowers/plans/2026-12-19-origine-anomalies-enrichissement.md`.
+
+Rien ne change dans `synthese_od.csv`, ni dans `full_data.csv`, ni dans les contrôles : c'est une aide en plus.
+
+### À reporter dans MON back (4 gestes)
+
+1. **Copier tel quel** le nouveau fichier
+   `app/main_pipeline_control/step2_data_transformation/transform/od_anomaly_origins.py`. Il ne dépend que de
+   pandas. `diagnose(synthesis, sources)` rend un résumé (pour les métriques) et une table (pour le fichier).
+
+2. **`od_data_generation.py`**, trois ajouts :
+   - en tête : `import logging`, l'import de `od_anomaly_origins` et `_logger = logging.getLogger(__name__)` ;
+   - avant `build`, la fonction `_anomaly_origins(synthesis, sources)` : elle appelle `diagnose` dans un `try`, et
+     sur toute erreur journalise un avertissement et rend `None` (le diagnostic ne doit jamais faire échouer le run) ;
+   - à la fin de `build`, à la place du `return synthesis, {...}` :
+
+```python
+    metrics: dict[str, Any] = {
+        "artifacts": artifacts,
+        "control_counts": control_counts,
+        "draft": any(control_counts.values()),
+        "n_rows_full_data": len(full_data),
+        "n_rows_synthese_od": len(synthesis),
+        "synthesis_entity_filter": entities is not None,
+    }
+    origins = _anomaly_origins(synthesis, sources)
+    if origins is not None:
+        metrics["anomaly_origins"], origin_values = origins
+        if not origin_values.empty:
+            artifacts["control_anomaly_origins"] = origin_values
+    return synthesis, metrics
+```
+
+   Rien à toucher dans `nodes.py` : le nœud d'action écrit déjà tout artefact `control_*` en CSV, donc
+   `control_anomaly_origins` devient `anomaly_origins.csv` à côté de `synthese_od.csv`.
+
+3. **`app/api/schemas.py`**, dans `RuleSummary` : `columns: list[str] = Field(default_factory=list)`.
+
+4. **`app/api/executions.py`** : dans `rules_summary`, `columns=_rule_columns(rule_defs.get(name, {}))` à la
+   construction de chaque `RuleSummary`, et la petite fonction `_rule_columns` (colonnes des conditions `any_of`,
+   `all_of`, `none_of`, sans doublon). C'est le lien entre une règle et ses origines : aucun nom de règle n'est
+   écrit en dur, tes noms (`pci_manquant`, `section_non_referencee`…) marchent tels quels.
+
+Tests à copier : `tests/unit/od_origins_support.py`, `test_od_anomaly_origins.py`,
+`test_od_anomaly_origins_columns.py`, `test_od_anomaly_origins_build.py`, et le test
+`test_the_rules_summary_gives_the_columns_each_rule_tests` de `test_fused_run_reading.py`.
+
+### Ce que le back écrit
+
+- `transform_metrics.anomaly_origins` d'un run OD (pour un run fusionné :
+  `transform_metrics.enrichment.transform_metrics.anomaly_origins`, déjà rendu par l'API) :
+  `{"version": 1, "columns": {"<colonne contrôlée>": {"n_rows": N, "origins": [...]}}}`. Chaque origine :
+  `code`, `rule` (pour une règle du traitement), `source`, `source_column`, `key_column`, `n_rows`, `n_values`,
+  `values` (dix au plus, `{"value", "n_rows", "found"?}`).
+- `anomaly_origins.csv` (seulement s'il y a des anomalies) : `Controlled_Column`, `Origin`, `Origin_Label`, `Rule`,
+  `Source`, `Source_Column`, `Key_Column`, `Value`, `Found_Value`, `Nb_Entries`. Toutes les valeurs, triées par
+  fichier.
+- Les causes (`code`) : `key_empty` (vide dans les écritures), `key_absent` (absent du fichier de référence),
+  `key_format` (présent, écrit autrement : espace, casse, zéros de tête, `.0`), `value_empty` (présent, colonne
+  vide), `processing_rule` (règles `pci_566`, `pci_not_numeric`, `ift_outstanding`), `business_value` (présent,
+  valeur inattendue : typologie non standard), `unexplained`, et pour les quatre yeux `validator_empty`,
+  `same_operator`.
+- Colonnes examinées : `Section_T_NT`, `PCI_Classification`, `Is_PCI_Excluded`, `Account_Typology`, `Entry_Type`,
+  `Department` (écritures manuelles), `BU3_BU5_ShortName`, `Management_Application_Description`, `Validator_ID`.
+  Si une colonne ou un fichier dont le diagnostic a besoin manque, la colonne est sautée.
+
+### Front (à reprendre de la branche, tel quel)
+
+- Nouveaux : `execution-detail/anomaly-origins.ts` (+ spec) : lecture des origines, lien règle → colonnes →
+  origines, clés de traduction par cause ; `execution-detail/anomaly-origins.component.ts` (+ spec) : la liste
+  affichée sous une règle ; `execution-detail/origins-by-file.component.ts` (+ spec) : les mêmes causes rangées
+  par fichier.
+- Modifiés : `core/models.ts` (`RuleSummary.columns`), `execution-detail/execution-detail.{ts,html,scss}` (origines
+  sous chaque règle de la carte d'arrêt et de la carte « Règles » d'un run OD, lien de téléchargement, toutes les
+  règles bloquantes listées quand le run est arrêté), `execution-detail/halt-card.ts` (les deux boutons passent
+  au-dessus de la liste des contrôles, devenue longue), `public/i18n/{fr,en}/executions.json` (bloc
+  `EXECUTIONS.ORIGINS.*`), les trois fichiers de démo.
+- Affichage : une ligne par cause sous le contrôle (quoi faire, le fichier à côté, combien d'écritures) ; les
+  valeurs et le « Pourquoi » s'ouvrent au clic sur la ligne. Sur un run arrêté, la part de KO (barre et %) n'est plus
+  affichée à côté de chaque contrôle : le nombre de KO suffit.
+- Sur un run arrêté, un sélecteur « Par contrôle » / « Par fichier » range les mêmes causes sous leur contrôle (par
+  défaut) ou sous le fichier à ouvrir ; dans la vue par fichier, le détail d'une cause dit quels contrôles elle
+  explique. Le choix est gardé dans le navigateur de chacun. La carte « Règles » d'un run OD terminé reste par
+  contrôle.
+- Les phrases sont dans `EXECUTIONS.ORIGINS.<CODE>.LINE` (la ligne : quoi faire) et `.OPERATION` (le pourquoi). Le
+  PO peut les réécrire sans toucher au back.
+- Corriger ses fichiers est le cas courant et ne porte pas d'étiquette ; seules les exceptions en ont une :
+  « À vérifier » (typologie non standard, quatre yeux) et « Équipe Hermès » (valeur écrite autrement, origine non
+  expliquée).
+
+Démo (`mock: true`) : `/executions/01M9FUSED001` (run fusionné arrêté) et `/executions/01M97XTCGK64` (run OD seul).
+Les règles de démonstration portent les noms de ta v002.
+
+### Limites connues
+
+- La cause n'est pas une colonne du tableau des lignes : on la lit sous le contrôle, et les valeurs dans le fichier.
+- Une écriture en KO sur plusieurs contrôles n'est comptée que dans le premier par le moteur de règles ; les
+  origines comptent toutes les écritures en anomalie sur la colonne. Les deux nombres peuvent différer.
+- `Section_T_NT` : une section à plusieurs lignes dans `perimeters` est dite « service vide » dès qu'une de ses
+  lignes n'a pas de service.
+- Non vérifié sur de vrais fichiers : seulement sur des jeux de test et en démo.
+
+Conception et plan : `docs/superpowers/specs/2026-12-19-origine-anomalies-enrichissement-design.md` et
+`docs/superpowers/plans/2026-12-19-origine-anomalies-enrichissement.md`. Les décisions prises en cours de route, la
+relecture finale (faite par l'auteur, pas par un relecteur indépendant) et les points mineurs reportés sont dans
+`docs/superpowers/plans/2026-12-19-origine-anomalies-enrichissement-decisions.md`.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

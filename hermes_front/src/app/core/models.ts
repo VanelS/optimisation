@@ -178,7 +178,8 @@ export interface EvidenceListResponse {
 }
 
 // ---------- Executions ----------
-export type ExecutionStatus = 'queued' | 'running' | 'succeeded' | 'failed' | string;
+/** `halted`: a fused run stopped at its enrichment, waiting for a decision (continue or rerun). */
+export type ExecutionStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'halted' | string;
 
 export interface ExecutionSummary {
   run_id: string;
@@ -259,6 +260,8 @@ export interface RuleSummary {
   current_value?: string | null;
   /** Written description of the rule (one string, or one per UI language), from the version that ran. */
   description?: string | { fr?: string | null; en?: string | null } | null;
+  /** Columns the rule tests, from the version that ran: the link to the origins of its anomalies. */
+  columns?: string[];
 }
 
 export interface SectionRuleResult {

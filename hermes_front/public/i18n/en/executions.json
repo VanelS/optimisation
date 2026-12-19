@@ -143,6 +143,7 @@
     "NEW_KO": "{{count}} new",
     "WAITING": "Waiting for a worker",
     "FAILED_NO_DETAIL": "The execution failed without an error message.",
+    "HALTED_HINT": "{{count}} coherence KO at the enrichment: continue or rerun",
     "RERUN": "Rerun",
     "RERUN_RUNNING": "Only finished executions can be rerun",
     "LOAD_MORE": "Load more",
@@ -158,6 +159,110 @@
     "DELETE_RUNNING": "This execution is still running. Wait for it to finish before deleting it.",
     "DELETE_RETAINED": "This execution has a published audit trail and must be kept.",
     "DELETE_ERROR": "Could not delete the execution. Please retry.",
+    "ORIGINS": {
+      "HEADING": "Where these anomalies come from",
+      "ROWS": "{{count}} entries",
+      "FOUND": "found: {{found}}",
+      "VALUE_ROWS": "{{value}}: {{count}} entries",
+      "MORE": "and {{count}} other values",
+      "MORE_FILE": "See every value (CSV)",
+      "DOWNLOAD": "Download every value to fix (CSV)",
+      "OWNER": {
+        "TEAM": "Hermès team",
+        "CHECK": "To check"
+      },
+      "NOTE": {
+        "SECTION_T_NT": "The section is derived from the activity of the entry: its characters 3 to 5, or the whole activity when it starts with “AA”.",
+        "DEPARTMENT": "Only manual entries are examined: the others take their management application as department.",
+        "BU3_BU5_SHORTNAME": "The BU of a section is read in perimeters: BU 5 under “Global Markets”, BU 3 otherwise."
+      },
+      "KEY_EMPTY": {
+        "LINE": "Fill in the {{keyColumn}} column",
+        "OPERATION": "The {{keyColumn}} column of these entries is empty: there is nothing to look up in the reference files."
+      },
+      "KEY_ABSENT": {
+        "LINE": "Add the missing values to the {{sourceColumn}} column",
+        "OPERATION": "The entry’s {{keyColumn}} is looked up in the {{sourceColumn}} column of {{source}}: these values are not there."
+      },
+      "KEY_FORMAT": {
+        "LINE": "Values written differently: report it to the Hermès team",
+        "OPERATION": "These values exist in the {{sourceColumn}} column of {{source}}, written slightly differently: a space, capitals, leading zeros or a trailing “.0”. Until it is fixed, writing the value the same way in both files fixes the run."
+      },
+      "VALUE_EMPTY": {
+        "LINE": "Fill in {{sourceColumn}} for these values",
+        "OPERATION": "These values are in {{source}}, but their {{sourceColumn}} column is empty."
+      },
+      "BUSINESS_VALUE": {
+        "LINE": "Check these entries: {{sourceColumn}} does not hold the expected value",
+        "OPERATION": "Nothing is missing from your files: these values are in {{source}}, but their {{sourceColumn}} column does not hold the expected value."
+      },
+      "UNEXPLAINED": {
+        "LINE": "Origin not explained: report it to the Hermès team",
+        "OPERATION": "These values are in {{source}}, yet {{column}} is not filled in. Nothing to fix in your files."
+      },
+      "VALIDATOR_EMPTY": {
+        "LINE": "Check these entries without a validator in the accounting tool",
+        "OPERATION": "The {{sourceColumn}} column of these entries is empty in the export."
+      },
+      "SAME_OPERATOR": {
+        "LINE": "Check these entries validated by their own operator",
+        "OPERATION": "{{sourceColumn}} and {{keyColumn}} hold the same identifier in the export: the four-eyes check is not met."
+      },
+      "PROCESSING_RULE": {
+        "PCI_566": {
+          "LINE": "Fill in {{sourceColumn}} for the 566 accounts",
+          "OPERATION": "Processing rule: a 566 account has no default value for {{column}}."
+        },
+        "PCI_NOT_NUMERIC": {
+          "LINE": "Fill in {{sourceColumn}} for the accounts that do not start with a digit",
+          "OPERATION": "Processing rule: the default classification is read from the first digit of the account."
+        },
+        "IFT_OUTSTANDING": {
+          "LINE": "Fill in {{sourceColumn}} for the IFT En-cours/Emprunt accounts",
+          "OPERATION": "Processing rule: an account whose label contains “IFT” and “En-cours/Emprunt” must carry an exception cause."
+        },
+        "OTHER": {
+          "LINE": "Fill in {{sourceColumn}} for these values",
+          "OPERATION": "A processing rule leaves {{column}} without a value for these entries."
+        }
+      },
+      "ROW": "{{count}} entry",
+      "WHY": "Why:",
+      "FILES": "KO by source file",
+      "VIEW": "Group the causes",
+      "BY_CHECK": "By check",
+      "BY_FILE": "By file",
+      "CHECK": "KO check:",
+      "CHECKS": "KO checks:"
+    },
+    "FUSED": {
+      "HALT_TITLE": "Halted at the enrichment",
+      "HALT_TEXT": "The coherence checks report {{ko}} KO out of {{rows}} enriched entries. The categorization has not started.",
+      "HALT_CHOICE": "Fix the sources and rerun, or continue with these gaps.",
+      "HALT_RULES": "KO by coherence check",
+      "RERUN": "Rerun with other sources",
+      "CONTINUE": "Continue anyway",
+      "CONFIRM_TEXT": "The categorization will start with {{ko}} coherence KO. The decision is recorded under your name and can be taken only once.",
+      "CONFIRM": "Confirm and continue",
+      "CONTINUING": "Resuming…",
+      "CONTINUE_ERROR": "The run could not be resumed. Reload the page and try again.",
+      "ACCEPTED": "{{ko}} coherence KO accepted by {{name}} on {{date}}: the categorization continued.",
+      "ACCEPTED_ANON": "{{ko}} coherence KO accepted: the categorization continued.",
+      "ROWS_SUB": "{{count}} enriched entries, read-only: rows are judged after the categorization.",
+      "ENRICHMENT_FILES": "Enrichment files",
+      "STEP": {
+        "ENRICHMENT": "Enrichment",
+        "ENRICHMENT__DATA_INGESTION": "Reading the sources",
+        "ENRICHMENT__DATA_TRANSFORMATION": "Enriching the entries",
+        "ENRICHMENT__PROCESS_CONTROL": "Coherence checks",
+        "ENRICHMENT__ACTION": "Enrichment files",
+        "CATEGORIZATION": "Categorization",
+        "CATEGORIZATION__DATA_INGESTION": "Reading the synthesis",
+        "CATEGORIZATION__DATA_TRANSFORMATION": "Rules, Q-1, ML, AI",
+        "CATEGORIZATION__PROCESS_CONTROL": "Control",
+        "CATEGORIZATION__ACTION": "Outputs"
+      }
+    },
     "NODES": {
       "ARIA": "Pipeline progress",
       "STATE_DONE": "done",

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -24,6 +25,7 @@ import {
   RuleSummary,
   StepProgress,
 } from '../../../core/models';
+import { LocalStorage } from '../../../services/local-storage';
 import { UrlStateService } from '../../../services/url-state.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { ExecutionChat } from '../../../shared/execution-chat/execution-chat';
@@ -40,12 +42,22 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
+import { OriginsView, originsByFile, originsView, ruleOrigins } from './anomaly-origins';
+import { AnomalyOrigins } from './anomaly-origins.component';
+import { OriginsByFile } from './origins-by-file.component';
+import { FusedPhase, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
+import { FusedRunApi } from './fused-run-api';
+import { HaltCard } from './halt-card';
 import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
 import { RunSource, RunSourcesApi, shortSha } from './run-sources-api';
 
 const POLL_MS = 2000;
 /** Rules shown in the synthesis, worst first. */
 const TOP_RULES = 5;
+/** Every value to fix, by source: written by the OD generation next to its synthesis when it has anomalies. */
+const ORIGINS_FILE = 'anomaly_origins.csv';
+/** The user's choice of listing the causes of a halted run by check or by file, kept from one run to the next. */
+const ORIGINS_VIEW_KEY = 'executions.origins-view';
 const CATEGORIZATION = 'manual_entries_categorization';
 /** Failures the user repairs by correcting the mapping and relaunching from the control. */
 export const isMappingError = (error: string | null | undefined): boolean =>
@@ -78,6 +90,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
 @Component({
   selector: 'hermes-execution-detail',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     TranslatePipe,
     ...FORMAT_PIPES,
@@ -86,6 +99,8 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     StatusBadgeComponent,
     EmptyStateComponent,
     NodeTimeline,
+    AnomalyOrigins,
+    OriginsByFile,
     RowsGrid,
     DispositionPanel,
     RerunConfirmation,
@@ -93,6 +108,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     EvaluationView,
     ExecutionChat,
     SectionSettingResults,
+    HaltCard,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './execution-detail.html',
@@ -102,6 +118,8 @@ export class ExecutionDetail {
   protected readonly api = inject(Api);
   private readonly perimetersApi = inject(PerimetersApi);
   protected readonly sourcesApi = inject(RunSourcesApi);
+  private readonly fusedApi = inject(FusedRunApi);
+  private readonly storage = inject(LocalStorage);
   protected readonly shortSha = shortSha;
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
   /** Back to where the user came from, not always the executions list. */
@@ -119,6 +137,8 @@ export class ExecutionDetail {
   /** Files the run read, with their fingerprint: to compare runs and hand the same files back. */
   protected readonly sources = signal<Load<RunSource[]>>({ data: null, error: false });
   protected readonly rules = signal<Load<RuleSummary[]>>({ data: null, error: false });
+  /** Files of the enrichment phase of a fused run that went on to its categorization. */
+  protected readonly enrichmentArtifacts = signal<Load<ArtifactEntry[]>>({ data: null, error: false });
 
   protected readonly panelRows = signal<JudgedRow[] | null>(null);
   /** Row of the lines table open in the analysis panel, with its entry values. */
@@ -139,6 +159,20 @@ export class ExecutionDetail {
   );
   protected readonly isSectionSetting = computed(() => this.controlId() === 'section_setting');
   protected readonly succeeded = computed(() => this.exec()?.status === 'succeeded');
+  /** A fused run (enrichment then categorization in one execution), or null. */
+  protected readonly fused = computed(() => fusedRun(this.exec()));
+  /** Stopped at the enrichment: its enriched rows are read here, a decision is awaited. */
+  protected readonly halted = computed(() => this.exec()?.status === 'halted');
+  protected readonly stepGroups = computed(() => (this.fused() ? groupSteps(this.exec()?.steps ?? []) : []));
+  protected readonly timelineItems = timelineItems;
+  /** Counts shown with the rows: the run's own, or the enrichment's while the run is halted. */
+  protected readonly counts = computed(() => {
+    const e = this.exec();
+    const by = this.fused()?.koByStatus ?? {};
+    return this.halted()
+      ? { rows: this.fused()?.rows ?? null, ok: by['ok'] ?? 0, ko: by['ko'] ?? 0, pending: by['pending'] ?? 0 }
+      : { rows: e?.n_rows ?? null, ok: e?.n_ok ?? 0, ko: e?.n_ko ?? 0, pending: e?.n_pending ?? 0 };
+  });
   protected readonly toJudge = computed(() => (this.succeeded() ? (this.exec()?.n_new_ko ?? 0) : 0));
   protected readonly mappingError = computed(() => isMappingError(this.exec()?.error));
   protected readonly steps = computed(() => orderSteps(this.exec()?.steps ?? []));
@@ -146,9 +180,30 @@ export class ExecutionDetail {
     [...(this.rules().data ?? [])].sort((a, b) => b.n_ko - a.n_ko || a.rule_name.localeCompare(b.rule_name)),
   );
   protected readonly rulesKo = computed(() => this.rulesSorted().filter((r) => r.n_ko > 0));
-  protected readonly topRules = computed(() => this.rulesKo().slice(0, TOP_RULES));
+  /**
+   * Worst rules first. On a halted run: every coherence check that stopped it (not the `pending` ones), because
+   * each one has something to fix.
+   */
+  protected readonly topRules = computed(() =>
+    this.halted() ? haltRules(this.exec(), this.rulesKo()) : this.rulesKo().slice(0, TOP_RULES),
+  );
   /** Excel and CSV in view; parquet, archives and the rest folded: the business does not use them. */
+  /** Where the anomalies of each listed rule come from (an OD run, or the enrichment of a halted fused run). */
+  protected readonly originsByRule = computed(() => {
+    const origins = this.topRules().map((rule) => [rule.rule_name, ruleOrigins(this.exec(), rule.columns)] as const);
+    return new Map(origins.filter(([, found]) => found.length > 0));
+  });
+  /** The same causes grouped by the file to open, for the one who corrects. */
+  protected readonly fileOrigins = computed(() => originsByFile(this.exec(), this.topRules()));
+  protected readonly originsView = signal<OriginsView>(originsView(this.storage.get(ORIGINS_VIEW_KEY)));
+  /** Link to the file that lists every value to fix, when the run wrote it. */
+  protected readonly originsHref = computed(() => {
+    const exec = this.exec();
+    const written = this.artifacts().data?.some((file) => file.name === ORIGINS_FILE);
+    return exec && written ? this.artifactHref(exec.run_id, ORIGINS_FILE, null) : null;
+  });
   protected readonly artifactGroups = computed(() => splitArtifacts(this.artifacts().data));
+  protected readonly enrichmentGroups = computed(() => splitArtifacts(this.enrichmentArtifacts().data));
   /** Cause when the perimeter workbook, the only Excel of a categorization run, could not be written; null otherwise. */
   protected readonly perimetersFailure = computed(() => perimetersFailure(this.exec()));
   protected readonly regenerating = signal(false);
@@ -179,6 +234,7 @@ export class ExecutionDetail {
     this.artifacts.set({ data: null, error: false });
     this.sources.set({ data: null, error: false });
     this.rules.set({ data: null, error: false });
+    this.enrichmentArtifacts.set({ data: null, error: false });
     this.panelRows.set(null);
     this.evaluating.set(null);
     this.rerunOpen.set(false);
@@ -222,8 +278,13 @@ export class ExecutionDetail {
   private loadResults(d: ExecutionDetailModel): void {
     this.fetchInto(this.api.listArtifacts(d.run_id), this.artifacts);
     this.fetchInto(this.sourcesApi.list(d.run_id), this.sources);
+    // A fused run past its enrichment lists the categorization files by default: its enrichment files are asked for.
+    if (fusedRun(d)?.phase === 'categorization') {
+      this.fetchInto(this.fusedApi.artifacts(d.run_id, 'enrichment'), this.enrichmentArtifacts);
+    }
     // A failed run has no judged parquet: its summaries answer 404, so do not ask.
-    if (d.status !== 'succeeded') return;
+    // A halted run has the judged rows of its enrichment: its rules are the coherence checks.
+    if (d.status !== 'succeeded' && d.status !== 'halted') return;
     this.fetchInto(this.api.getRulesSummary(d.run_id), this.rules);
   }
 
@@ -242,6 +303,11 @@ export class ExecutionDetail {
 
   protected reloadExecution(): void {
     this.start(this.runId());
+  }
+
+  /** Download link of a file of the run; `phase` only for the enrichment files of a fused run. */
+  protected artifactHref(runId: string, name: string, phase: FusedPhase | null): string {
+    return phase ? this.fusedApi.artifactUrl(runId, name, phase) : this.api.artifactUrl(runId, name);
   }
 
   /** Rebuilds the perimeter workbook from the judged rows, then reloads the run: its card and Excel export follow. */
@@ -278,6 +344,11 @@ export class ExecutionDetail {
   }
 
   /** From the rules synthesis: the KO rows of that rule. */
+  protected setOriginsView(view: OriginsView): void {
+    this.originsView.set(view);
+    this.storage.set(ORIGINS_VIEW_KEY, view);
+  }
+
   protected showRule(rule: string): void {
     this.focusRule.set(rule);
     this.rowsMode.set('judged');

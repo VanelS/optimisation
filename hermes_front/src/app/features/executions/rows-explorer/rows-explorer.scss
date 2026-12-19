@@ -384,6 +384,13 @@ tbody td.key {
 tbody tr {
   cursor: pointer;
 }
+/* Read-only rows (enrichment phase): no check column, and a row opens nothing. */
+:host(.read-only) {
+  --check-w: 0px;
+}
+:host(.read-only) tbody tr {
+  cursor: default;
+}
 tbody tr:hover td {
   background: var(--row-hover);
 }

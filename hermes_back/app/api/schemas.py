@@ -321,6 +321,8 @@ class RuleSummary(Body):
     """Valeur constatée la plus fréquente parmi les lignes KO."""
     description: str | dict[str, str] | None = None
     """Description rédigée de la règle (chaîne, ou {"fr": …, "en": …}), lue dans la version exécutée."""
+    columns: list[str] = Field(default_factory=list)
+    """Colonnes que la règle teste, lues dans la version exécutée : le lien vers l'origine de ses anomalies."""
 class ControlCreateRequest(Body):
     """`POST /api/controls` — le document complet, sans son numéro de version.
     `version` n'est PAS accepté : il est dérivé du nom de fichier écrit par le

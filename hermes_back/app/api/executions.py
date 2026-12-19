@@ -73,6 +73,8 @@ from app.core.database import get_connection
 from app.core.scope import Scope, ensure_in_scope, get_scope, get_user_responsible_controls
 from app.core.utils_io import PathOutsideScopeError, confine, now_iso, validate_identifier
 from app.domain.audit_queries import AuditIncompleteError, AuditQueryError, AuditQueryInputError, AuditQueryIntegrityError, LineSearch
+from app.main_pipeline_control.orchestrator import fused_run
+from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError
 from app.main_pipeline_control.step4_action.postprocess import rows_view
 from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
     PERIMETER_WRITE_ERRORS,
@@ -108,6 +110,10 @@ DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}([T ].*)?$"
 
 Context = Annotated[AppContext, Depends(context)]
 
+# Phase d'un run fusionné lue par une route (`enrichment` ou `categorization`). Par défaut : la catégorisation si le
+# run l'a atteinte, sinon l'enrichissement. 404 pour un run non fusionné ou une phase qu'il n'a pas.
+Phase = Annotated[str | None, Query(max_length=20, description="Phase d'un run fusionné : enrichment ou categorization")]
+
 
 @router.get("/{run_id}/rerun-context", response_model=RerunContextResponse)
 def rerun_context(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) -> RerunContextResponse:
@@ -135,6 +141,54 @@ def rerun_execution(
         if user.get("role") != "admin" and admin_settings.is_control_disabled(found["control_id"], ctx.controls_root.parent):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {found['control_id']!r}")
     return submit(run_id, payload, ctx, user)
+
+
+@router.post(
+    "/{run_id}/continue",
+    response_model=ExecutionAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        404: {"description": "Run introuvable"},
+        409: {"description": "Run non arrêté, déjà repris, ou synthèse modifiée"},
+        503: {"description": "Reprise non partie : le run reste arrêté et se reprend plus tard"},
+    },
+)
+def continue_execution(
+    run_id: str,
+    ctx: Context,
+    user: Annotated[dict, Depends(get_current_user)],
+    scope: Scope = Depends(get_scope),
+) -> ExecutionAccepted:
+    """Reprend un run arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
+
+    Même run, une seule fois : la décision et son auteur sont tracés (`fusion.accepted`, événement
+    `enrichment_gaps_accepted`). 409 si le run n'est pas arrêté ou si la synthèse a changé depuis l'arrêt ; 503 si
+    la reprise n'a pas pu partir (le run reste arrêté).
+    Route synchrone : FastAPI l'exécute hors de la boucle d'événements.
+    """
+    from app.api.reruns import launcher_name
+
+    found = repository.get_execution(ctx.db_path, run_id)
+    ensure_in_scope(found, scope, ctx.controls_root)
+    assert found is not None
+    # Comme la relance : seul l'administrateur agit sur un contrôle désactivé.
+    if user.get("role") != "admin" and admin_settings.is_control_disabled(found["control_id"], ctx.controls_root.parent):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {found['control_id']!r}")
+    try:
+        author = user.get("sub") or user.get("email")
+        submitted = ctx.runner.resume(
+            run_id,
+            author_id=author.strip().lower() if isinstance(author, str) and author.strip() else None,
+            launched_by=launcher_name(user),
+        )
+    except fused_run.FusedRunError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except PoolSubmissionError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "POOL_SUBMISSION_FAILED", "message": str(error), "run_id": error.run_id},
+        ) from error
+    return ExecutionAccepted(**vars(submitted))
 
 
 @router.get("", response_model=list[ExecutionSummary], status_code=status.HTTP_200_OK)
@@ -278,7 +332,8 @@ def _public_execution(found: dict[str, Any]) -> dict[str, Any]:
     public = dict(found)
     public["audit_available"] = audit_available(found)
     if isinstance(found.get("transform_metrics"), dict):
-        public["transform_metrics"] = dict(found["transform_metrics"])
+        # Run fusionné : ni chemin de fichier ni données de lancement dans les blocs `fusion` et `enrichment`.
+        public["transform_metrics"] = fused_run.public_metrics(found["transform_metrics"])
         manifest = found["transform_metrics"].get("execution_manifest")
         if manifest is not None:
             public["transform_metrics"]["execution_manifest"] = _public_execution_manifest(manifest)
@@ -300,25 +355,37 @@ def _replay_available(manifest: dict[str, Any] | None, ctx: AppContext) -> bool:
     return True
 
 
-def _run_context(ctx: AppContext, run_id: str, scope: Scope | None = None) -> tuple[dict[str, Any], Path]:
-    """L'exécution et son répertoire confiné sous `untracked/runs/`.
-
-    `run_id` vient de l'URL sur une API non authentifiée : sans confinement vérifié
-    sur le chemin RÉSOLU, un `../../..` sort du périmètre et sert un fichier
-    arbitraire du disque.
-    """
+def _execution(ctx: AppContext, run_id: str, scope: Scope | None = None) -> dict[str, Any]:
+    """La ligne d'exécution telle qu'elle est en base, vérifiée contre le périmètre de l'appelant."""
     found = repository.get_execution(ctx.db_path, run_id)
     if found is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"run {run_id} inconnu")
     if scope is not None:
         ensure_in_scope(found, scope, ctx.controls_root)
+    return found
+
+
+def _run_context(ctx: AppContext, run_id: str, scope: Scope | None = None, phase: str | None = None) -> tuple[dict[str, Any], Path]:
+    """L'exécution et son répertoire confiné sous `untracked/runs/`.
+
+    `run_id` vient de l'URL sur une API non authentifiée : sans confinement vérifié
+    sur le chemin RÉSOLU, un `../../..` sort du périmètre et sert un fichier
+    arbitraire du disque.
+
+    Run fusionné : l'exécution est rendue pour une phase (`fused_run.phase_view`), avec l'identifiant de contrôle et
+    le répertoire de cette phase. Le périmètre est toujours vérifié sur le contrôle lancé.
+    """
+    try:
+        found = fused_run.phase_view(_execution(ctx, run_id, scope), phase)
+    except fused_run.PhaseNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     control_id = validate_identifier(str(found["control_id"]), field="control_id")
     return found, confine(ctx.untracked_dir, "runs", control_id, run_id)
 
 
-def _run_directory(ctx: AppContext, run_id: str, scope: Scope | None = None) -> Path:
+def _run_directory(ctx: AppContext, run_id: str, scope: Scope | None = None, phase: str | None = None) -> Path:
     """Le seul répertoire de run, sans son enregistrement."""
-    return _run_context(ctx, run_id, scope)[1]
+    return _run_context(ctx, run_id, scope, phase)[1]
 
 
 def _current_dispositions(ctx: AppContext, control_id: str) -> dict[tuple[str, str], dict[str, Any]]:
@@ -401,6 +468,14 @@ def delete_execution(
         if run_dir.is_dir():
             shutil.rmtree(run_dir)
             logger.info("delete_execution: artefacts supprimés (%s)", run_dir)
+        # Run fusionné : les fichiers de sa phase d'enrichissement vivent sous le contrôle d'enrichissement.
+        fusion = fused_run.state(found)
+        if fusion is not None:
+            enrichment_id = validate_identifier(str(fusion["enrichment_control_id"]), field="control_id")
+            enrichment_dir = confine(ctx.untracked_dir, "runs", enrichment_id, run_id)
+            if enrichment_dir.is_dir():
+                shutil.rmtree(enrichment_dir)
+                logger.info("delete_execution: artefacts d'enrichissement supprimés (%s)", enrichment_dir)
     except Exception:  # noqa: BLE001
         logger.warning("delete_execution: impossible de supprimer les artefacts de %s", run_id)
 
@@ -642,6 +717,7 @@ def explore_rows(
     judgeable: Annotated[bool, Query(description="Seulement les lignes encore à juger (compte du lot)")] = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    phase: Phase = None,
     scope: Scope = Depends(get_scope),
 ) -> ExplorerPageResponse:
     """Toutes les colonnes des lignes jugées, filtrées et triées côté serveur (tableau des lignes).
@@ -649,7 +725,7 @@ def explore_rows(
     Complète `GET /rows` sans le remplacer : mêmes champs de jugement par ligne, plus les valeurs des colonnes
     demandées, le catalogue des colonnes (groupe, nature, visibilité par défaut) et deux totaux, filtré et complet.
     """
-    found, directory = _run_context(ctx, run_id, scope)
+    found, directory = _run_context(ctx, run_id, scope, phase)
     reference = f"{found['control_id']}@{found['control_version']}"
     try:
         version = control_store.read_control(ctx.controls_root, reference)
@@ -690,10 +766,11 @@ def explore_values(
     filters: Annotated[str | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    phase: Phase = None,
     scope: Scope = Depends(get_scope),
 ) -> ExplorerValuesResponse:
     """Valeurs les plus fréquentes d'une colonne sous les autres filtres actifs (liste à cocher d'un filtre)."""
-    found, directory = _run_context(ctx, run_id, scope)
+    found, directory = _run_context(ctx, run_id, scope, phase)
     parquet = _processed_parquet(directory)
     with _explorer_errors():
         query = _explorer_query(parquet, row_status, rule_name, filters, None, False, None)
@@ -714,10 +791,11 @@ def export_explored_rows(
     sort: Annotated[str | None, Query()] = None,
     desc: Annotated[bool, Query()] = False,
     columns: Annotated[str | None, Query()] = None,
+    phase: Phase = None,
     scope: Scope = Depends(get_scope),
 ) -> FileResponse:
     """Lignes filtrées au format CSV (UTF-8 avec BOM, séparateur « ; »), tracé dans le suivi du contrôle."""
-    found, directory = _run_context(ctx, run_id, scope)
+    found, directory = _run_context(ctx, run_id, scope, phase)
     parquet = _processed_parquet(directory)
     handle, name = tempfile.mkstemp(prefix="hermes_rows_", suffix=".csv")
     os.close(handle)
@@ -762,6 +840,7 @@ def judge_explored_rows(
     payload: ExplorerJudgeRequest,
     ctx: Context,
     user: Annotated[dict, Depends(get_current_user)],
+    phase: Phase = None,
     scope: Scope = Depends(get_scope),
 ) -> ExplorerJudgeResponse:
     """Juge en une fois toutes les lignes filtrées encore à juger (mêmes règles que le jugement d'une ligne).
@@ -770,7 +849,10 @@ def judge_explored_rows(
     un lot de milliers de lignes prendrait des heures) et UN événement de suivi qui porte le motif et le nombre ;
     chaque disposition garde son auteur, son motif et sa date dans la table des dispositions.
     """
-    found, directory = _run_context(ctx, run_id, scope)
+    found, directory = _run_context(ctx, run_id, scope, phase)
+    if found.get("phase") == fused_run.PHASE_ENRICHMENT:
+        # Les lignes d'enrichissement d'un run fusionné se lisent ; seules celles de la catégorisation se jugent.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Les lignes d'enrichissement ne se jugent pas.")
     control_id = str(found["control_id"])
     parquet = _processed_parquet(directory)
     with _explorer_errors():
@@ -844,7 +926,7 @@ def judge_explored_rows(
 
 
 @router.get("/{run_id}/rules-summary", response_model=list[RuleSummary], status_code=status.HTTP_200_OK)
-def rules_summary(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) -> list[RuleSummary]:
+def rules_summary(run_id: str, ctx: Context, phase: Phase = None, scope: Scope = Depends(get_scope)) -> list[RuleSummary]:
     """Agrégat par règle pour la dernière exécution.
 
     Calcule pour chaque règle : n_ok, n_ko, pct_ko, current_value (valeur la plus
@@ -853,7 +935,7 @@ def rules_summary(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) 
 
     404 si le run n'a pas de parquet jugé (exécution échouée ou non terminée).
     """
-    found, directory = _run_context(ctx, run_id, scope)
+    found, directory = _run_context(ctx, run_id, scope, phase)
     reference = f"{found['control_id']}@{found['control_version']}"
 
     # ── Lecture du parquet jugé ─────────────────────────────────────────
@@ -905,10 +987,22 @@ def rules_summary(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) 
                 expected_value=expected_value,
                 current_value=current_value,
                 description=rule_defs.get(name, {}).get("description") or None,
+                columns=_rule_columns(rule_defs.get(name, {})),
             )
         )
 
     return result
+
+
+def _rule_columns(rule_def: dict) -> list[str]:
+    """Colonnes testées par une règle (any_of / all_of / none_of), sans doublon, dans l'ordre de la définition."""
+    columns: list[str] = []
+    for mode in ("any_of", "all_of", "none_of"):
+        for condition in rule_def.get(mode) or []:
+            column = condition.get("column") if isinstance(condition, dict) else None
+            if isinstance(column, str) and column and column not in columns:
+                columns.append(column)
+    return columns
 
 
 def _most_common(values: list[str]) -> str | None:
@@ -1779,14 +1873,14 @@ def section_setting_reporting(run_id: str, ctx: Context, scope: Scope = Depends(
 
 
 @router.get("/{run_id}/artifacts", response_model=list[ArtifactEntry], status_code=status.HTTP_200_OK)
-def list_artifacts(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) -> list[ArtifactEntry]:
+def list_artifacts(run_id: str, ctx: Context, phase: Phase = None, scope: Scope = Depends(get_scope)) -> list[ArtifactEntry]:
     """Les fichiers produits par l'exécution, tels qu'ils sont sur disque.
 
     Lus depuis `untracked/runs/` et non depuis MLflow : le magasin d'artefacts peut
     être distant, et une liste de fichiers ne vaut pas un aller-retour réseau. Le
     lien vers le run MLflow est rendu séparément par `GET /executions/{run_id}`.
     """
-    directory = _run_directory(ctx, run_id, scope)
+    directory = _run_directory(ctx, run_id, scope, phase)
     if not directory.is_dir():
         return []
     return [
@@ -1802,10 +1896,15 @@ def list_artifacts(run_id: str, ctx: Context, scope: Scope = Depends(get_scope))
 
 @router.get("/{run_id}/artifacts/{name}", status_code=status.HTTP_200_OK)
 def download_artifact(
-    run_id: str, name: str, ctx: Context, user: Annotated[dict, Depends(get_current_user)], scope: Scope = Depends(get_scope)
+    run_id: str,
+    name: str,
+    ctx: Context,
+    user: Annotated[dict, Depends(get_current_user)],
+    phase: Phase = None,
+    scope: Scope = Depends(get_scope),
 ) -> FileResponse:
     """Téléchargement d'un artefact. Le nom est confiné, jamais concaténé tel quel."""
-    directory = _run_directory(ctx, run_id, scope)
+    directory = _run_directory(ctx, run_id, scope, phase)
     try:
         target = confine(directory, name)
     except PathOutsideScopeError as error:
@@ -1849,9 +1948,14 @@ def _run_sources(ctx: AppContext, found: dict[str, Any]) -> dict[str, _RunSource
     """
     sources: dict[str, _RunSource] = {}
     manifest = (found.get("transform_metrics") or {}).get("execution_manifest")
+    # Run fusionné : la synthèse est un produit du run, pas un fichier fourni ; ses sources propres (Q-1) sont servies
+    # depuis leur copie figée au lancement, celles de l'enrichissement depuis le dépôt, avec l'empreinte qu'il a lue.
+    fusion = fused_run.state(found)
     if isinstance(manifest, dict) and isinstance(manifest.get("inputs"), dict) and isinstance(manifest.get("capture_root"), str):
         capture_root = Path(manifest["capture_root"])
         for name, entry in manifest["inputs"].items():
+            if fusion is not None and name == fused_run.SYNTHESIS_SOURCE:
+                continue
             if isinstance(entry, dict) and isinstance(entry.get("archived_path"), str):
                 path = Path(entry["archived_path"])
                 filename = str(entry.get("original_reference") or path.name)
@@ -1859,6 +1963,14 @@ def _run_sources(ctx: AppContext, found: dict[str, Any]) -> dict[str, _RunSource
                     str(name), path, Path(filename).name, entry.get("sha256"), entry.get("size_bytes"), capture_root
                 )
     shas = found.get("sources_sha") or {}
+    if fusion is not None:
+        run_root = confine(ctx.untracked_dir, "runs", validate_identifier(str(found["control_id"]), field="control_id"), str(found["run_id"]))
+        for name, entry in (fusion.get("frozen_sources") or {}).items():
+            if str(name) not in sources and isinstance(entry, dict) and isinstance(entry.get("path"), str):
+                path = Path(entry["path"])
+                filename = Path(str(entry.get("original_reference") or path.name)).name
+                sources[str(name)] = _RunSource(str(name), path, filename, entry.get("sha256"), None, run_root)
+        shas = {**shas, **fused_run.source_shas(found)}
     for name, raw in (found.get("sources") or {}).items():
         if str(name) not in sources and isinstance(raw, str):
             path = Path(raw)
@@ -1887,7 +1999,7 @@ def _source_available(source: _RunSource) -> bool:
 def list_run_sources(run_id: str, ctx: Context, scope: Scope = Depends(get_scope)) -> list[RunSourceEntry]:
     """Les sources de l'exécution, avec leur fichier d'origine, leur taille et leur empreinte SHA-256 : deux runs qui
     ont la même empreinte pour une source ont lu le même fichier. Route synchrone : hors de la boucle d'événements."""
-    found, _ = _run_context(ctx, run_id, scope)
+    found = _execution(ctx, run_id, scope)
     entries = []
     for source in _run_sources(ctx, found).values():
         available = _source_available(source)
@@ -1909,7 +2021,7 @@ def download_run_source(
     404 si l'exécution n'a pas cette source ; 410 si le fichier a été supprimé ou remplacé depuis (empreinte
     différente) : il n'est jamais servi à la place de celui que le run a lu.
     """
-    found, _ = _run_context(ctx, run_id, scope)
+    found = _execution(ctx, run_id, scope)
     source = _run_sources(ctx, found).get(name)
     if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"source {name} inconnue pour ce run")

@@ -143,6 +143,7 @@
     "NEW_KO": "{{count}} nouveaux",
     "WAITING": "En attente d'un worker",
     "FAILED_NO_DETAIL": "L'exécution a échoué sans message d'erreur.",
+    "HALTED_HINT": "{{count}} KO de cohérence à l'enrichissement : à continuer ou à relancer",
     "RERUN": "Relancer",
     "RERUN_RUNNING": "Seules les exécutions terminées peuvent être relancées",
     "LOAD_MORE": "Charger plus",
@@ -158,6 +159,110 @@
     "DELETE_RUNNING": "Cette exécution est encore en cours. Attendez la fin avant de la supprimer.",
     "DELETE_RETAINED": "Cette exécution a une piste d'audit publiée et doit être conservée.",
     "DELETE_ERROR": "Impossible de supprimer l'exécution. Veuillez réessayer.",
+    "ORIGINS": {
+      "HEADING": "D’où viennent ces anomalies",
+      "ROWS": "{{count}} écritures",
+      "FOUND": "trouvé : {{found}}",
+      "VALUE_ROWS": "{{value}} : {{count}} écritures",
+      "MORE": "et {{count}} autres valeurs",
+      "MORE_FILE": "Voir toutes les valeurs (CSV)",
+      "DOWNLOAD": "Télécharger toutes les valeurs à corriger (CSV)",
+      "OWNER": {
+        "TEAM": "Équipe Hermès",
+        "CHECK": "À vérifier"
+      },
+      "NOTE": {
+        "SECTION_T_NT": "La section est déduite de l’activité de l’écriture : ses caractères 3 à 5, ou l’activité entière si elle commence par « AA ».",
+        "DEPARTMENT": "Seules les écritures manuelles sont examinées : les autres prennent leur application de gestion pour département.",
+        "BU3_BU5_SHORTNAME": "La BU d’une section se lit dans perimeters : la BU 5 sous « Global Markets », la BU 3 sinon."
+      },
+      "KEY_EMPTY": {
+        "LINE": "Complétez la colonne {{keyColumn}}",
+        "OPERATION": "La colonne {{keyColumn}} de ces écritures est vide : il n’y a rien à chercher dans les référentiels."
+      },
+      "KEY_ABSENT": {
+        "LINE": "Ajoutez les valeurs manquantes à la colonne {{sourceColumn}}",
+        "OPERATION": "{{keyColumn}} de l’écriture est cherché dans la colonne {{sourceColumn}} de {{source}} : ces valeurs n’y sont pas."
+      },
+      "KEY_FORMAT": {
+        "LINE": "Valeurs écrites autrement : à signaler à l’équipe Hermès",
+        "OPERATION": "Ces valeurs existent dans la colonne {{sourceColumn}} de {{source}}, à une différence d’écriture près : espace, majuscules, zéros de tête ou « .0 » final. En attendant la correction, écrire la valeur de la même façon dans les deux fichiers corrige le run."
+      },
+      "VALUE_EMPTY": {
+        "LINE": "Renseignez {{sourceColumn}} pour ces valeurs",
+        "OPERATION": "Ces valeurs sont bien dans {{source}}, mais leur colonne {{sourceColumn}} est vide."
+      },
+      "BUSINESS_VALUE": {
+        "LINE": "Vérifiez ces écritures : {{sourceColumn}} n’a pas la valeur attendue",
+        "OPERATION": "Rien ne manque dans vos fichiers : ces valeurs sont dans {{source}}, mais leur colonne {{sourceColumn}} ne porte pas la valeur attendue."
+      },
+      "UNEXPLAINED": {
+        "LINE": "Origine non expliquée : à signaler à l’équipe Hermès",
+        "OPERATION": "Ces valeurs sont dans {{source}} et pourtant {{column}} n’est pas renseigné. Rien à corriger dans vos fichiers."
+      },
+      "VALIDATOR_EMPTY": {
+        "LINE": "Vérifiez dans l’outil comptable ces écritures sans validateur",
+        "OPERATION": "La colonne {{sourceColumn}} de ces écritures est vide dans l’export."
+      },
+      "SAME_OPERATOR": {
+        "LINE": "Vérifiez ces écritures validées par leur propre opérateur",
+        "OPERATION": "{{sourceColumn}} et {{keyColumn}} portent le même identifiant dans l’export : le contrôle des quatre yeux n’est pas respecté."
+      },
+      "PROCESSING_RULE": {
+        "PCI_566": {
+          "LINE": "Renseignez {{sourceColumn}} des comptes 566",
+          "OPERATION": "Règle du traitement : un compte 566 n’a pas de valeur par défaut pour {{column}}."
+        },
+        "PCI_NOT_NUMERIC": {
+          "LINE": "Renseignez {{sourceColumn}} des comptes qui ne commencent pas par un chiffre",
+          "OPERATION": "Règle du traitement : la classification par défaut se lit dans le premier chiffre du compte."
+        },
+        "IFT_OUTSTANDING": {
+          "LINE": "Renseignez {{sourceColumn}} des comptes IFT En-cours/Emprunt",
+          "OPERATION": "Règle du traitement : un compte dont le libellé contient « IFT » et « En-cours/Emprunt » doit porter une cause d’exception."
+        },
+        "OTHER": {
+          "LINE": "Renseignez {{sourceColumn}} pour ces valeurs",
+          "OPERATION": "Une règle du traitement laisse {{column}} sans valeur pour ces écritures."
+        }
+      },
+      "ROW": "{{count}} écriture",
+      "WHY": "Pourquoi :",
+      "FILES": "KO par fichier source",
+      "VIEW": "Regrouper les causes",
+      "BY_CHECK": "Par contrôle",
+      "BY_FILE": "Par fichier",
+      "CHECK": "Contrôle KO :",
+      "CHECKS": "Contrôles KO :"
+    },
+    "FUSED": {
+      "HALT_TITLE": "Arrêtée à l’enrichissement",
+      "HALT_TEXT": "Les contrôles de cohérence signalent {{ko}} KO sur {{rows}} écritures enrichies. La catégorisation n’a pas démarré.",
+      "HALT_CHOICE": "Corrigez les sources puis relancez, ou continuez avec ces écarts.",
+      "HALT_RULES": "KO par contrôle de cohérence",
+      "RERUN": "Relancer avec d’autres sources",
+      "CONTINUE": "Continuer quand même",
+      "CONFIRM_TEXT": "La catégorisation partira avec {{ko}} KO de cohérence. La décision est enregistrée à votre nom et ne se prend qu’une fois.",
+      "CONFIRM": "Confirmer et continuer",
+      "CONTINUING": "Reprise en cours…",
+      "CONTINUE_ERROR": "La reprise n’a pas pu être lancée. Rechargez la page puis réessayez.",
+      "ACCEPTED": "{{ko}} KO de cohérence acceptés par {{name}} le {{date}} : la catégorisation a continué.",
+      "ACCEPTED_ANON": "{{ko}} KO de cohérence acceptés : la catégorisation a continué.",
+      "ROWS_SUB": "{{count}} écritures enrichies, en lecture seule : les lignes se jugent après la catégorisation.",
+      "ENRICHMENT_FILES": "Fichiers de l’enrichissement",
+      "STEP": {
+        "ENRICHMENT": "Enrichissement",
+        "ENRICHMENT__DATA_INGESTION": "Lecture des sources",
+        "ENRICHMENT__DATA_TRANSFORMATION": "Enrichissement des écritures",
+        "ENRICHMENT__PROCESS_CONTROL": "Contrôles de cohérence",
+        "ENRICHMENT__ACTION": "Fichiers d’enrichissement",
+        "CATEGORIZATION": "Catégorisation",
+        "CATEGORIZATION__DATA_INGESTION": "Lecture de la synthèse",
+        "CATEGORIZATION__DATA_TRANSFORMATION": "Règles, Q-1, ML, IA",
+        "CATEGORIZATION__PROCESS_CONTROL": "Contrôle",
+        "CATEGORIZATION__ACTION": "Restitution"
+      }
+    },
     "NODES": {
       "ARIA": "Avancement du pipeline",
       "STATE_DONE": "terminé",

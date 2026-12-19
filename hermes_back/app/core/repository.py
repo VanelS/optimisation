@@ -21,7 +21,10 @@ STATUS_QUEUED: Final = "queued"
 STATUS_RUNNING: Final = "running"
 STATUS_SUCCEEDED: Final = "succeeded"
 STATUS_FAILED: Final = "failed"
-TERMINAL_STATUSES: Final = (STATUS_SUCCEEDED, STATUS_FAILED)
+#: Run fusionné arrêté à l'enrichissement (`orchestrator/fused_run.py`) : ni réussi ni en échec, il peut être repris.
+#: Terminal pour la relance, la suppression et le balayage du démarrage.
+STATUS_HALTED: Final = "halted"
+TERMINAL_STATUSES: Final = (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_HALTED)
 INTERRUPTED_MESSAGE: Final = "interrompu par un redémarrage du backend"
 class AuditRetentionError(ValueError):
     """A referenced complete or diagnostic generation forbids deletion."""
@@ -167,6 +170,7 @@ def create_execution(
     author_label: str | None = None,
     occurrence_id: int | None = None,
     execution_manifest: dict[str, Any] | None = None,
+    run_metrics: dict[str, Any] | None = None,
 ) -> str:
     """Insère l'exécution en `queued`, AVANT de la soumettre au pool.
     L'ordre compte : soumettre puis insérer laisse une fenêtre où le worker écrit
@@ -174,6 +178,7 @@ def create_execution(
     l'exécution devient invisible jusqu'à sa fin.
     `control_date` est la date MÉTIER du contrôle (ex. fin de mois), distincte de
     `started_at` qui est l'horodatage technique d'exécution.
+    `run_metrics` : métriques posées dès la création, dans la même transaction (bloc `fusion` d'un run fusionné).
     """
     database.initialize_raw_db(path)
     if rerun_key and not all((rerun_owner, rerun_request_fingerprint, rerun_fingerprint, parent_run_id)):
@@ -220,6 +225,11 @@ def create_execution(
                         json.dumps({name: entry["sha256"] for name, entry in execution_manifest.get("inputs", {}).items()}),
                         run_id,
                     ),
+                )
+            if run_metrics is not None:
+                conn.execute(
+                    "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+                    (_dump_metrics(run_metrics), run_id),
                 )
             conn.execute(
                 """
@@ -326,6 +336,69 @@ def set_rules_snapshot(path: Path, run_id: str, *, rules: list[dict]) -> None:
         "UPDATE executions SET rules_snapshot_json = ? WHERE run_id = ?",
         (json.dumps(rules, ensure_ascii=False), run_id),
     )
+def set_run_metrics(path: Path, run_id: str, patch: dict[str, Any]) -> None:
+    """Fusionne ``patch`` dans les métriques du run (``json_patch`` : une clé à ``None`` est retirée)."""
+    database.execute(
+        path,
+        "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+        (_dump_metrics(patch), run_id),
+    )
+def mark_halted(path: Path, run_id: str, *, duration_s: float, node_durations: dict[str, float] | None = None) -> None:
+    """Arrête un run en cours au statut ``halted`` ; sans effet s'il n'est plus ``running``.
+
+    Les étapes en cours sont closes (``done``) ; celles qui n'ont pas commencé restent ``pending`` : le run peut être
+    repris (``reserve_continue``).
+    """
+    now = now_iso()
+    with database.transaction(path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "UPDATE executions SET status = ?, current_node = NULL, duration_s = ?, ended_at = ?, "
+            "node_durations_json = COALESCE(?, node_durations_json) WHERE run_id = ? AND status = ?",
+            (STATUS_HALTED, duration_s, now, _dump_durations(node_durations), run_id, STATUS_RUNNING),
+        )
+        if not cursor.rowcount:
+            return
+        try:
+            conn.execute(
+                "UPDATE execution_steps SET status = 'done', ended_at = ?, updated_at = ? WHERE run_id = ? AND status = 'running'",
+                (now, now, run_id),
+            )
+        except sqlite3.OperationalError:
+            return
+def reserve_continue(path: Path, run_id: str, *, accepted: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Reprise d'un run arrêté : passe de ``halted`` à ``queued`` et rend sa ligne ; None s'il n'est pas ``halted``.
+
+    Transaction ``BEGIN IMMEDIATE`` : deux demandes de reprise concurrentes n'en lancent qu'une. ``accepted`` (qui
+    reprend, quand) est écrit dans ``fusion.accepted`` par la même transaction : pas de reprise sans sa trace.
+    """
+    database.initialize_raw_db(path)
+    with database.transaction(path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM executions WHERE run_id = ?", (run_id,)).fetchone()
+        if row is None or row["status"] != STATUS_HALTED:
+            return None
+        conn.execute("UPDATE executions SET status = ?, ended_at = NULL WHERE run_id = ?", (STATUS_QUEUED, run_id))
+        if accepted is not None:
+            conn.execute(
+                "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+                (_dump_metrics({"fusion": {"accepted": accepted}}), run_id),
+            )
+        return _row_to_dict(row) | {"status": STATUS_QUEUED, "ended_at": None}
+def release_continue(path: Path, run_id: str, *, ended_at: str | None) -> bool:
+    """Annule une reprise réservée qui n'a pas pu partir : ``queued → halted``, comme avant la demande.
+
+    La fin d'origine est rétablie et ``fusion.accepted`` retiré : le run garde son enrichissement et peut être repris
+    plus tard. Sans effet (False) si le run n'est plus ``queued``.
+    """
+    with database.transaction(path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "UPDATE executions SET status = ?, ended_at = ?, "
+            "transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ? AND status = ?",
+            (STATUS_HALTED, ended_at, _dump_metrics({"fusion": {"accepted": None}}), run_id, STATUS_QUEUED),
+        )
+        return bool(cursor.rowcount)
 def mark_succeeded(
     path: Path,
     run_id: str,
@@ -586,7 +659,7 @@ def last_execution(path: Path, control_id: str) -> dict[str, Any] | None:
     return found[0] if found else None
 def delete_execution(path: Path, run_id: str, *, user: dict[str, Any] | None = None) -> dict[str, Any]:
     """Supprime une exécution de la base et retourne l'enregistrement supprimé.
-    Seules les exécutions terminales (succeeded, failed) peuvent être supprimées.
+    Seules les exécutions terminales (succeeded, failed, halted) peuvent être supprimées.
     Tenter de supprimer un run en cours (queued, running) lève une ValueError
     afin d'éviter d'orpheliner un worker actif qui continue d'écrire en base.
     Note : les artefacts sur disque (untracked/runs/…) sont supprimés par l'appelant
