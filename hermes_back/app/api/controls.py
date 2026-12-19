@@ -204,6 +204,14 @@ def _not_found(error: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
 
 
+def _last_execution(ctx: AppContext, control_id: str) -> dict[str, Any] | None:
+    """Dernière exécution du contrôle. Run fusionné : sans ses données de lancement ni chemin de fichier, comme son détail."""
+    found = repository.last_execution(ctx.db_path, control_id)
+    if found is not None and fused_run.state(found) is not None:
+        found = {**found, "transform_metrics": fused_run.public_metrics(found["transform_metrics"])}
+    return found
+
+
 @router.get("", response_model=list[ControlSummary], status_code=status.HTTP_200_OK)
 def list_controls(ctx: Context, user: Annotated[Any, Depends(get_current_user)]) -> list[ControlSummary]:
     """Liste des contrôles avec leur champion et leur dernière exécution.
@@ -219,7 +227,7 @@ def list_controls(ctx: Context, user: Annotated[Any, Depends(get_current_user)])
         described = control_store.describe(ctx.controls_root, control_id)
         extra = _maquette_fields(ctx.controls_root, control_id, described.get("champion"))
         fields = {**described, **extra, **_fused_launch_fields(ctx.controls_root, control_id, described.get("champion"))}
-        result.append(ControlSummary(**fields, last_execution=repository.last_execution(ctx.db_path, control_id)))
+        result.append(ControlSummary(**fields, last_execution=_last_execution(ctx, control_id)))
     return result
 
 
@@ -234,7 +242,7 @@ def get_control(control_id: str, ctx: Context) -> ControlSummary:
         raise _not_found(KeyError(f"contrôle inconnu : {control_id!r}"))
     extra = _maquette_fields(ctx.controls_root, control_id, described.get("champion"))
     fields = {**described, **extra, **_fused_launch_fields(ctx.controls_root, control_id, described.get("champion"))}
-    return ControlSummary(**fields, last_execution=repository.last_execution(ctx.db_path, control_id))
+    return ControlSummary(**fields, last_execution=_last_execution(ctx, control_id))
 
 
 @router.get("/{control_id}/history", response_model=HistoryResponse, status_code=status.HTTP_200_OK)

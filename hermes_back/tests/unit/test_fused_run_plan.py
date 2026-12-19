@@ -114,3 +114,29 @@ def test_only_the_categorization_control_can_be_fused(controls: Path):
 
     with pytest.raises(fused_run.FusedRunError, match="manual_entries_categorization"):
         fused_run.plan(controls, other, {"entries_od": "entries.csv"})
+
+
+def test_a_fused_control_must_declare_the_synthesis_source(tmp_path: Path):
+    """Sans source `synthese_od`, la catégorisation n'aurait rien à lire après l'enrichissement : refus avant de lancer."""
+    root = tmp_path / "controls"
+    without = categorization_definition()
+    del without["data_ingestion"]["sources"]["synthese_od"]
+    save_controls(root, od=enrichment_definition(), categorization=without)
+
+    with pytest.raises(fused_run.FusedRunError, match="synthese_od"):
+        fused_run.plan(root, _params(root), {"entries_od": "entries.csv"})
+    with pytest.raises(fused_run.FusedRunError, match="synthese_od"):
+        fused_run.check_document(root, without)
+
+
+def test_only_the_od_generation_can_enrich(tmp_path: Path):
+    """Seul le traitement OD écrit la synthèse : un autre contrôle en enrichissement est refusé avant de lancer."""
+    root = tmp_path / "controls"
+    fused = categorization_definition()
+    fused["enrichment"] = {"control_id": "section_setting"}
+    save_controls(root, other=enrichment_definition() | {"control_id": "section_setting"}, categorization=fused)
+
+    with pytest.raises(fused_run.FusedRunError, match=OD):
+        fused_run.plan(root, _params(root), {"entries_od": "entries.csv"})
+    with pytest.raises(fused_run.FusedRunError, match=OD):
+        fused_run.check_document(root, fused)

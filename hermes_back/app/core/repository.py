@@ -366,10 +366,11 @@ def mark_halted(path: Path, run_id: str, *, duration_s: float, node_durations: d
             )
         except sqlite3.OperationalError:
             return
-def reserve_continue(path: Path, run_id: str) -> dict[str, Any] | None:
+def reserve_continue(path: Path, run_id: str, *, accepted: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Reprise d'un run arrêté : passe de ``halted`` à ``queued`` et rend sa ligne ; None s'il n'est pas ``halted``.
 
-    Transaction ``BEGIN IMMEDIATE`` : deux demandes de reprise concurrentes n'en lancent qu'une.
+    Transaction ``BEGIN IMMEDIATE`` : deux demandes de reprise concurrentes n'en lancent qu'une. ``accepted`` (qui
+    reprend, quand) est écrit dans ``fusion.accepted`` par la même transaction : pas de reprise sans sa trace.
     """
     database.initialize_raw_db(path)
     with database.transaction(path) as conn:
@@ -378,7 +379,26 @@ def reserve_continue(path: Path, run_id: str) -> dict[str, Any] | None:
         if row is None or row["status"] != STATUS_HALTED:
             return None
         conn.execute("UPDATE executions SET status = ?, ended_at = NULL WHERE run_id = ?", (STATUS_QUEUED, run_id))
+        if accepted is not None:
+            conn.execute(
+                "UPDATE executions SET transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ?",
+                (_dump_metrics({"fusion": {"accepted": accepted}}), run_id),
+            )
         return _row_to_dict(row) | {"status": STATUS_QUEUED, "ended_at": None}
+def release_continue(path: Path, run_id: str, *, ended_at: str | None) -> bool:
+    """Annule une reprise réservée qui n'a pas pu partir : ``queued → halted``, comme avant la demande.
+
+    La fin d'origine est rétablie et ``fusion.accepted`` retiré : le run garde son enrichissement et peut être repris
+    plus tard. Sans effet (False) si le run n'est plus ``queued``.
+    """
+    with database.transaction(path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "UPDATE executions SET status = ?, ended_at = ?, "
+            "transform_metrics_json = json_patch(COALESCE(transform_metrics_json, '{}'), ?) WHERE run_id = ? AND status = ?",
+            (STATUS_HALTED, ended_at, _dump_metrics({"fusion": {"accepted": None}}), run_id, STATUS_QUEUED),
+        )
+        return bool(cursor.rowcount)
 def mark_succeeded(
     path: Path,
     run_id: str,

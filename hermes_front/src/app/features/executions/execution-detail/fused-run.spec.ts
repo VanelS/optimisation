@@ -1,5 +1,5 @@
 import { ExecutionDetail, StepProgress } from '../../../core/models';
-import { fusedRun, groupSteps, timelineItems } from './fused-run';
+import { blockingRules, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
 
 const run = (status: string, transform_metrics: Record<string, unknown> | null): ExecutionDetail =>
   ({ run_id: 'R1', control_id: 'manual_entries_categorization', status, transform_metrics }) as unknown as ExecutionDetail;
@@ -57,6 +57,32 @@ describe('fusedRun', () => {
 
     expect(resumed?.accepted).toEqual({ byName: 'sub:u1', at: null, ko: 3 });
     expect(starting).toEqual({ phase: 'enrichment', halted: false, koByStatus: {}, rows: null, accepted: null });
+  });
+});
+
+describe('coherence checks of a halted run', () => {
+  const summaries = [
+    { rule_name: 'pci_missing', n_ko: 1 },
+    { rule_name: 'department_missing', n_ko: 1 },
+  ];
+  const halted = (rules?: unknown[]) =>
+    run('halted', { fusion: { phase: 'enrichment' }, enrichment: { status_counts: { ok: 1, ko: 1, pending: 1 }, n_rows: 3, rules } });
+
+  it('lists only the rules that stop the run: enabled, at the ko status', () => {
+    const exec = halted([
+      { name: 'pci_missing', status: 'ko' },
+      { name: 'department_missing', status: 'pending' },
+      { name: 'switched_off', status: 'ko', enabled: false },
+    ]);
+
+    expect(blockingRules(exec)).toEqual(['pci_missing']);
+    expect(haltRules(exec, summaries)).toEqual([summaries[0]]);
+  });
+
+  it('keeps every rule when the back gives no rule list', () => {
+    expect(blockingRules(halted())).toBeNull();
+    expect(haltRules(halted(), summaries)).toEqual(summaries);
+    expect(haltRules(null, summaries)).toEqual(summaries);
   });
 });
 

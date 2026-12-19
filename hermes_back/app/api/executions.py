@@ -147,7 +147,11 @@ def rerun_execution(
     "/{run_id}/continue",
     response_model=ExecutionAccepted,
     status_code=status.HTTP_202_ACCEPTED,
-    responses={404: {"description": "Run introuvable"}, 409: {"description": "Run non arrêté, déjà repris, ou synthèse modifiée"}},
+    responses={
+        404: {"description": "Run introuvable"},
+        409: {"description": "Run non arrêté, déjà repris, ou synthèse modifiée"},
+        503: {"description": "Reprise non partie : le run reste arrêté et se reprend plus tard"},
+    },
 )
 def continue_execution(
     run_id: str,
@@ -158,7 +162,8 @@ def continue_execution(
     """Reprend un run arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
 
     Même run, une seule fois : la décision et son auteur sont tracés (`fusion.accepted`, événement
-    `enrichment_gaps_accepted`). 409 si le run n'est pas arrêté ou si la synthèse a changé depuis l'arrêt.
+    `enrichment_gaps_accepted`). 409 si le run n'est pas arrêté ou si la synthèse a changé depuis l'arrêt ; 503 si
+    la reprise n'a pas pu partir (le run reste arrêté).
     Route synchrone : FastAPI l'exécute hors de la boucle d'événements.
     """
     from app.api.reruns import launcher_name

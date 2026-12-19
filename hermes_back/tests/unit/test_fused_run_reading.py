@@ -6,11 +6,11 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from fused_run_support import CATEGORIZATION, CLEAN_ENTRIES, ENTRIES, OD, Q1, launch, make_workspace
+from fused_run_support import CATEGORIZATION, CLEAN_ENTRIES, ENTRIES, FUSED_SOURCES, OD, Q1, launch, make_workspace
 
 from app.api import controls, executions, reruns
 from app.api.rows_explorer_models import ExplorerJudgeRequest
-from app.api.schemas import ExecutionDetail, RerunRequest, RerunSourceChoice
+from app.api.schemas import ExecutionDetail, ExecutionRequest, RerunRequest, RerunSourceChoice, SourceReadOptions
 from app.core import repository
 from app.core.utils_hash import sha256_text
 from app.main_pipeline_control.orchestrator import fused_run
@@ -265,6 +265,35 @@ def test_a_rerun_keeps_the_enrichment_version_of_its_origin(halted: SimpleNamesp
 
     assert again["status"] == "halted"
     assert again["transform_metrics"]["fusion"]["enrichment_version"] == "v001"
+
+
+def test_a_rerun_reads_its_sources_as_its_origin_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Séparateurs choisis à l'aperçu du lancement, pour une source de chaque phase : la relance relit de même."""
+    workspace = make_workspace(tmp_path, monkeypatch)
+    (workspace["inputs"] / "entries.csv").write_text(ENTRIES.replace(";", ","), encoding="utf-8")
+    (workspace["inputs"] / "q1.csv").write_text(Q1.replace(";", ","), encoding="utf-8")
+    ctx = _context(workspace)
+    options = {"entries_od": SourceReadOptions(separator=","), "synthese_od_q1": SourceReadOptions(separator=",")}
+    try:
+        accepted = controls.start_execution(
+            control_id=CATEGORIZATION,
+            payload=ExecutionRequest(sources=dict(FUSED_SOURCES), source_options=options),
+            ctx=ctx,
+            user=USER,
+        )
+        ctx.runner.wait(accepted.run_id, timeout=120)
+        origin = repository.get_execution(ctx.db_path, accepted.run_id) or {}
+        assert origin["status"] == "halted", origin.get("error")
+
+        again = _rerun(SimpleNamespace(ctx=ctx, run_id=accepted.run_id))
+    finally:
+        ctx.runner.shutdown(wait=True)
+
+    assert again["status"] == "halted", again.get("error")
+    assert again["transform_metrics"]["enrichment"]["n_rows"] == 3
+    launched = fused_run.launch_of(again["transform_metrics"]["fusion"])
+    assert launched["enrichment_read_options"] == {"entries_od": {"separator": ","}}
+    assert launched["run_params"]["data_ingestion"]["sources"]["synthese_od_q1"]["separator"] == ","
 
 
 def test_source_shas_of_a_fused_run_cover_both_phases(halted: SimpleNamespace):

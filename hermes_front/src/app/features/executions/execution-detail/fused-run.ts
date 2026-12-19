@@ -66,6 +66,28 @@ export function fusedRun(exec: Pick<ExecutionSummary, 'status' | 'transform_metr
   };
 }
 
+/**
+ * Names of the coherence checks that stop a fused run: the enabled rules of its enrichment at the `ko` status
+ * (a rule at the `pending` status is reported but does not stop the run). Null when the back gives no rule list.
+ */
+export function blockingRules(exec: Pick<ExecutionSummary, 'transform_metrics'> | null | undefined): string[] | null {
+  const rules = record(record(exec?.transform_metrics)?.['enrichment'])?.['rules'];
+  if (!Array.isArray(rules)) return null;
+  return rules
+    .map(record)
+    .filter((rule) => rule?.['status'] === 'ko' && rule['enabled'] !== false)
+    .flatMap((rule) => text(rule?.['name']) ?? []);
+}
+
+/** Rules to list in the halt card, among those that have rows not OK: only the checks that stop the run. */
+export function haltRules<T extends { rule_name: string }>(
+  exec: Pick<ExecutionSummary, 'transform_metrics'> | null | undefined,
+  rules: T[],
+): T[] {
+  const blocking = blockingRules(exec);
+  return blocking ? rules.filter((rule) => blocking.includes(rule.rule_name)) : rules;
+}
+
 const view = (step: StepProgress, depth: number): StepView => ({
   ...step,
   depth,

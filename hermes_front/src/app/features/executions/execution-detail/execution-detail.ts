@@ -41,7 +41,7 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
-import { FusedPhase, fusedRun, groupSteps, timelineItems } from './fused-run';
+import { FusedPhase, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
 import { FusedRunApi } from './fused-run-api';
 import { HaltCard } from './halt-card';
 import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
@@ -169,7 +169,10 @@ export class ExecutionDetail {
     [...(this.rules().data ?? [])].sort((a, b) => b.n_ko - a.n_ko || a.rule_name.localeCompare(b.rule_name)),
   );
   protected readonly rulesKo = computed(() => this.rulesSorted().filter((r) => r.n_ko > 0));
-  protected readonly topRules = computed(() => this.rulesKo().slice(0, TOP_RULES));
+  /** Worst rules first. On a halted run: only the coherence checks that stopped it, not the `pending` ones. */
+  protected readonly topRules = computed(() =>
+    (this.halted() ? haltRules(this.exec(), this.rulesKo()) : this.rulesKo()).slice(0, TOP_RULES),
+  );
   /** Excel and CSV in view; parquet, archives and the rest folded: the business does not use them. */
   protected readonly artifactGroups = computed(() => splitArtifacts(this.artifacts().data));
   protected readonly enrichmentGroups = computed(() => splitArtifacts(this.enrichmentArtifacts().data));

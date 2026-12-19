@@ -8,6 +8,7 @@ l'enrichissement est archivée et la catégorisation tourne dessus, sans changem
 Ce module porte la logique ; `runner.py` et les routes ne font que l'appeler.
 """
 
+import json
 import shutil
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -29,6 +30,8 @@ from app.services.execution_manifest import capture_execution_inputs, discard_ex
 SYNTHESIS_SOURCE = "synthese_od"
 SYNTHESIS_FILE = "synthese_od.csv"
 SYNTHESIS_READ = {"mode": "csv", "separator": ";", "encoding": "utf-8-sig", "resolution": None, "cell_range": None}
+#: Seul contrôle qui écrit cette synthèse (`nodes._write_od_outputs`) : le seul enrichissement possible.
+ENRICHMENT_CONTROL_ID = "od_data_generation"
 PHASE_ENRICHMENT = "enrichment"
 PHASE_CATEGORIZATION = "categorization"
 #: Copies des sources propres au contrôle (Q-1), figées au lancement dans le répertoire du run. Pas sous
@@ -93,6 +96,22 @@ def _disjoint(params: ControlParams, enrichment: ControlParams) -> None:
         )
 
 
+def _fusable(params: ControlParams) -> None:
+    """Refuse un bloc `enrichment` qui ne peut pas donner un run fusionné, avant qu'un enrichissement ne tourne pour rien."""
+    if params.control_id != CATEGORIZATION_CONTROL_ID:
+        raise FusedRunError(f"Seul le contrôle {CATEGORIZATION_CONTROL_ID} peut porter un enrichissement ({params.control_id}).")
+    reference = params.enrichment
+    if reference is not None and reference.control_id != ENRICHMENT_CONTROL_ID:
+        raise FusedRunError(
+            f"Seul le contrôle {ENRICHMENT_CONTROL_ID} peut servir d'enrichissement : lui seul écrit {SYNTHESIS_FILE} "
+            f"({reference.control_id})."
+        )
+    if SYNTHESIS_SOURCE not in params.data_ingestion.sources:
+        raise FusedRunError(
+            f"Le contrôle {params.control_id} doit déclarer la source {SYNTHESIS_SOURCE} : c'est celle que son enrichissement lui fournit."
+        )
+
+
 def enrichment_params(controls_root: Path, params: ControlParams, *, version: str | None = None) -> ControlParams:
     """Définition d'enrichissement d'un contrôle fusionné : la version demandée, sinon celle de son bloc, sinon le champion."""
     return _enrichment_version(controls_root, params, version).params
@@ -101,14 +120,13 @@ def enrichment_params(controls_root: Path, params: ControlParams, *, version: st
 def check_document(controls_root: Path, document: Mapping[str, Any]) -> None:
     """Refuse d'enregistrer une version dont le bloc `enrichment` ne peut pas donner un run fusionné.
 
-    L'enrichissement doit être lisible et ses noms de sources disjoints de ceux du contrôle. Sans bloc : rien à
-    vérifier.
+    L'enrichissement doit être le traitement OD, lisible, ses noms de sources disjoints de ceux du contrôle, et le
+    contrôle doit déclarer la source `synthese_od`. Sans bloc : rien à vérifier.
     """
     if not document.get("enrichment"):
         return
     params = ControlParams.model_validate(dict(document))
-    if params.control_id != CATEGORIZATION_CONTROL_ID:
-        raise FusedRunError(f"Seul le contrôle {CATEGORIZATION_CONTROL_ID} peut porter un enrichissement ({params.control_id}).")
+    _fusable(params)
     launch_sources(controls_root, params)
 
 
@@ -135,8 +153,7 @@ def plan(controls_root: Path, params: ControlParams, sources: dict[str, str], *,
     La version d'enrichissement est celle demandée, sinon celle du bloc, sinon le champion. Tout refus est une
     `FusedRunError` : rien n'est lancé.
     """
-    if params.control_id != CATEGORIZATION_CONTROL_ID:
-        raise FusedRunError(f"Seul le contrôle {CATEGORIZATION_CONTROL_ID} peut porter un enrichissement ({params.control_id}).")
+    _fusable(params)
     version = _enrichment_version(controls_root, params, enrichment_version)
     enrichment = version.params
     _disjoint(params, enrichment)
@@ -220,20 +237,59 @@ def launch_state(
 
     `launch` porte ce que la capture différée et la reprise rejouent à l'identique (paramètres préparés, définition,
     écarts) et les options de lecture choisies au lancement pour des sources de l'enrichissement : ces données ne
-    sortent pas par l'API (`public_metrics`).
+    sortent pas par l'API (`public_metrics`). Elles sont écrites en texte JSON et relues par `launch_of`.
     """
+    launch = {
+        "run_params": plan.params.model_dump(mode="json"),
+        "definition_path": str(definition_path),
+        "deviations": list(deviations or []),
+        "enrichment_read_options": {name: dict(option) for name, option in (enrichment_read_options or {}).items()},
+    }
     return {
         "enrichment_control_id": plan.enrichment.control_id,
         "enrichment_version": plan.enrichment.version,
         "phase": PHASE_ENRICHMENT,
         "frozen_sources": frozen,
-        "launch": {
-            "run_params": plan.params.model_dump(mode="json"),
-            "definition_path": str(definition_path),
-            "deviations": list(deviations or []),
-            "enrichment_read_options": {name: dict(option) for name, option in (enrichment_read_options or {}).items()},
-        },
+        "launch": json.dumps(launch, ensure_ascii=False),
     }
+
+
+def launch_of(fusion: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Données de lancement d'un run fusionné (`fusion.launch`), telles qu'elles ont été écrites.
+
+    Elles sont stockées en texte : fusionnées comme un objet dans les métriques (`json_patch`), leurs clés à `null`
+    seraient retirées, et la reprise ne rejouerait plus le lancement à l'identique.
+    """
+    raw = (fusion or {}).get("launch")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {}
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def launch_read_options(
+    fusion: Mapping[str, Any] | None, stored: ControlParams
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Options de lecture du lancement d'un run fusionné : (sources du contrôle, sources de son enrichissement).
+
+    Celles du contrôle se lisent dans les paramètres préparés au lancement, par différence avec la version
+    enregistrée (`stored`) ; celles de l'enrichissement sont écrites telles quelles. Une relance les rejoue : elle
+    relit ses fichiers comme le run d'origine.
+    """
+    launch = launch_of(fusion)
+    launched = ((launch.get("run_params") or {}).get("data_ingestion") or {}).get("sources") or {}
+    own: dict[str, dict[str, Any]] = {}
+    for name, source in stored.data_ingestion.sources.items():
+        origin = launched.get(name) or {}
+        changed = {
+            key: origin[key] for key in ("separator", "encoding") if origin.get(key) is not None and origin[key] != getattr(source, key)
+        }
+        if changed:
+            own[name] = changed
+    theirs = {name: dict(option) for name, option in (launch.get("enrichment_read_options") or {}).items() if option}
+    return own, theirs
 
 
 def audit_concurrency(params: ControlParams, own_sources: Iterable[str]) -> int | None:
@@ -275,7 +331,7 @@ def enrichment_run(controls_root: Path, fusion: Mapping[str, Any], sources: Mapp
     except (control_store.ControlNotFoundError, ValueError) as error:
         raise FusedRunError(f"Définition d'enrichissement introuvable ou invalide ({reference}) : {error}") from None
     # Séparateur ou encodage choisis à l'aperçu : la version stockée ne change pas, ce run lit avec ces options.
-    for name, option in ((fusion.get("launch") or {}).get("enrichment_read_options") or {}).items():
+    for name, option in (launch_of(fusion).get("enrichment_read_options") or {}).items():
         if name in enrichment.data_ingestion.sources and option:
             enrichment.data_ingestion.sources[name] = enrichment.data_ingestion.sources[name].model_copy(update=dict(option))
     return enrichment, {name: path for name, path in sources.items() if name in enrichment.source_names}
@@ -360,7 +416,7 @@ def capture_categorization(
         archive_root=untracked_dir / "execution_captures",
         definition_path=definition_path,
         parent_run_id=execution.get("parent_run_id"),
-        deviations=(fusion.get("launch") or {}).get("deviations"),
+        deviations=launch_of(fusion).get("deviations"),
         control_date=control_date,
         original_references=references,
     )
@@ -381,20 +437,24 @@ def capture_categorization(
 def resume_inputs(execution: Mapping[str, Any] | None, untracked_dir: Path) -> tuple[ControlParams, dict[str, str]]:
     """Ce qu'il faut pour reprendre un run arrêté : les paramètres préparés à son lancement et ses sources.
 
-    Refuse (`FusedRunError`, le run reste `halted`) si le run n'est pas un run fusionné arrêté, ou si la synthèse
-    ou une source figée n'a plus l'empreinte enregistrée. Les paramètres sont ceux du lancement : un nouveau champion
-    du contrôle ou de son enrichissement n'y change rien.
+    Refuse (`FusedRunError`, le run reste `halted`) si le run n'est pas un run fusionné arrêté, si la synthèse ou
+    une source figée n'a plus l'empreinte enregistrée, ou si la définition du lancement n'existe plus. Les paramètres
+    sont ceux du lancement : un nouveau champion du contrôle ou de son enrichissement n'y change rien.
     """
     fusion = state(execution)
     if execution is None or fusion is None or execution.get("status") != repository.STATUS_HALTED:
         raise FusedRunError("Seul un run arrêté à l'enrichissement peut être repris.")
     _phase_two_inputs(execution, untracked_dir)
+    launch = launch_of(fusion)
     try:
-        params = ControlParams.model_validate((fusion.get("launch") or {})["run_params"])
+        params = ControlParams.model_validate(launch["run_params"])
     except (KeyError, ValueError) as error:
         raise FusedRunError(f"Paramètres de lancement illisibles pour ce run arrêté ({type(error).__name__}).") from None
     if params.control_id != execution.get("control_id") or params.version != execution.get("control_version"):
         raise FusedRunError("Les paramètres de lancement ne correspondent pas à ce run arrêté.")
+    # La capture différée archive la définition du lancement : sans elle, le run repris échouerait dans son worker.
+    if not Path(str(launch.get("definition_path") or "")).is_file():
+        raise FusedRunError("La définition utilisée au lancement n'existe plus : relancez ce run au lieu de le reprendre.")
     return params, dict(execution.get("sources") or {})
 
 

@@ -251,6 +251,8 @@ const enrichment = (ok: number, ko: number, pending: number) => ({
   control_version: 'v003',
   status_counts: { ok, ko, pending },
   n_rows: ok + ko + pending,
+  // The rules of the enrichment version that ran: those at the `ko` status are the coherence checks that stop the run.
+  rules: MOCK_OD_RULES.map(({ name, status, enabled }) => ({ name, status, enabled })),
   duration_s: 412,
 });
 const fusion = (phase: 'enrichment' | 'categorization', accepted: Record<string, unknown> | null = null) => ({

@@ -6,7 +6,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from app.api.controls import _categorization_rule_columns, _required_sheets, _sample, _validate_source, dry_run
+from app.api.controls import (
+    _categorization_rule_columns,
+    _required_sheets,
+    _sample,
+    _validate_source,
+    _with_read_options,
+    dry_run,
+)
 from app.api.deps import AppContext
 from app.api.schemas import (
     DryRunRequest,
@@ -15,6 +22,7 @@ from app.api.schemas import (
     RerunIssue,
     RerunRequest,
     RerunSourceContext,
+    SourceReadOptions,
     ValidateSourceRequest,
 )
 from app.core import control_store, repository
@@ -564,10 +572,28 @@ def submit(run_id: str, payload: RerunRequest, ctx: AppContext, user: dict) -> E
         if prepared.context_token != payload.context_token:
             raise business_error("RERUN_CONTEXT_CHANGED", "Origin inputs or historical version changed; refresh preparation")
         version = control_store.read_control(ctx.controls_root, f"{prepared.control_id}@{prepared.control_version}")
-        control_sha256 = sha256_text(version.params.model_dump_json())
+        params = version.params
+        read_options: dict[str, SourceReadOptions] = {}
+        fused_launch: dict[str, Any] = {}
+        if fused_parent is not None:
+            # Fused origin: a fused run again, with the enrichment version of the origin, its files read as the
+            # origin read them (separator or encoding chosen at its launch, for either phase).
+            own_options, enrichment_options = fused_run.launch_read_options(fused_parent, version.params)
+            read_options = {name: SourceReadOptions(**option) for name, option in (own_options | enrichment_options).items()}
+            fused_launch = {"rules_source": payload.rules_source, "enrichment_version": fused_parent["enrichment_version"]}
+            if enrichment_options:
+                fused_launch["enrichment_read_options"] = enrichment_options
+            if own_options:
+                params = _with_read_options(version.params, {name: read_options[name] for name in own_options})
+                fused_launch |= {"prepared_params": params, "definition_path": version.path}
+        control_sha256 = sha256_text(params.model_dump_json())
         sources, digests = _selected_sources(prepared, payload, ctx)
         try:
-            validation = dry_run(prepared.control_id, DryRunRequest(sources=sources, version=prepared.control_version), ctx)
+            validation = dry_run(
+                prepared.control_id,
+                DryRunRequest(sources=sources, version=prepared.control_version, source_options=read_options),
+                ctx,
+            )
         except (ValueError, OSError, KeyError, HTTPException, StructureChangedError, SourceUnavailableError) as error:
             raise business_error("HISTORICAL_VALIDATION_FAILED", "Historical dry-run failed; check input compatibility", 422) from error
         if not validation.ok:
@@ -609,12 +635,7 @@ def submit(run_id: str, payload: RerunRequest, ctx: AppContext, user: dict) -> E
             launched_by=launcher_name(user),
             author_id=owner,
             occurrence_id=parent_occ_id,
-            # Fused origin: a fused run again, with the enrichment version of the origin.
-            **(
-                {"rules_source": payload.rules_source, "enrichment_version": fused_parent["enrichment_version"]}
-                if fused_parent is not None
-                else {}
-            ),
+            **fused_launch,
         )
         if parent_occ_id:
             occ_service.link_run_to_occurrence(parent_occ_id, submitted.run_id, submitted.control_version)

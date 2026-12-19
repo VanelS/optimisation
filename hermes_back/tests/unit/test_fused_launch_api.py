@@ -75,6 +75,19 @@ def test_the_summary_lists_the_merged_sources(ctx: SimpleNamespace):
     assert listed[OD].source_names == ["entries_od"]
 
 
+def test_the_summary_hides_the_launch_data_and_paths_of_the_last_run(ctx: SimpleNamespace):
+    """La dernière exécution rendue avec le contrôle : comme le détail du run, ni données de lancement ni chemin."""
+    run = _launch(ctx)
+    assert run["status"] == "succeeded", run.get("error")
+
+    listed = {item.control_id: item for item in controls.list_controls(ctx, USER)}
+    for summary in (controls.get_control(CATEGORIZATION, ctx), listed[CATEGORIZATION]):
+        metrics = summary.last_execution["transform_metrics"]
+        assert metrics["fusion"]["phase"] == "categorization" and "launch" not in metrics["fusion"]
+        assert "processed_path" not in metrics["enrichment"]
+        assert str(ctx.untracked_dir) not in str(metrics["fusion"]) + str(metrics["enrichment"])
+
+
 def test_the_summary_of_a_control_without_enrichment_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     context = _context(make_workspace(tmp_path, monkeypatch, categorization=categorization_definition(enrichment=False)))
     try:

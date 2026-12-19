@@ -897,7 +897,9 @@ Ce qui ne change pas :
 - aucune migration, aucun fichier protégé.
 
 Conception et plan, à lire avant de reporter : `docs/superpowers/specs/2026-12-18-fusion-ecritures-manuelles-design.md`
-et `docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1.md`.
+et `docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1.md`. Les décisions prises en cours de route, la
+relecture finale et les points mineurs reportés sont dans
+`docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1-decisions.md`.
 
 ### Ce qu'il faut dans les données pour l'utiliser
 
@@ -909,6 +911,9 @@ et `docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1.md`.
    `"enrichment": {"control_id": "od_data_generation", "version": null}` (`null` : le champion de l'enrichissement au
    lancement, figé dans le run). Sans ce bloc, rien ne change.
 4. Les noms de sources des deux définitions doivent être disjoints, sinon la version est refusée (422).
+5. Seul `od_data_generation` peut servir d'enrichissement (lui seul écrit `synthese_od.csv`), et le contrôle doit
+   déclarer la source `synthese_od` : sinon la version et le lancement sont refusés (422), avant qu'un
+   enrichissement ne tourne pour rien.
 
 ### À reporter dans MON back
 
@@ -916,8 +921,9 @@ Nouveau fichier, à reprendre tel quel :
 - `app/main_pipeline_control/orchestrator/fused_run.py` : toute la logique. Répartition des sources entre les deux
   phases (`plan`, `launch_sources`), sources propres figées au lancement (`freeze_own_sources`), résultat de
   l'enrichissement et porte (`enrichment_result`, `blocked`), capture différée (`capture_categorization`), reprise
-  (`resume_inputs`, `acceptance`), vue de phase pour la lecture (`phase_view`, `source_shas`), ce que l'API montre
-  (`public_metrics`).
+  (`resume_inputs`, `acceptance`), données de lancement relues telles qu'écrites (`launch_of`,
+  `launch_read_options` pour la relance), vue de phase pour la lecture (`phase_view`, `source_shas`), ce que l'API
+  montre (`public_metrics`).
 
 Points d'accroche dans les fichiers existants (lis chaque fichier en entier, reporte seulement ces changements) :
 - `app/main_pipeline_control/models/control_params.py` : classe `EnrichmentRef` et champ facultatif
@@ -926,7 +932,8 @@ Points d'accroche dans les fichiers existants (lis chaque fichier en entier, rep
   - `STATUS_HALTED = "halted"`, ajouté à `TERMINAL_STATUSES` (relance et suppression possibles, le balayage du
     démarrage n'y touche pas) ;
   - `set_run_metrics`, `mark_halted` (`running → halted`, les étapes non commencées restent `pending`),
-    `reserve_continue` (`halted → queued`, atomique) ;
+    `reserve_continue` (`halted → queued`, atomique, écrit `fusion.accepted` dans la même transaction),
+    `release_continue` (`queued → halted` : annule une reprise réservée qui n'a pas pu partir) ;
   - `create_execution` : paramètre facultatif `run_metrics`, écrit dans la transaction de création.
 - `app/core/progress.py` : `ProgressReporter.scope(prefix)` (et `_NullReporter.scope`) : les étapes d'une phase vont
   sous sa clé (`enrichment/data_ingestion`), les nœuds gardent les leurs.
@@ -936,7 +943,11 @@ Points d'accroche dans les fichiers existants (lis chaque fichier en entier, rep
     `enrichment_read_options` et `enrichment_version` ;
   - `_run_body` : avant le manifeste, `_enrichment_phase` (phase 1, arrêt `halted` sur KO) puis `_deferred_capture`
     (archive la synthèse, ouvre la catégorisation) ; le reste du corps est inchangé ;
-  - `resume` : reprise d'un run arrêté ;
+  - `resume` : reprise d'un run arrêté. Une reprise à la fois (`_resume_lock`) ; si l'envoi au pool échoue, la
+    reprise est annulée (`_cancel_resume`) et le run reste `halted` ; l'événement d'historique est écrit après
+    l'envoi (`_record_acceptance`) ;
+  - `_on_process_done` : ne touche à rien si le run a été repris dans un autre processus entre-temps (une seule
+    capacité d'audit par run) ;
   - `_record_failure` : un échec pendant l'enrichissement garde le rapport d'échec de l'OD ;
   - `_PhaseClock.restore`, `_acquire_fused_audit_slot` (en isolation `process`, la capacité d'audit est prise au
     lancement et à la reprise).
@@ -948,9 +959,13 @@ Points d'accroche dans les fichiers existants (lis chaque fichier en entier, rep
     (`_record_dry_run` extrait, sans changement de comportement) ;
   - `start_execution` : options de lecture réparties entre les deux phases (`_split_read_options`), refus fusionné
     en 422 avec son motif ;
-  - `_save` : `fused_run.check_document` avant d'enregistrer.
+  - `_save` : `fused_run.check_document` avant d'enregistrer ;
+  - `_last_execution` : la dernière exécution rendue par `GET /api/controls` et `GET /api/controls/{id}` passe par
+    `fused_run.public_metrics` quand c'est un run fusionné.
 - `app/api/executions.py` :
-  - `POST /api/executions/{run_id}/continue` (202 ; 404 run inconnu ; 409 run non arrêté ou synthèse modifiée) ;
+  - `POST /api/executions/{run_id}/continue` (202 ; 404 run inconnu ou hors périmètre ; 409 run non arrêté, déjà
+    repris, synthèse modifiée ou définition du lancement supprimée ; 503 si la reprise n'a pas pu partir : dans ce
+    cas le run reste `halted` et se reprend plus tard) ;
   - `_run_context(…, phase)` et paramètre de requête `phase` (`enrichment` ou `categorization`) sur `rows-explorer`,
     `rows-explorer/values`, `rows-explorer/export`, `rows-explorer/judge` (409 en phase d'enrichissement),
     `rules-summary`, `artifacts`, `artifacts/{name}` ; par défaut : la catégorisation si le run l'a atteinte, sinon
@@ -960,15 +975,22 @@ Points d'accroche dans les fichiers existants (lis chaque fichier en entier, rep
     leur copie ;
   - `delete_execution` : supprime aussi `runs/od_data_generation/<run_id>/`.
 - `app/api/reruns.py` : la relance d'un run fusionné passe par la préparation générale, avec les sources du
-  lancement et la version d'enrichissement du run d'origine ; le nouveau run est fusionné.
+  lancement et la version d'enrichissement du run d'origine ; le nouveau run est fusionné. Elle relit ses fichiers
+  comme le run d'origine : séparateur ou encodage choisis à l'aperçu du lancement, pour les deux phases
+  (`fused_run.launch_read_options`).
 - `app/core/planning_progress.py`, `app/dashboard/status.py`, `app/services/occurrence_service.py` : un run `halted`
   compte comme « en cours » (il attend une décision), ni « fait » ni « en échec ».
 
 Ce que le back écrit pour un run fusionné :
-- `transform_metrics.fusion` : `{enrichment_control_id, enrichment_version, phase, frozen_sources, accepted?}`
-  (`phase` : `enrichment` puis `categorization` ; `accepted` : `{by, by_name, at, ko}` après une reprise) ;
-- `transform_metrics.enrichment` : `{control_id, control_version, status_counts, n_rows, rules, source_shas,
-  synthesis_sha256, transform_metrics, duration_s}` ;
+- `transform_metrics.fusion` : `{enrichment_control_id, enrichment_version, phase, frozen_sources, launch,
+  accepted?}` (`phase` : `enrichment` puis `categorization` ; `accepted` : `{by, by_name, at, ko}` après une
+  reprise). `launch` est un **texte JSON** (`run_params`, `definition_path`, `deviations`,
+  `enrichment_read_options`) : ce que la capture différée, la reprise et la relance rejouent. Il est stocké en
+  texte parce que `json_patch` retire les clés à `null` ; il se lit par `fused_run.launch_of`. L'API ne le rend
+  jamais, ni les chemins de `frozen_sources` ;
+- `transform_metrics.enrichment` : `{control_id, control_version, status_counts, n_rows, rules, processed_path,
+  source_shas, synthesis_sha256, transform_metrics, duration_s}` (`processed_path`, lu par la vue de phase, n'est
+  pas rendu par l'API) ;
 - étapes (`execution_steps`) : `enrichment`, `enrichment/<nœud>`, `categorization`, `categorization/<nœud>` ;
 - fichiers : `runs/od_data_generation/<run_id>/` (phase 1, dont `synthese_od.csv`) et
   `runs/manual_entries_categorization/<run_id>/` (phase 2, et `frozen_inputs/` pour les sources figées) ;
@@ -984,14 +1006,23 @@ Limites connues de ce lot, à ne pas corriger sans accord :
 - le contenu des contrôles de cohérence et leur origine (lot 2), les mappings dans la configuration (lot 3), la liste
   des sources simplifiée et le nom du valideur (lot 4) ne sont pas dans ce lot ;
 - le lancement par l'assistant reste une catégorisation seule (il fournit `synthese_od`) ;
-- la route `/resolve` ne connaît pas les sources de l'enrichissement.
+- la route `/resolve` ne connaît pas les sources de l'enrichissement ;
+- le journal `run.log` d'un run fusionné est écrit dans `runs/manual_entries_categorization/<run_id>/` : tant que
+  le run n'a pas atteint la catégorisation (arrêté, ou en échec pendant l'enrichissement), l'écran ne le propose
+  pas, il se lit sur le disque ;
+- une relance garde la version d'enrichissement du run d'origine : après un changement des contrôles de cohérence,
+  il faut lancer depuis la fiche du contrôle pour prendre la nouvelle version (point à trancher avec le PO) ;
+- `POST /api/executions/{run_id}/rows/{key}/disposition` (jugement d'une ligne par l'API) n'est pas refusé sur un
+  run arrêté ; l'écran, lui, ne le propose pas.
 
 ### Front (à reprendre de la branche, tel quel)
 
 Nouveaux fichiers :
 - `src/app/features/executions/execution-detail/fused-run.ts` (+ `.spec.ts`) : logique pure. `fusedRun(exec)` lit
   `transform_metrics.fusion` et `.enrichment` (phase, arrêt, KO de cohérence, acceptation) ; `groupSteps(steps)`
-  range les étapes en deux groupes (`enrichment`, `categorization`) ; `timelineItems(group)`.
+  range les étapes en deux groupes (`enrichment`, `categorization`) ; `timelineItems(group)` ; `blockingRules(exec)`
+  et `haltRules(exec, rules)` : la carte d'arrêt ne liste que les règles au statut `ko` de l'enrichissement
+  (`transform_metrics.enrichment.rules`), pas celles au statut `pending`.
 - `src/app/features/executions/execution-detail/fused-run-api.ts` (+ `.spec.ts`) : `continue(runId)`
   (`POST /executions/{id}/continue`), `artifacts(runId, phase)`, `artifactUrl(runId, name, phase)`, et le message
   d'erreur d'une reprise refusée.
@@ -1024,9 +1055,9 @@ Le lancement ne change pas d'écran : le tiroir « Lancer le contrôle » lit `s
 
 Ce que le front attend du back, et rien d'autre :
 - `status: "halted"` dans la liste et le détail ;
-- `transform_metrics.fusion.{phase, accepted}` et `transform_metrics.enrichment.{status_counts, n_rows}` ;
+- `transform_metrics.fusion.{phase, accepted}` et `transform_metrics.enrichment.{status_counts, n_rows, rules}` ;
 - les étapes `enrichment`, `enrichment/<nœud>`, `categorization`, `categorization/<nœud>` dans `steps` ;
-- `POST /executions/{id}/continue` (202, 409 avec un `detail` lisible) ;
+- `POST /executions/{id}/continue` (202 ; 409 avec un `detail` lisible ; 503 : le run reste arrêté) ;
 - le paramètre `phase=enrichment` sur `artifacts` et `artifacts/{name}` (les autres lectures prennent la phase par
   défaut : l'enrichissement tant que le run est arrêté, la catégorisation ensuite).
 

@@ -278,6 +278,8 @@ class ExecutionRunner:
         self._process_args: dict[str, tuple[Any, ...]] = {}
         # Audit slots taken here for runs computed in another process (each process counts only its own run).
         self._process_slots: set[str] = set()
+        # Une reprise à la fois : vérification, capacité d'audit et réservation forment un tout.
+        self._resume_lock = threading.Lock()
     # -- cycle de vie -------------------------------------------------------
     def sweep_interrupted(self) -> int:
         """À appeler au DÉMARRAGE. Rend le nombre d'exécutions repassées en échec."""
@@ -508,27 +510,78 @@ class ExecutionRunner:
     def resume(self, run_id: str, *, author_id: str | None = None, launched_by: str | None = None) -> SubmittedExecution:
         """Reprend un run fusionné arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
 
-        Même run, mêmes paramètres qu'au lancement. Une seule reprise : la transition `halted → queued` est atomique.
-        Tout refus est une `FusedRunError` et laisse le run `halted`.
+        Même run, mêmes paramètres qu'au lancement. Une seule reprise : les demandes passent une à une, et la
+        transition `halted → queued` est atomique. Tout refus est une `FusedRunError` et laisse le run `halted`. Une
+        reprise acceptée qui ne peut pas partir (`PoolSubmissionError`) est annulée : le run redevient `halted`, son
+        enrichissement n'est pas perdu.
         """
-        execution = repository.get_execution(self.db_path, run_id)
-        params, sources = fused_run.resume_inputs(execution, config.get_untracked_dir())
-        assert execution is not None
-        fusion = fused_run.state(execution) or {}
-        if self.isolation == "process":
-            # Comme au lancement : la capacité d'audit se compte ici, pas dans le processus de calcul.
-            try:
-                if self._acquire_fused_audit_slot(params, fusion.get("frozen_sources") or ()):
+        with self._resume_lock:
+            execution = repository.get_execution(self.db_path, run_id)
+            params, sources = fused_run.resume_inputs(execution, config.get_untracked_dir())
+            assert execution is not None
+            fusion = fused_run.state(execution) or {}
+            # Comme au lancement : la capacité d'audit se compte ici, pas dans le processus de calcul. Si le processus
+            # du lancement n'a pas encore rendu la sienne, le run la garde : une seule par run.
+            acquired = False
+            if self.isolation == "process" and run_id not in self._process_slots:
+                try:
+                    acquired = self._acquire_fused_audit_slot(params, fusion.get("frozen_sources") or ())
+                except (AuditCapacityError, AuditSettingsError) as error:
+                    raise fused_run.FusedRunError(f"Reprise impossible pour le moment : {error}") from None
+                if acquired:
                     self._process_slots.add(run_id)
-            except (AuditCapacityError, AuditSettingsError) as error:
-                raise fused_run.FusedRunError(f"Reprise impossible pour le moment : {error}") from None
-        if repository.reserve_continue(self.db_path, run_id) is None:
-            self._release_process_slot(run_id)
-            raise fused_run.FusedRunError("Seul un run arrêté à l'enrichissement peut être repris.")
-        control_date = execution.get("control_date")
-        try:
             accepted = fused_run.acceptance(execution, author_id=author_id, launched_by=launched_by)
-            repository.set_run_metrics(self.db_path, run_id, {"fusion": {"accepted": accepted}})
+            try:
+                reserved = repository.reserve_continue(self.db_path, run_id, accepted=accepted)
+            except Exception:
+                if acquired:
+                    self._release_process_slot(run_id)
+                raise
+            if reserved is None:
+                if acquired:
+                    self._release_process_slot(run_id)
+                raise fused_run.FusedRunError("Seul un run arrêté à l'enrichissement peut être repris.")
+            control_date = execution.get("control_date")
+            try:
+                if self.isolation == "process":
+                    future = self._submit_to_processes(run_id, (params, sources, run_id, control_date))
+                else:
+                    future = self._pool.submit(tracking.propagate_context(self._run), params, sources, run_id, control_date)
+            except Exception as error:
+                # L'enrichissement est fait : la reprise est annulée, le run reste à reprendre.
+                if acquired:
+                    self._release_process_slot(run_id)
+                self._cancel_resume(run_id, execution)
+                raise PoolSubmissionError(run_id) from error
+            self._futures[run_id] = future
+
+            def _cleanup(fut: Future[Any], *, _rid: str = run_id) -> None:
+                if self._futures.get(_rid) is fut:
+                    self._futures.pop(_rid, None)
+
+            future.add_done_callback(_cleanup)
+        self._record_acceptance(run_id, params, execution, accepted, author_id=author_id, launched_by=launched_by)
+        return SubmittedExecution(run_id, params.control_id, params.version, repository.STATUS_QUEUED)
+
+    def _cancel_resume(self, run_id: str, execution: dict[str, Any]) -> None:
+        """Reprise réservée qui n'a pas pu partir : le run redevient `halted`, comme avant la demande."""
+        try:
+            repository.release_continue(self.db_path, run_id, ended_at=execution.get("ended_at"))
+        except Exception as error:  # noqa: BLE001 - l'appelant signale déjà l'envoi refusé ; le balayage du démarrage rattrape
+            logger.critical("exécution {} : reprise non annulée après un envoi refusé ({})", run_id, error)
+
+    def _record_acceptance(
+        self,
+        run_id: str,
+        params: ControlParams,
+        execution: dict[str, Any],
+        accepted: dict[str, Any],
+        *,
+        author_id: str | None,
+        launched_by: str | None,
+    ) -> None:
+        """Historique de la décision de continuer. La reprise est partie et `fusion.accepted` la porte déjà."""
+        try:
             conn = get_connection(self.db_path)
             append_event(
                 conn,
@@ -545,24 +598,8 @@ class ExecutionRunner:
                 metadata={"ko": accepted["ko"]},
             )
             conn.commit()
-            if self.isolation == "process":
-                future = self._submit_to_processes(run_id, (params, sources, run_id, control_date))
-            else:
-                future = self._pool.submit(tracking.propagate_context(self._run), params, sources, run_id, control_date)
-        except Exception as error:
-            # Le run n'est plus `halted` : sans worker il resterait en file. Il passe en échec, comme un envoi refusé.
-            self._release_process_slot(run_id)
-            repository.mark_submission_failed(self.db_path, run_id, error=f"Pool submission failed ({type(error).__name__})")
-            self._record_history_transition(run_id, "failed", "Soumission de l'exécution refusée", system=True)
-            raise PoolSubmissionError(run_id) from error
-        self._futures[run_id] = future
-
-        def _cleanup(fut: Future[Any], *, _rid: str = run_id) -> None:
-            if self._futures.get(_rid) is fut:
-                self._futures.pop(_rid, None)
-
-        future.add_done_callback(_cleanup)
-        return SubmittedExecution(run_id, params.control_id, params.version, repository.STATUS_QUEUED)
+        except Exception as error:  # noqa: BLE001 - la reprise ne doit pas échouer sur sa trace
+            logger.error("exécution {} : acceptation des écarts non tracée dans l'historique ({})", run_id, error)
 
     # -- calcul dans des processus séparés ---------------------------------
     def _process_pool(self) -> ProcessPoolExecutor:
@@ -612,6 +649,10 @@ class ExecutionRunner:
         When a worker dies (memory), the pool breaks and every run it held fails with `BrokenProcessPool`:
         a run that had started is failed with a clear message; a run still waiting goes to a new pool.
         """
+        if self._futures.get(run_id) not in (None, future):
+            # Le run a été repris avant la fin de ce processus : ses arguments et sa capacité d'audit sont ceux du
+            # processus de reprise, qui les rendra à sa propre fin.
+            return
         args = self._process_args.pop(run_id, None)
         requeued = False
         try:
@@ -1094,7 +1135,7 @@ class ExecutionRunner:
         fused_run.capture_categorization(
             self.db_path,
             params,
-            Path(fusion["launch"]["definition_path"]),
+            Path(fused_run.launch_of(fusion)["definition_path"]),
             execution,
             untracked_dir=config.get_untracked_dir(),
             control_date=control_date,
