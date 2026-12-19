@@ -23,6 +23,20 @@ SYNTHESIS_FILE = "synthese_od.csv"
 SYNTHESIS_READ = {"mode": "csv", "separator": ";", "encoding": "utf-8-sig", "resolution": None, "cell_range": None}
 PHASE_ENRICHMENT = "enrichment"
 PHASE_CATEGORIZATION = "categorization"
+#: Étapes d'un run fusionné, dans l'ordre : chaque phase et, sous elle, les quatre nœuds du graphe. Chaque phase
+#: s'exécute avec un rapporteur de progression préfixé (`ProgressReporter.scope`). Libellés provisoires.
+STEPS: tuple[tuple[str, str], ...] = (
+    (PHASE_ENRICHMENT, "Enrichissement"),
+    (f"{PHASE_ENRICHMENT}/data_ingestion", "Lecture des sources"),
+    (f"{PHASE_ENRICHMENT}/data_transformation", "Enrichissement des écritures"),
+    (f"{PHASE_ENRICHMENT}/process_control", "Contrôles de cohérence"),
+    (f"{PHASE_ENRICHMENT}/action", "Fichiers d'enrichissement"),
+    (PHASE_CATEGORIZATION, "Catégorisation"),
+    (f"{PHASE_CATEGORIZATION}/data_ingestion", "Lecture de la synthèse"),
+    (f"{PHASE_CATEGORIZATION}/data_transformation", "Règles, Q-1, ML, IA"),
+    (f"{PHASE_CATEGORIZATION}/process_control", "Contrôle"),
+    (f"{PHASE_CATEGORIZATION}/action", "Restitution"),
+)
 
 
 class FusedRunError(ValueError):
