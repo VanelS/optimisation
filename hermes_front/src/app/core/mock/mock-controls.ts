@@ -6,6 +6,8 @@ import { MockContext, MockRoute, fail, reply } from './mock-types';
 /** Mock routes owned by the controls area. Shared data: ./fixtures.ts. */
 
 const CATEGORIZATION = 'manual_entries_categorization';
+/** Enrichment of the fused categorization: the OD generation, run first in the same execution. */
+const ENRICHMENT = 'od_data_generation';
 const MAPPING_SOURCE = 'mapping_categorization';
 const CORRECTED_PREFIX = 'mapping-corrected-';
 
@@ -234,12 +236,14 @@ function seed(c: ControlSummary): Map<string, Json> {
       break;
     }
     case CATEGORIZATION: {
-      const src: SourceSpec[] = [['synthese_od', 'OD'], [MAPPING_SOURCE, 'Mapping']];
-      at(['v001', 'v002', 'v003', 'v004'], (i) =>
-        versionDoc(c, src, ['entry_id', 'account'], structuredClone(ME_RULES), {
+      const src: SourceSpec[] = [['synthese_od', 'OD'], ['synthese_od_q1', null], [MAPPING_SOURCE, 'Mapping']];
+      // Fused control: its enrichment (the OD generation) runs first, in the same execution, and writes the synthesis.
+      at(['v001', 'v002', 'v003', 'v004'], (i) => ({
+        ...versionDoc(c, src, ['entry_id', 'account'], structuredClone(ME_RULES), {
           categorization_rules: structuredClone(ME_CATEGORIZATION.slice(0, [4, 6, 7, 8][i])),
         }),
-      );
+        enrichment: { control_id: ENRICHMENT, version: null },
+      }));
       break;
     }
     case 'od_data_generation':
@@ -560,6 +564,17 @@ const PREVIEW_COLUMNS: Record<string, string[]> = {
   perimeters: ['Section', 'Service', 'T_NT', 'BU3', 'BU5'],
 };
 
+/** Sources a version declares, then those of its enrichment (fused control): each is read as its own definition says. */
+function declaredSources(doc: Json | null): Record<string, Json> {
+  const own = ((doc?.['data_ingestion'] as Json | undefined)?.['sources'] ?? {}) as Record<string, Json>;
+  const enrichment = findControl(String((doc?.['enrichment'] as Json | undefined)?.['control_id'] ?? ''));
+  const theirs = enrichment ? (((championDoc(enrichment)?.['data_ingestion'] as Json | undefined)?.['sources'] ?? {}) as Record<string, Json>) : {};
+  return { ...theirs, ...own };
+}
+
+/** A launch of a fused control that does not bring the synthesis: its enrichment runs first, in the same execution. */
+const isFusedLaunch = (doc: Json | null, sources: Record<string, unknown>): boolean => !!doc?.['enrichment'] && !sources['synthese_od'];
+
 /** POST /controls/{id}/preview-source. Files with "entries" or "_fr" in their name are written with ";". */
 function previewSource(id: string, body: Json) {
   const c = findControl(id);
@@ -567,7 +582,7 @@ function previewSource(id: string, body: Json) {
   const name = String(body['source_name'] ?? '');
   const filename = String(body['filename'] ?? '');
   const doc = docOf(c, String(body['version'] ?? c.champion ?? ''));
-  const source = ((doc?.['data_ingestion'] as Json | undefined)?.['sources'] as Record<string, Json> | undefined)?.[name];
+  const source = declaredSources(doc)[name];
   if (!source) return fail(422, `Source inconnue : '${name}'.`);
   const columns = PREVIEW_COLUMNS[name] ?? ['Code', 'Label', 'Value', 'Updated_On'];
   const cell = (col: string, i: number): string =>
@@ -604,7 +619,7 @@ function validateSource(id: string, body: Json) {
   const version = String(body['version'] ?? c.champion ?? '');
   const doc = docOf(c, version);
   if (!doc) return fail(404, `Version '${version}' not found`);
-  const sources = ((doc['data_ingestion'] as Json)['sources'] ?? {}) as Record<string, Json>;
+  const sources = declaredSources(doc);
   const size_mb = Math.round((0.4 + (hash(filename) % 260) / 100) * 10) / 10;
   const base = { sheets_found: [] as string[], sheets_required: [] as string[], size_mb, n_rows: null as number | null };
   if (!sources[name]) return { ...base, ok: false, errors: [`Source '${name}' is not declared in ${version}`], warnings: [] };
@@ -641,12 +656,16 @@ function launch(id: string, body: Json) {
   if (!c) return controlNotFound(id);
   if (body['rules_source'] != null && id !== CATEGORIZATION) return fail(422, `rules_source is only accepted for ${CATEGORIZATION}`);
   const version = String(body['version'] ?? c.champion ?? '');
-  if (!docOf(c, version)) return fail(404, `Version '${version}' not found`);
+  const doc = docOf(c, version);
+  if (!doc) return fail(404, `Version '${version}' not found`);
   const sources = (body['sources'] ?? {}) as Record<string, string>;
   const dropsMapping = id === CATEGORIZATION && body['rules_source'] === 'inline';
   const optional = new Set(c.optional_source_names ?? []);
-  const missing = c.source_names.filter((n) => !sources[n] && !optional.has(n) && !(dropsMapping && n === MAPPING_SOURCE));
-  if (missing.length) return fail(422, `Missing sources: ${missing.join(', ')}`);
+  // Bringing the synthesis keeps a fused control a plain categorization: the sources of its enrichment are not asked.
+  const fused = isFusedLaunch(doc, sources);
+  const asked = doc['enrichment'] && !fused ? ['synthese_od'] : c.source_names;
+  const missing = asked.filter((n) => !sources[n] && !optional.has(n) && !(dropsMapping && n === MAPPING_SOURCE));
+  if (missing.length) return fail(422, fused ? `Sources requises manquantes : ${missing.join(', ')}.` : `Missing sources: ${missing.join(', ')}`);
   const started = nowIso();
   const run_id = `01M9${hex(`${id}:${started}`, 10).toUpperCase()}`;
   const run: ExecutionSummary = {
@@ -672,6 +691,16 @@ function launch(id: string, body: Json) {
     ended_at: null,
     error: null,
     audit_available: false,
+    // A fused launch of the demo stops at its enrichment (coherence KO): the page then offers to continue or rerun.
+    ...(fused
+      ? {
+          transform_metrics: {
+            fusion: { enrichment_control_id: ENRICHMENT, enrichment_version: findControl(ENRICHMENT)?.champion ?? 'v001', phase: 'enrichment', frozen_sources: {} },
+            enrichment: { control_id: ENRICHMENT, status_counts: { ok: 4820, ko: 162, pending: 0 }, n_rows: 4982, duration_s: 12 },
+            halts: true,
+          },
+        }
+      : {}),
   };
   MOCK_EXECUTIONS.unshift(run);
   c.last_execution = { run_id, status: 'queued', started_at: started };
@@ -919,9 +948,16 @@ export const controlsMocks: MockRoute[] = [
     handle: withControl((c, { body }) => {
       if (body['rules_source'] != null && c.control_id !== CATEGORIZATION)
         return fail(422, `rules_source is only accepted for ${CATEGORIZATION}`);
-      const version = String(body['version'] ?? c.champion ?? '');
-      const doc = docOf(c, version);
+      let version = String(body['version'] ?? c.champion ?? '');
+      let doc = docOf(c, version);
       if (!doc) return fail(404, `Version '${version}' not found`);
+      // Fused launch: the dry run is the one of the enrichment, with its own sources.
+      const enrichment = isFusedLaunch(doc, (body['sources'] ?? {}) as Json) ? findControl(ENRICHMENT) : undefined;
+      if (enrichment?.champion) {
+        c = enrichment;
+        version = enrichment.champion;
+        doc = docOf(c, version)!;
+      }
       const pc = doc['process_control'] as Json;
       const identity = (pc['identity_columns'] as string[]) ?? [];
       const ruleCols = [...new Set(judgeRulesOf(doc).flatMap((r) => ((r['all_of'] ?? r['any_of'] ?? r['none_of']) as Json[]).map((x) => String(x['column']))))];

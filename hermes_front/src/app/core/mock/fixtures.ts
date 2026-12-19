@@ -124,6 +124,26 @@ export const MOCK_OD_RULES: MockJudgeRule[] = [
   },
 ];
 
+/** Sources of the OD generation; the fused categorization asks for them too (its enrichment phase). */
+export const MOCK_OD_SOURCES = [
+  'entries_od',
+  'accounts',
+  'accounting_entities',
+  'perimeters',
+  'excluded_sections',
+  'fx_rates',
+  'ematch_correction_details',
+  'directory_windows',
+  'directory_people',
+  'mapping_pci_exception',
+  'mapping_section_exception',
+  'mapping_bu_agr',
+  'mapping_app_passage',
+  'mapping_user_department',
+  'mapping_app_description',
+];
+export const MOCK_OD_OPTIONAL_SOURCES = ['directory_windows', 'directory_people'];
+
 export const MOCK_CONTROLS: ControlSummary[] = [
   {
     control_id: 'section_setting',
@@ -149,7 +169,10 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     label: 'Manual Entries Categorization — Synthèse PNL & CRS (ME-001)',
     champion: 'v004',
     versions: ['v001', 'v002', 'v003', 'v004'],
-    source_names: ['synthese_od', 'mapping_categorization'],
+    // Fused control: the sources of its enrichment (the OD generation), then its own, without the synthesis
+    // the enrichment writes (controls API of the back, `_fused_launch_fields`).
+    source_names: [...MOCK_OD_SOURCES, 'synthese_od_q1', 'mapping_categorization'],
+    optional_source_names: [...MOCK_OD_OPTIONAL_SOURCES, 'synthese_od_q1', 'mapping_categorization'],
     last_execution: { run_id: '01M9EXCAT001', status: 'failed', started_at: '2026-12-09T15:06:00' },
     section_code: 'ME-001',
     periodicity: 'monthly',
@@ -161,25 +184,9 @@ export const MOCK_CONTROLS: ControlSummary[] = [
     label: 'Génération et enrichissement des entrées manuelles OD',
     champion: 'v003',
     versions: ['v001', 'v002', 'v003'],
-    source_names: [
-      'entries_od',
-      'accounts',
-      'accounting_entities',
-      'perimeters',
-      'excluded_sections',
-      'fx_rates',
-      'ematch_correction_details',
-      'directory_windows',
-      'directory_people',
-      'mapping_pci_exception',
-      'mapping_section_exception',
-      'mapping_bu_agr',
-      'mapping_app_passage',
-      'mapping_user_department',
-      'mapping_app_description',
-    ],
+    source_names: [...MOCK_OD_SOURCES],
     // Optional by design in the back (optional_sources.py): the generation runs without the directories.
-    optional_source_names: ['directory_windows', 'directory_people'],
+    optional_source_names: [...MOCK_OD_OPTIONAL_SOURCES],
     last_execution: { run_id: '01M97XTCGK64', status: 'succeeded', started_at: '2026-12-07T12:22:00' },
     periodicity: 'monthly',
     owner: 'ccc-team@hermes.local',
@@ -198,7 +205,7 @@ function exec(
   control_id: string,
   version: string,
   started: string,
-  status: 'succeeded' | 'failed' | 'running',
+  status: 'succeeded' | 'failed' | 'running' | 'halted',
   opts: Partial<ExecutionSummary> = {},
 ): ExecutionSummary {
   const ok = opts.n_ok ?? null;
@@ -238,8 +245,44 @@ function exec(
 const SS_ERR =
   'MlflowException: (sqlite3.OperationalError) disk I/O error (Background on this error at: https://sqlalche.me/e/21/e3q8)';
 
+/** Enrichment result of a fused run, as the back writes it in `transform_metrics.enrichment`. */
+const enrichment = (ok: number, ko: number, pending: number) => ({
+  control_id: 'od_data_generation',
+  control_version: 'v003',
+  status_counts: { ok, ko, pending },
+  n_rows: ok + ko + pending,
+  duration_s: 412,
+});
+const fusion = (phase: 'enrichment' | 'categorization', accepted: Record<string, unknown> | null = null) => ({
+  enrichment_control_id: 'od_data_generation',
+  enrichment_version: 'v003',
+  phase,
+  frozen_sources: {},
+  ...(accepted ? { accepted } : {}),
+});
+
 export const MOCK_EXECUTIONS: ExecutionSummary[] = [
   exec('manual_entries_categorization', 'v004', '2026-12-09T15:06:00', 'running', { run_id: '01M9EXCAT001', duration_s: null }),
+  // Fused runs (enrichment then categorization in one execution). The first stopped at its enrichment: 162 entries
+  // fail the coherence checks; the page offers to rerun with other sources or to continue anyway.
+  exec('manual_entries_categorization', 'v004', '2026-12-09T14:02:00', 'halted', {
+    run_id: '01M9FUSED001',
+    duration_s: 412,
+    send_status: null,
+    transform_metrics: { fusion: fusion('enrichment'), enrichment: enrichment(4820, 162, 0) },
+  }),
+  // The second was resumed despite 38 coherence KO, and went to the end of its categorization.
+  exec('manual_entries_categorization', 'v004', '2026-12-09T12:10:00', 'succeeded', {
+    run_id: '01M9FUSED002',
+    n_ok: 1493,
+    n_ko: 204,
+    n_pending: 31,
+    duration_s: 1108,
+    transform_metrics: {
+      fusion: fusion('categorization', { by: 'u-0002', by_name: 'Léa Bernard', at: '2026-12-09T12:19:00', ko: 38 }),
+      enrichment: enrichment(5010, 38, 0),
+    },
+  }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:21:00', 'succeeded', { n_ok: 1658, n_ko: 43664, n_pending: 73, duration_s: 1343 }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:12:00', 'failed', { duration_s: 188 }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T10:34:00', 'failed'),

@@ -116,11 +116,13 @@ A  hermes_back/tests/unit/test_xlsx_fast_rows.py
 M  hermes_front/public/env.js
 M  hermes_front/public/i18n/en/audit.json
 M  hermes_front/public/i18n/en/controls.json
+M  hermes_front/public/i18n/en/core.json
 M  hermes_front/public/i18n/en/evaluations.json
 M  hermes_front/public/i18n/en/executions.json
 M  hermes_front/public/i18n/en/planning.json
 M  hermes_front/public/i18n/fr/audit.json
 M  hermes_front/public/i18n/fr/controls.json
+M  hermes_front/public/i18n/fr/core.json
 M  hermes_front/public/i18n/fr/evaluations.json
 M  hermes_front/public/i18n/fr/executions.json
 M  hermes_front/public/i18n/fr/planning.json
@@ -181,10 +183,19 @@ A  hermes_front/src/app/features/executions/execution-detail/artifact-groups.ts
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.html
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.scss
 M  hermes_front/src/app/features/executions/execution-detail/execution-detail.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run-api.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run-api.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/fused-run.ts
+A  hermes_front/src/app/features/executions/execution-detail/halt-card.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/halt-card.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.ts
 A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.ts
+M  hermes_front/src/app/features/executions/executions-list/executions-list.html
+M  hermes_front/src/app/features/executions/executions-list/executions-list.spec.ts
+M  hermes_front/src/app/features/executions/executions-list/executions-list.ts
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.html
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.scss
 M  hermes_front/src/app/features/executions/rerun-confirmation/rerun-confirmation.ts
@@ -202,6 +213,7 @@ A  hermes_front/src/app/features/executions/rows-explorer/column-picker.ts
 A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.spec.ts
 A  hermes_front/src/app/features/executions/rows-explorer/explorer.model.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.html
+A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.read-only.spec.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.scss
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.service.ts
 A  hermes_front/src/app/features/executions/rows-explorer/rows-explorer.ts
@@ -213,6 +225,9 @@ M  hermes_front/src/app/features/executions/rows-grid/rows-grid.html
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.scss
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.spec.ts
 M  hermes_front/src/app/features/executions/rows-grid/rows-grid.ts
+M  hermes_front/src/app/shared/node-timeline/node-timeline.spec.ts
+M  hermes_front/src/app/shared/node-timeline/node-timeline.ts
+M  hermes_front/src/app/shared/status-badge.component.ts
 ```
 
 Respecte en entier `hermes_back/AGENTS.md` et `hermes_front/AGENTS.md` du dépôt local. En cas de conflit entre ce prompt
@@ -970,6 +985,111 @@ Limites connues de ce lot, à ne pas corriger sans accord :
   des sources simplifiée et le nom du valideur (lot 4) ne sont pas dans ce lot ;
 - le lancement par l'assistant reste une catégorisation seule (il fournit `synthese_od`) ;
 - la route `/resolve` ne connaît pas les sources de l'enrichissement.
+
+### Front (à reprendre de la branche, tel quel)
+
+Nouveaux fichiers :
+- `src/app/features/executions/execution-detail/fused-run.ts` (+ `.spec.ts`) : logique pure. `fusedRun(exec)` lit
+  `transform_metrics.fusion` et `.enrichment` (phase, arrêt, KO de cohérence, acceptation) ; `groupSteps(steps)`
+  range les étapes en deux groupes (`enrichment`, `categorization`) ; `timelineItems(group)`.
+- `src/app/features/executions/execution-detail/fused-run-api.ts` (+ `.spec.ts`) : `continue(runId)`
+  (`POST /executions/{id}/continue`), `artifacts(runId, phase)`, `artifactUrl(runId, name, phase)`, et le message
+  d'erreur d'une reprise refusée.
+- `src/app/features/executions/execution-detail/halt-card.ts` (+ `.spec.ts`) : la carte « Arrêtée à
+  l'enrichissement » (nombre de KO, règles en cause, « Relancer avec d'autres sources », « Continuer quand même »
+  avec confirmation dans la carte, sans fenêtre modale).
+- `src/app/features/executions/rows-explorer/rows-explorer.read-only.spec.ts`.
+
+Fichiers modifiés :
+- `src/app/core/models.ts` : `ExecutionStatus` gagne `'halted'`.
+- `src/app/shared/status-badge.component.ts` : statuts `halted` (« Arrêtée », ambre) et `skipped`.
+- `src/app/shared/node-timeline/node-timeline.ts` (+ spec) : entrée facultative `items` (libellés et états fournis),
+  pour dessiner une frise par phase.
+- `src/app/features/executions/executions-list/*` : filtre de statut « Arrêtée », ligne arrêtée avec son message
+  (« N KO de cohérence à l'enrichissement : continuer ou relancer »).
+- `src/app/features/executions/execution-detail/execution-detail.{ts,html,scss}` : carte d'arrêt en tête, pipeline
+  en deux frises (Enrichissement, Catégorisation), rappel « N KO de cohérence acceptés par … », tableau des
+  écritures enrichies en lecture seule tant que le run est arrêté, fichiers de l'enrichissement sous ceux de la
+  catégorisation, bouton « Relancer » de l'en-tête masqué quand la carte d'arrêt le porte.
+- `src/app/features/executions/rows-explorer/rows-explorer.{ts,html,scss}` et `rows-grid/rows-grid.{ts,html}` :
+  entrée `readOnly` (pas de case à cocher, pas de « Juger le lot », pas d'ouverture de ligne).
+- `public/i18n/{fr,en}/core.json` : `STATUS.HALTED`, `STATUS.SKIPPED`.
+- `public/i18n/{fr,en}/executions.json` : `EXECUTIONS.HALTED_HINT` et tout le bloc `EXECUTIONS.FUSED.*` (carte
+  d'arrêt, confirmation, rappel d'acceptation, libellés des dix étapes `EXECUTIONS.FUSED.STEP.*`).
+- `src/app/core/mock/{fixtures,mock-controls,mock-executions}.ts` : la démo (voir plus bas).
+
+Le lancement ne change pas d'écran : le tiroir « Lancer le contrôle » lit `source_names` et
+`optional_source_names` du contrôle, que le back rend déjà fusionnés. Il n'y a donc rien à reporter dans
+`launch-drawer.*`.
+
+Ce que le front attend du back, et rien d'autre :
+- `status: "halted"` dans la liste et le détail ;
+- `transform_metrics.fusion.{phase, accepted}` et `transform_metrics.enrichment.{status_counts, n_rows}` ;
+- les étapes `enrichment`, `enrichment/<nœud>`, `categorization`, `categorization/<nœud>` dans `steps` ;
+- `POST /executions/{id}/continue` (202, 409 avec un `detail` lisible) ;
+- le paramètre `phase=enrichment` sur `artifacts` et `artifacts/{name}` (les autres lectures prennent la phase par
+  défaut : l'enrichissement tant que le run est arrêté, la catégorisation ensuite).
+
+Démo (`mock: true`), pour voir les écrans sans back :
+- `/executions/01M9FUSED001` : run arrêté (162 KO de cohérence sur 4 982 écritures). « Continuer quand même » le
+  mène au bout en une quinzaine de secondes ; « Relancer avec d'autres sources » ouvre la relance avec les sources
+  du lancement.
+- `/executions/01M9FUSED002` : run fusionné terminé, repris malgré 38 KO.
+- Lancer `manual_entries_categorization` depuis sa fiche avec les 13 sources obligatoires de l'enrichissement : le
+  run tourne puis s'arrête à l'enrichissement.
+
+### Proposition à valider avec le PO avant de l'écrire dans les définitions
+
+Rien de ce qui suit n'est dans le code : ce sont deux blocs de configuration, à poser dans `data/controls/` quand le
+PO les a validés. Ne les écris pas de toi-même.
+
+1. Dans la définition champion de `manual_entries_categorization` (nouvelle version) :
+
+```json
+"enrichment": {"control_id": "od_data_generation", "version": null}
+```
+
+2. Dans la définition champion de `od_data_generation` (nouvelle version), bloc `process_control.rules`. Le statut
+   décide : `ko` arrête le run, `pending` le laisse passer et reste visible dans le tableau.
+
+   Proposition de départ : **bloque** ce qui rend l'enrichissement incomplet (une recherche qui n'a rien trouvé,
+   valeur `Missing`) ; **ne bloque pas** ce qui est un constat métier sur une écriture correctement enrichie.
+
+```json
+"rules": [
+  {"name": "section_missing", "status": "ko", "enabled": true,
+   "all_of": [{"column": "Section_T_NT", "op": "eq", "value": "Missing"}]},
+  {"name": "pci_missing", "status": "ko", "enabled": true,
+   "any_of": [{"column": "PCI_Classification", "op": "eq", "value": "Missing"},
+              {"column": "Is_PCI_Excluded", "op": "eq", "value": "Missing"}]},
+  {"name": "entry_type_missing", "status": "ko", "enabled": true,
+   "all_of": [{"column": "Entry_Type", "op": "eq", "value": "Missing"}]},
+  {"name": "bu_missing", "status": "ko", "enabled": true,
+   "all_of": [{"column": "BU3_BU5_ShortName", "op": "eq", "value": "Missing"}]},
+  {"name": "app_description_missing", "status": "ko", "enabled": true,
+   "all_of": [{"column": "Management_Application_Description", "op": "eq", "value": "Missing"}]},
+
+  {"name": "section_not_treated", "status": "pending", "enabled": true,
+   "all_of": [{"column": "Section_T_NT", "op": "eq", "value": "NT"}]},
+  {"name": "account_typology_not_standard", "status": "pending", "enabled": true,
+   "all_of": [{"column": "Account_Typology", "op": "ne", "value": "STANDARD"}]},
+  {"name": "department_missing", "status": "pending", "enabled": true,
+   "all_of": [{"column": "Department", "op": "eq", "value": "Missing"}]},
+  {"name": "operator_is_validator", "status": "pending", "enabled": true,
+   "any_of": [{"column": "Validator_ID", "op": "col_eq", "other_column": "Operator_ID"},
+              {"column": "Validator_ID", "op": "is_null"}]}
+]
+```
+
+   Ce sont les sept contrôles que le traitement OD fait déjà (`od_data_generation.py`, `_controls`), coupés en deux.
+   Trois points à trancher avec le PO, parce qu'ils changent ce qui arrête un run :
+   - `department_missing` ne bloque pas dans cette proposition, car les annuaires sont des sources facultatives :
+     sans eux, toutes les écritures manuelles seraient en KO et tous les runs s'arrêteraient ;
+   - `section_not_treated` (section connue mais « NT ») et la typologie de compte non standard sont proposées en
+     constat, pas en blocage ;
+   - le contrôle des quatre yeux (`operator_is_validator`) est proposé en constat.
+   Vérifie aussi, sur un vrai fichier, les valeurs exactes des colonnes (`Missing`, `T` / `NT`, `STANDARD`) avant de
+   poser les règles : je les ai lues dans le code, pas dans une sortie réelle.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
