@@ -1081,8 +1081,8 @@ PO les a validés. Ne les écris pas de toi-même.
 ```
 
 2. Dans `od_data_generation` : rien à ajouter pour un premier essai. Ta définition v002 porte déjà les contrôles
-   (`pci_manquant`, `type_entree_manquant`, `departement_manquant`, `bu_manquante`,
-   `description_application_manquante`, et la première règle), tous au statut `ko`. Ce sont eux qui arrêtent le
+   (`section_non_referencee`, `pci_manquant`, `type_entree_manquant`, `departement_manquant`, `bu_manquante`,
+   `description_application_manquante`), tous au statut `ko`. Ce sont eux qui arrêtent le
    run fusionné : `ko` arrête, `pending` laisserait passer en restant visible dans le tableau.
 
    Trois points à trancher avec le PO, parce qu'ils changent ce qui arrête un run :
@@ -1100,11 +1100,11 @@ PO les a validés. Ne les écris pas de toi-même.
      `mapping_user_department`, une source obligatoire. (Une première version de cette note le disait non
      bloquant « à cause des annuaires facultatifs » : c'était faux, les annuaires ne donnent que le nom de
      l'opérateur.) ;
-   - la synthèse ne garde pas les sections « NT » : une règle qui teste `Section_T_NT` n'y trouve que des
-     `Missing`.
+   - la synthèse ne garde pas les sections « NT » : `section_non_referencee` (`Section_T_NT` différent de `T`)
+     n'y trouve donc que des `Missing`, c'est-à-dire des sections inconnues de `perimeters` ou sans service. Son
+     nom dit bien ce qu'elle attrape.
 
-   `Missing` et `STANDARD`, lus dans le code, sont bien les valeurs que ta v002 teste. Je n'ai pas vu sa première
-   règle (lignes 117 à 127), donc pas vérifié ce qu'elle teste sur la section.
+   `Missing`, `T` et `STANDARD`, lus dans le code, sont bien les valeurs que ta v002 teste.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

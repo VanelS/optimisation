@@ -63,9 +63,9 @@ Trois constats faits en lisant, que cette conception ne change pas :
 
 ### Ce que confirme la définition réelle (`od_data_generation` v002, photos du 2026-12-19)
 
-- Les règles y portent des noms français, toutes au statut `ko` : `pci_manquant`, `type_entree_manquant`,
-  `departement_manquant`, `bu_manquante`, `description_application_manquante`, plus une première règle que les
-  photos ne montrent pas (lignes 117 à 127).
+- Les règles y portent des noms français, toutes au statut `ko` : `section_non_referencee` (`Section_T_NT`
+  différent de `T`), `pci_manquant`, `type_entree_manquant`, `departement_manquant`, `bu_manquante`,
+  `description_application_manquante`. `process_control` a `identity_columns: ["Key"]` et `default_status: "ok"`.
 - `pci_manquant` teste trois colonnes à la fois : `PCI_Classification`, `Is_PCI_Excluded` et `Account_Typology`
   (`ne STANDARD`). Un seul nom de contrôle recouvre donc des causes très différentes : c'est le cas d'usage.
 - Les référentiels sont des classeurs Excel (`mode: xlsx`, une feuille par source), les écritures un CSV. Une valeur
