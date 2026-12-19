@@ -199,6 +199,9 @@ class _PhaseClock:
         self._last = now
     def durations(self) -> dict[str, float]:
         return dict(self._durations)
+    def restore(self, durations: dict[str, float]) -> None:
+        """Reprend les durées déjà mesurées (run repris après un arrêt) : elles restent avec celles de ce worker."""
+        self._durations = {**durations, **self._durations}
 @dataclass
 class _RunAudit:
     """Owned exclusively by the worker, including its immutable publication identity."""
@@ -444,7 +447,11 @@ class ExecutionRunner:
             # The audit capacity is shared by every run: it is counted here, not in the worker process.
             # A fused run has no capture yet: the same decision is taken from its plan.
             try:
-                if self._acquire_audit_slot(capture.manifest) if capture is not None else self._acquire_fused_audit_slot(fused):
+                if (
+                    self._acquire_audit_slot(capture.manifest)
+                    if capture is not None
+                    else self._acquire_fused_audit_slot(params, fused.own_sources if fused is not None else ())
+                ):
                     self._process_slots.add(identifier)
             except (AuditCapacityError, AuditSettingsError) as error:
                 self._record_failure(identifier, error, 0.0)
@@ -483,6 +490,65 @@ class ExecutionRunner:
         )
         logger.debug("[submit] ✅ Fin — retour : {}", vars(result))
         return result
+    def resume(self, run_id: str, *, author_id: str | None = None, launched_by: str | None = None) -> SubmittedExecution:
+        """Reprend un run fusionné arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
+
+        Même run, mêmes paramètres qu'au lancement. Une seule reprise : la transition `halted → queued` est atomique.
+        Tout refus est une `FusedRunError` et laisse le run `halted`.
+        """
+        execution = repository.get_execution(self.db_path, run_id)
+        params, sources = fused_run.resume_inputs(execution, config.get_untracked_dir())
+        assert execution is not None
+        fusion = fused_run.state(execution) or {}
+        if self.isolation == "process":
+            # Comme au lancement : la capacité d'audit se compte ici, pas dans le processus de calcul.
+            try:
+                if self._acquire_fused_audit_slot(params, fusion.get("frozen_sources") or ()):
+                    self._process_slots.add(run_id)
+            except (AuditCapacityError, AuditSettingsError) as error:
+                raise fused_run.FusedRunError(f"Reprise impossible pour le moment : {error}") from None
+        if repository.reserve_continue(self.db_path, run_id) is None:
+            self._release_process_slot(run_id)
+            raise fused_run.FusedRunError("Seul un run arrêté à l'enrichissement peut être repris.")
+        control_date = execution.get("control_date")
+        try:
+            accepted = fused_run.acceptance(execution, author_id=author_id, launched_by=launched_by)
+            repository.set_run_metrics(self.db_path, run_id, {"fusion": {"accepted": accepted}})
+            conn = get_connection(self.db_path)
+            append_event(
+                conn,
+                control_id=params.control_id,
+                action_type="enrichment_gaps_accepted",
+                description="Écarts d'enrichissement acceptés : l'exécution continue",
+                result="succeeded",
+                user={"sub": author_id, "full_name": launched_by} if author_id or launched_by else None,
+                system=not (author_id or launched_by),
+                operation_id=f"{run_id}:continue",
+                run_id=run_id,
+                parent_run_id=execution.get("parent_run_id"),
+                control_version=params.version,
+                metadata={"ko": accepted["ko"]},
+            )
+            conn.commit()
+            if self.isolation == "process":
+                future = self._submit_to_processes(run_id, (params, sources, run_id, control_date))
+            else:
+                future = self._pool.submit(tracking.propagate_context(self._run), params, sources, run_id, control_date)
+        except Exception as error:
+            # Le run n'est plus `halted` : sans worker il resterait en file. Il passe en échec, comme un envoi refusé.
+            self._release_process_slot(run_id)
+            repository.mark_submission_failed(self.db_path, run_id, error=f"Pool submission failed ({type(error).__name__})")
+            self._record_history_transition(run_id, "failed", "Soumission de l'exécution refusée", system=True)
+            raise PoolSubmissionError(run_id) from error
+        self._futures[run_id] = future
+
+        def _cleanup(fut: Future[Any], *, _rid: str = run_id) -> None:
+            if self._futures.get(_rid) is fut:
+                self._futures.pop(_rid, None)
+
+        future.add_done_callback(_cleanup)
+        return SubmittedExecution(run_id, params.control_id, params.version, repository.STATUS_QUEUED)
+
     # -- calcul dans des processus séparés ---------------------------------
     def _process_pool(self) -> ProcessPoolExecutor:
         with self._process_lock:
@@ -827,7 +893,8 @@ class ExecutionRunner:
             halted = self._enrichment_phase(sources, run_id, control_date, started, phases)
             if halted is not None:
                 return halted
-            self._deferred_capture(params, run_id, control_date)
+            # Run repris : sa durée et ses durées par nœud comptent aussi l'enrichissement fait avant l'arrêt.
+            started -= self._deferred_capture(params, run_id, control_date, phases)
             manifest = self._worker_manifest(params, run_id)
             if manifest is not None:
                 params, sources = load_captured_execution(manifest)
@@ -994,16 +1061,21 @@ class ExecutionRunner:
         logger.info("exécution {} arrêtée à l'enrichissement : {}", run_id, result["status_counts"])
         return final
 
-    def _deferred_capture(self, params: ControlParams, run_id: str, control_date: str | None) -> None:
+    def _deferred_capture(self, params: ControlParams, run_id: str, control_date: str | None, phases: _PhaseClock) -> float:
         """Run fusionné dont l'enrichissement est passé (ou repris) : archive la synthèse et ouvre la catégorisation.
 
         Sans effet pour un run non fusionné ou déjà capturé. Ensuite le corps d'exécution est celui de toute
         catégorisation : il relit le manifeste enregistré ici ; ses étapes vont sous la clé `categorization`.
+        Rend la durée déjà passée avant ce worker (enrichissement d'un run repris), 0 sinon.
         """
         execution = repository.get_execution(self.db_path, run_id)
         fusion = fused_run.state(execution)
         if execution is None or fusion is None or fusion.get("phase") != fused_run.PHASE_ENRICHMENT:
-            return
+            return 0.0
+        earlier = 0.0
+        if fusion.get("accepted"):
+            phases.restore(execution.get("node_durations") or {})
+            earlier = float((execution["transform_metrics"].get(fused_run.PHASE_ENRICHMENT) or {}).get("duration_s") or 0.0)
         fused_run.capture_categorization(
             self.db_path,
             params,
@@ -1017,10 +1089,11 @@ class ExecutionRunner:
         reporter.plan(fused_run.STEPS)
         reporter.start(fused_run.PHASE_CATEGORIZATION)
         reporter.scope(fused_run.PHASE_CATEGORIZATION)
+        return earlier
 
-    def _acquire_fused_audit_slot(self, plan: fused_run.FusedPlan | None) -> bool:
-        """Prend la capacité d'audit d'un run fusionné dès son lancement (isolation `process`)."""
-        limit = fused_run.audit_concurrency(plan) if plan is not None else None
+    def _acquire_fused_audit_slot(self, params: ControlParams, own_sources: Any) -> bool:
+        """Prend la capacité d'audit d'un run fusionné dès son lancement ou sa reprise (isolation `process`)."""
+        limit = fused_run.audit_concurrency(params, own_sources)
         if limit is None:
             return False
         self._audit_slots.acquire(limit)

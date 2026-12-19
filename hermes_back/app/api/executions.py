@@ -73,6 +73,8 @@ from app.core.database import get_connection
 from app.core.scope import Scope, ensure_in_scope, get_scope, get_user_responsible_controls
 from app.core.utils_io import PathOutsideScopeError, confine, now_iso, validate_identifier
 from app.domain.audit_queries import AuditIncompleteError, AuditQueryError, AuditQueryInputError, AuditQueryIntegrityError, LineSearch
+from app.main_pipeline_control.orchestrator import fused_run
+from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError
 from app.main_pipeline_control.step4_action.postprocess import rows_view
 from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
     PERIMETER_WRITE_ERRORS,
@@ -135,6 +137,49 @@ def rerun_execution(
         if user.get("role") != "admin" and admin_settings.is_control_disabled(found["control_id"], ctx.controls_root.parent):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {found['control_id']!r}")
     return submit(run_id, payload, ctx, user)
+
+
+@router.post(
+    "/{run_id}/continue",
+    response_model=ExecutionAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={404: {"description": "Run introuvable"}, 409: {"description": "Run non arrêté, déjà repris, ou synthèse modifiée"}},
+)
+def continue_execution(
+    run_id: str,
+    ctx: Context,
+    user: Annotated[dict, Depends(get_current_user)],
+    scope: Scope = Depends(get_scope),
+) -> ExecutionAccepted:
+    """Reprend un run arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
+
+    Même run, une seule fois : la décision et son auteur sont tracés (`fusion.accepted`, événement
+    `enrichment_gaps_accepted`). 409 si le run n'est pas arrêté ou si la synthèse a changé depuis l'arrêt.
+    Route synchrone : FastAPI l'exécute hors de la boucle d'événements.
+    """
+    from app.api.reruns import launcher_name
+
+    found = repository.get_execution(ctx.db_path, run_id)
+    ensure_in_scope(found, scope, ctx.controls_root)
+    assert found is not None
+    # Comme la relance : seul l'administrateur agit sur un contrôle désactivé.
+    if user.get("role") != "admin" and admin_settings.is_control_disabled(found["control_id"], ctx.controls_root.parent):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {found['control_id']!r}")
+    try:
+        author = user.get("sub") or user.get("email")
+        submitted = ctx.runner.resume(
+            run_id,
+            author_id=author.strip().lower() if isinstance(author, str) and author.strip() else None,
+            launched_by=launcher_name(user),
+        )
+    except fused_run.FusedRunError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except PoolSubmissionError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "POOL_SUBMISSION_FAILED", "message": str(error), "run_id": error.run_id},
+        ) from error
+    return ExecutionAccepted(**vars(submitted))
 
 
 @router.get("", response_model=list[ExecutionSummary], status_code=status.HTTP_200_OK)
@@ -278,7 +323,8 @@ def _public_execution(found: dict[str, Any]) -> dict[str, Any]:
     public = dict(found)
     public["audit_available"] = audit_available(found)
     if isinstance(found.get("transform_metrics"), dict):
-        public["transform_metrics"] = dict(found["transform_metrics"])
+        # Run fusionné : ni chemin de fichier ni données de lancement dans les blocs `fusion` et `enrichment`.
+        public["transform_metrics"] = fused_run.public_metrics(found["transform_metrics"])
         manifest = found["transform_metrics"].get("execution_manifest")
         if manifest is not None:
             public["transform_metrics"]["execution_manifest"] = _public_execution_manifest(manifest)

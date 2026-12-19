@@ -9,14 +9,14 @@ Ce module porte la logique ; `runner.py` et les routes ne font que l'appeler.
 """
 
 import shutil
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from app.core import control_store, repository
 from app.core.utils_hash import sha256_file
-from app.core.utils_io import confine
+from app.core.utils_io import confine, now_iso
 from app.main_pipeline_control.graph.builder import InvalidDefinitionError, validate_static
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
@@ -200,14 +200,15 @@ def launch_state(
     }
 
 
-def audit_concurrency(plan: FusedPlan) -> int | None:
+def audit_concurrency(params: ControlParams, own_sources: Iterable[str]) -> int | None:
     """Nombre de runs audités admis à la fois si la catégorisation de ce run sera auditée, sinon None.
 
-    Même décision que la capture (`capture_audit_settings` sur les entrées de la phase 2), prise dès le lancement :
-    en isolation `process`, la capacité d'audit se compte dans le serveur, avant que le manifeste existe.
+    Même décision que la capture (`capture_audit_settings` sur les entrées de la phase 2), prise dès le lancement
+    ou la reprise : en isolation `process`, la capacité d'audit se compte dans le serveur, avant que le manifeste
+    existe.
     """
-    names = (SYNTHESIS_SOURCE, *plan.own_sources)
-    settings = capture_audit_settings(plan.params.control_id, plan.params.version, names, load_audit_settings())
+    names = (SYNTHESIS_SOURCE, *own_sources)
+    settings = capture_audit_settings(params.control_id, params.version, names, load_audit_settings())
     if not settings["enabled"]:
         return None
     return AuditResourceLimits(**settings["resource_limits"]).concurrent_runs
@@ -273,6 +274,23 @@ def _unchanged(path: Path, sha256: str, what: str) -> None:
         raise FusedRunError(f"{what} a changé depuis son enregistrement : la catégorisation ne peut pas partir dessus.")
 
 
+def _phase_two_inputs(execution: Mapping[str, Any], untracked_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Entrées de la catégorisation d'un run fusionné, vérifiées : (chemins, noms d'origine) par source."""
+    fusion = state(execution)
+    result = (execution.get("transform_metrics") or {}).get(PHASE_ENRICHMENT)
+    if fusion is None or not result:
+        raise FusedRunError("Ce run n'a pas de résultat d'enrichissement.")
+    synthesis = confine(untracked_dir, "runs", result["control_id"], str(execution["run_id"]), SYNTHESIS_FILE)
+    _unchanged(synthesis, result["synthesis_sha256"], "La synthèse de l'enrichissement")
+    sources = {SYNTHESIS_SOURCE: str(synthesis)}
+    references = {SYNTHESIS_SOURCE: SYNTHESIS_FILE}
+    for name, entry in (fusion.get("frozen_sources") or {}).items():
+        _unchanged(Path(entry["path"]), entry["sha256"], f"La source figée {name}")
+        sources[name] = entry["path"]
+        references[name] = entry["original_reference"]
+    return sources, references
+
+
 def capture_categorization(
     db_path: Path,
     params: ControlParams,
@@ -289,19 +307,10 @@ def capture_categorization(
     à `categorization` : la suite du run est celle d'une catégorisation lancée avec ces entrées. Rend les
     paramètres et les sources archivées.
     """
-    fusion = state(execution)
-    result = (execution.get("transform_metrics") or {}).get(PHASE_ENRICHMENT)
-    if fusion is None or not result:
-        raise FusedRunError("Capture impossible : ce run n'a pas de résultat d'enrichissement.")
+    sources, references = _phase_two_inputs(execution, untracked_dir)
+    fusion = state(execution) or {}
+    result = execution["transform_metrics"][PHASE_ENRICHMENT]
     run_id = str(execution["run_id"])
-    synthesis = confine(untracked_dir, "runs", result["control_id"], run_id, SYNTHESIS_FILE)
-    _unchanged(synthesis, result["synthesis_sha256"], "La synthèse de l'enrichissement")
-    sources = {SYNTHESIS_SOURCE: str(synthesis)}
-    references = {SYNTHESIS_SOURCE: SYNTHESIS_FILE}
-    for name, entry in (fusion.get("frozen_sources") or {}).items():
-        _unchanged(Path(entry["path"]), entry["sha256"], f"La source figée {name}")
-        sources[name] = entry["path"]
-        references[name] = entry["original_reference"]
     prepared = params.model_copy(deep=True)
     prepared.data_ingestion.sources[SYNTHESIS_SOURCE] = prepared.data_ingestion.sources[SYNTHESIS_SOURCE].model_copy(update=SYNTHESIS_READ)
     capture = capture_execution_inputs(
@@ -324,6 +333,35 @@ def capture_categorization(
         discard_execution_capture(capture)
         raise
     return prepared, capture.sources
+
+
+# --- reprise -----------------------------------------------------------------------------------------------------------
+
+
+def resume_inputs(execution: Mapping[str, Any] | None, untracked_dir: Path) -> tuple[ControlParams, dict[str, str]]:
+    """Ce qu'il faut pour reprendre un run arrêté : les paramètres préparés à son lancement et ses sources.
+
+    Refuse (`FusedRunError`, le run reste `halted`) si le run n'est pas un run fusionné arrêté, ou si la synthèse
+    ou une source figée n'a plus l'empreinte enregistrée. Les paramètres sont ceux du lancement : un nouveau champion
+    du contrôle ou de son enrichissement n'y change rien.
+    """
+    fusion = state(execution)
+    if execution is None or fusion is None or execution.get("status") != repository.STATUS_HALTED:
+        raise FusedRunError("Seul un run arrêté à l'enrichissement peut être repris.")
+    _phase_two_inputs(execution, untracked_dir)
+    try:
+        params = ControlParams.model_validate((fusion.get("launch") or {})["run_params"])
+    except (KeyError, ValueError) as error:
+        raise FusedRunError(f"Paramètres de lancement illisibles pour ce run arrêté ({type(error).__name__}).") from None
+    if params.control_id != execution.get("control_id") or params.version != execution.get("control_version"):
+        raise FusedRunError("Les paramètres de lancement ne correspondent pas à ce run arrêté.")
+    return params, dict(execution.get("sources") or {})
+
+
+def acceptance(execution: Mapping[str, Any], *, author_id: str | None, launched_by: str | None) -> dict[str, Any]:
+    """Bloc `fusion.accepted` : qui a décidé de continuer malgré les KO de cohérence, quand, et combien de KO."""
+    counts = ((execution.get("transform_metrics") or {}).get(PHASE_ENRICHMENT) or {}).get("status_counts") or {}
+    return {"by": author_id, "by_name": launched_by, "at": now_iso(), "ko": int(counts.get("ko") or 0)}
 
 
 # --- ce que l'API montre -----------------------------------------------------------------------------------------------

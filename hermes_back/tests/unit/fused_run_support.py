@@ -135,6 +135,17 @@ def launch(workspace: dict[str, Path], *, sources: dict[str, str] | None = None,
     return execution
 
 
+def resume(workspace: dict[str, Path], run_id: str, *, author_id: str | None = "sub:u1", launched_by: str | None = "Ada") -> dict[str, Any]:
+    """Reprend un run arrêté (nouveau serveur : autre `ExecutionRunner`) et rend sa ligne d'exécution à la fin."""
+    runner = ExecutionRunner(db_path=workspace["db"], controls_root=workspace["controls"], isolation="thread")
+    try:
+        runner.resume(run_id, author_id=author_id, launched_by=launched_by)
+        runner.wait(run_id, timeout=120)
+    finally:
+        runner.shutdown(wait=True)
+    return repository.get_execution(workspace["db"], run_id) or {}
+
+
 def steps(workspace: dict[str, Path], run_id: str) -> dict[str, str]:
     return {step["step_key"]: step["status"] for step in repository.list_steps(workspace["db"], run_id)}
 
