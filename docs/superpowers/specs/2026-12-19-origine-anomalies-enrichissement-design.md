@@ -61,6 +61,18 @@ Trois constats faits en lisant, que cette conception ne change pas :
   pas `Missing`) : seul le contrôle de section la voit ;
 - la synthèse ne garde pas les sections « NT » : dans la synthèse, un écart de section est toujours un `Missing`.
 
+### Ce que confirme la définition réelle (`od_data_generation` v002, photos du 2026-12-19)
+
+- Les règles y portent des noms français, toutes au statut `ko` : `pci_manquant`, `type_entree_manquant`,
+  `departement_manquant`, `bu_manquante`, `description_application_manquante`, plus une première règle que les
+  photos ne montrent pas (lignes 117 à 127).
+- `pci_manquant` teste trois colonnes à la fois : `PCI_Classification`, `Is_PCI_Excluded` et `Account_Typology`
+  (`ne STANDARD`). Un seul nom de contrôle recouvre donc des causes très différentes : c'est le cas d'usage.
+- Les référentiels sont des classeurs Excel (`mode: xlsx`, une feuille par source), les écritures un CSV. Une valeur
+  « écrite autrement » entre les deux (zéros de tête, `.0`) est donc un cas réaliste.
+- Chaque source a une `instruction` qui dit de quel export il s'agit (« Export français eMatch de la liste des
+  comptes… ») : un texte utile à montrer plus tard à côté du nom de la source.
+
 ## 4. Approches considérées
 
 **A. Diagnostic en fin de traitement OD (retenue).** Une fonction pure relit, pour les écritures en anomalie, les

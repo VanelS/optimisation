@@ -1080,49 +1080,31 @@ PO les a validés. Ne les écris pas de toi-même.
 "enrichment": {"control_id": "od_data_generation", "version": null}
 ```
 
-2. Dans la définition champion de `od_data_generation` (nouvelle version), bloc `process_control.rules`. Le statut
-   décide : `ko` arrête le run, `pending` le laisse passer et reste visible dans le tableau.
+2. Dans `od_data_generation` : rien à ajouter pour un premier essai. Ta définition v002 porte déjà les contrôles
+   (`pci_manquant`, `type_entree_manquant`, `departement_manquant`, `bu_manquante`,
+   `description_application_manquante`, et la première règle), tous au statut `ko`. Ce sont eux qui arrêtent le
+   run fusionné : `ko` arrête, `pending` laisserait passer en restant visible dans le tableau.
 
-   Proposition de départ : **bloque** ce qui rend l'enrichissement incomplet (une recherche qui n'a rien trouvé,
-   valeur `Missing`) ; **ne bloque pas** ce qui est un constat métier sur une écriture correctement enrichie.
+   Trois points à trancher avec le PO, parce qu'ils changent ce qui arrête un run :
+   - `pci_manquant` teste aussi `Account_Typology ne STANDARD`. Cette condition mélange deux cas : la typologie
+     inconnue (`Missing`, un trou de données) et la typologie connue mais non standard (un constat : le compte
+     existe). Pour n'arrêter le run que sur le trou, remplacer dans `pci_manquant` la condition par
+     `Account_Typology eq Missing`, et ajouter juste après une règle de constat :
 
 ```json
-"rules": [
-  {"name": "section_missing", "status": "ko", "enabled": true,
-   "all_of": [{"column": "Section_T_NT", "op": "eq", "value": "Missing"}]},
-  {"name": "pci_missing", "status": "ko", "enabled": true,
-   "any_of": [{"column": "PCI_Classification", "op": "eq", "value": "Missing"},
-              {"column": "Is_PCI_Excluded", "op": "eq", "value": "Missing"}]},
-  {"name": "entry_type_missing", "status": "ko", "enabled": true,
-   "all_of": [{"column": "Entry_Type", "op": "eq", "value": "Missing"}]},
-  {"name": "bu_missing", "status": "ko", "enabled": true,
-   "all_of": [{"column": "BU3_BU5_ShortName", "op": "eq", "value": "Missing"}]},
-  {"name": "app_description_missing", "status": "ko", "enabled": true,
-   "all_of": [{"column": "Management_Application_Description", "op": "eq", "value": "Missing"}]},
-  {"name": "department_missing", "status": "ko", "enabled": true,
-   "all_of": [{"column": "Department", "op": "eq", "value": "Missing"}]},
-
-  {"name": "section_not_treated", "status": "pending", "enabled": true,
-   "all_of": [{"column": "Section_T_NT", "op": "eq", "value": "NT"}]},
-  {"name": "account_typology_not_standard", "status": "pending", "enabled": true,
-   "all_of": [{"column": "Account_Typology", "op": "ne", "value": "STANDARD"}]},
-  {"name": "operator_is_validator", "status": "pending", "enabled": true,
-   "any_of": [{"column": "Validator_ID", "op": "col_eq", "other_column": "Operator_ID"},
-              {"column": "Validator_ID", "op": "is_null"}]}
-]
+{"name": "typologie_compte_non_standard", "status": "pending",
+ "any_of": [{"column": "Account_Typology", "op": "ne", "value": "STANDARD"}]}
 ```
 
-   Ce sont les sept contrôles que le traitement OD fait déjà (`od_data_generation.py`, `_controls`), coupés en deux.
-   Trois points à trancher avec le PO, parce qu'ils changent ce qui arrête un run :
-   - `department_missing` bloque : le département d'une écriture manuelle vient de `mapping_user_department`, une
-     source obligatoire. (Une première version de cette proposition le disait non bloquant « à cause des annuaires
-     facultatifs » : c'était faux, les annuaires ne donnent que le nom de l'opérateur.) ;
-   - `section_not_treated` (section connue mais « NT ») et la typologie de compte non standard sont proposées en
-     constat, pas en blocage. La synthèse ne garde d'ailleurs pas les sections « NT » : cette règle ne trouvera
-     rien, elle peut être retirée ;
-   - le contrôle des quatre yeux (`operator_is_validator`) est proposé en constat.
-   Vérifie aussi, sur un vrai fichier, les valeurs exactes des colonnes (`Missing`, `T` / `NT`, `STANDARD`) avant de
-   poser les règles : je les ai lues dans le code, pas dans une sortie réelle.
+   - `departement_manquant` doit rester bloquant : le département d'une écriture manuelle vient de
+     `mapping_user_department`, une source obligatoire. (Une première version de cette note le disait non
+     bloquant « à cause des annuaires facultatifs » : c'était faux, les annuaires ne donnent que le nom de
+     l'opérateur.) ;
+   - la synthèse ne garde pas les sections « NT » : une règle qui teste `Section_T_NT` n'y trouve que des
+     `Missing`.
+
+   `Missing` et `STANDARD`, lus dans le code, sont bien les valeurs que ta v002 teste. Je n'ai pas vu sa première
+   règle (lignes 117 à 127), donc pas vérifié ce qu'elle teste sur la section.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 
