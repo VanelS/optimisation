@@ -14,12 +14,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.core import control_store
+from app.core import control_store, repository
 from app.core.utils_hash import sha256_file
+from app.core.utils_io import confine
 from app.main_pipeline_control.graph.builder import InvalidDefinitionError, validate_static
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
+from app.services.audit_settings import AuditResourceLimits, capture_audit_settings, load_audit_settings
 from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION_CONTROL_ID
+from app.services.execution_manifest import capture_execution_inputs, discard_execution_capture
 
 #: Source que l'enrichissement fournit au contrôle, fichier qu'il écrit (`nodes._write_od_outputs`) et lecture de ce
 #: fichier : celle du dépôt manuel de la synthèse.
@@ -197,6 +200,19 @@ def launch_state(
     }
 
 
+def audit_concurrency(plan: FusedPlan) -> int | None:
+    """Nombre de runs audités admis à la fois si la catégorisation de ce run sera auditée, sinon None.
+
+    Même décision que la capture (`capture_audit_settings` sur les entrées de la phase 2), prise dès le lancement :
+    en isolation `process`, la capacité d'audit se compte dans le serveur, avant que le manifeste existe.
+    """
+    names = (SYNTHESIS_SOURCE, *plan.own_sources)
+    settings = capture_audit_settings(plan.params.control_id, plan.params.version, names, load_audit_settings())
+    if not settings["enabled"]:
+        return None
+    return AuditResourceLimits(**settings["resource_limits"]).concurrent_runs
+
+
 # --- phase 1 -----------------------------------------------------------------------------------------------------------
 
 
@@ -247,6 +263,67 @@ def enrichment_result(final: ControlState, enrichment: ControlParams, run_dir: P
 def blocked(result: Mapping[str, Any]) -> bool:
     """La porte : l'enrichissement a des KO de cohérence. Les statuts `pending` ne bloquent pas."""
     return int((result.get("status_counts") or {}).get("ko") or 0) > 0
+
+
+# --- phase 2 -----------------------------------------------------------------------------------------------------------
+
+
+def _unchanged(path: Path, sha256: str, what: str) -> None:
+    if not path.is_file() or sha256_file(path) != sha256:
+        raise FusedRunError(f"{what} a changé depuis son enregistrement : la catégorisation ne peut pas partir dessus.")
+
+
+def capture_categorization(
+    db_path: Path,
+    params: ControlParams,
+    definition_path: Path,
+    execution: Mapping[str, Any],
+    *,
+    untracked_dir: Path,
+    control_date: str | None,
+) -> tuple[ControlParams, dict[str, str]]:
+    """Capture différée : archive la synthèse écrite par l'enrichissement et les sources figées au lancement.
+
+    Les octets archivés sont ceux de la phase 1 (empreinte vérifiée avant et après la copie) ; la synthèse est lue
+    comme un dépôt manuel (`SYNTHESIS_READ`). Le manifeste est enregistré sur la ligne d'exécution et la phase passe
+    à `categorization` : la suite du run est celle d'une catégorisation lancée avec ces entrées. Rend les
+    paramètres et les sources archivées.
+    """
+    fusion = state(execution)
+    result = (execution.get("transform_metrics") or {}).get(PHASE_ENRICHMENT)
+    if fusion is None or not result:
+        raise FusedRunError("Capture impossible : ce run n'a pas de résultat d'enrichissement.")
+    run_id = str(execution["run_id"])
+    synthesis = confine(untracked_dir, "runs", result["control_id"], run_id, SYNTHESIS_FILE)
+    _unchanged(synthesis, result["synthesis_sha256"], "La synthèse de l'enrichissement")
+    sources = {SYNTHESIS_SOURCE: str(synthesis)}
+    references = {SYNTHESIS_SOURCE: SYNTHESIS_FILE}
+    for name, entry in (fusion.get("frozen_sources") or {}).items():
+        _unchanged(Path(entry["path"]), entry["sha256"], f"La source figée {name}")
+        sources[name] = entry["path"]
+        references[name] = entry["original_reference"]
+    prepared = params.model_copy(deep=True)
+    prepared.data_ingestion.sources[SYNTHESIS_SOURCE] = prepared.data_ingestion.sources[SYNTHESIS_SOURCE].model_copy(update=SYNTHESIS_READ)
+    capture = capture_execution_inputs(
+        prepared,
+        sources,
+        run_id=run_id,
+        archive_root=untracked_dir / "execution_captures",
+        definition_path=definition_path,
+        parent_run_id=execution.get("parent_run_id"),
+        deviations=(fusion.get("launch") or {}).get("deviations"),
+        control_date=control_date,
+        original_references=references,
+    )
+    try:
+        if capture.manifest["inputs"][SYNTHESIS_SOURCE]["sha256"] != result["synthesis_sha256"]:
+            raise FusedRunError("La synthèse de l'enrichissement a changé pendant son archivage.")
+        repository.set_execution_manifest(db_path, run_id, manifest=capture.manifest)
+        repository.set_run_metrics(db_path, run_id, {"fusion": {"phase": PHASE_CATEGORIZATION}})
+    except BaseException:
+        discard_execution_capture(capture)
+        raise
+    return prepared, capture.sources
 
 
 # --- ce que l'API montre -----------------------------------------------------------------------------------------------

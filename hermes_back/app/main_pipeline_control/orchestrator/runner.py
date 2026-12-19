@@ -440,10 +440,11 @@ class ExecutionRunner:
         except Exception as error:  # noqa: BLE001
             logger.warning("[submit] ⚠️ set_rules_snapshot a échoué (non bloquant) : {}", error)
         run_sources = capture.sources if capture else confined
-        if self.isolation == "process" and capture is not None:
+        if self.isolation == "process" and (capture is not None or fused is not None):
             # The audit capacity is shared by every run: it is counted here, not in the worker process.
+            # A fused run has no capture yet: the same decision is taken from its plan.
             try:
-                if self._acquire_audit_slot(capture.manifest):
+                if self._acquire_audit_slot(capture.manifest) if capture is not None else self._acquire_fused_audit_slot(fused):
                     self._process_slots.add(identifier)
             except (AuditCapacityError, AuditSettingsError) as error:
                 self._record_failure(identifier, error, 0.0)
@@ -826,6 +827,7 @@ class ExecutionRunner:
             halted = self._enrichment_phase(sources, run_id, control_date, started, phases)
             if halted is not None:
                 return halted
+            self._deferred_capture(params, run_id, control_date)
             manifest = self._worker_manifest(params, run_id)
             if manifest is not None:
                 params, sources = load_captured_execution(manifest)
@@ -991,6 +993,38 @@ class ExecutionRunner:
         self._record_history_transition(run_id, "halted", "Exécution arrêtée : enrichissement incomplet", system=True)
         logger.info("exécution {} arrêtée à l'enrichissement : {}", run_id, result["status_counts"])
         return final
+
+    def _deferred_capture(self, params: ControlParams, run_id: str, control_date: str | None) -> None:
+        """Run fusionné dont l'enrichissement est passé (ou repris) : archive la synthèse et ouvre la catégorisation.
+
+        Sans effet pour un run non fusionné ou déjà capturé. Ensuite le corps d'exécution est celui de toute
+        catégorisation : il relit le manifeste enregistré ici ; ses étapes vont sous la clé `categorization`.
+        """
+        execution = repository.get_execution(self.db_path, run_id)
+        fusion = fused_run.state(execution)
+        if execution is None or fusion is None or fusion.get("phase") != fused_run.PHASE_ENRICHMENT:
+            return
+        fused_run.capture_categorization(
+            self.db_path,
+            params,
+            Path(fusion["launch"]["definition_path"]),
+            execution,
+            untracked_dir=config.get_untracked_dir(),
+            control_date=control_date,
+        )
+        reporter = progress.current()
+        reporter.scope(None)
+        reporter.plan(fused_run.STEPS)
+        reporter.start(fused_run.PHASE_CATEGORIZATION)
+        reporter.scope(fused_run.PHASE_CATEGORIZATION)
+
+    def _acquire_fused_audit_slot(self, plan: fused_run.FusedPlan | None) -> bool:
+        """Prend la capacité d'audit d'un run fusionné dès son lancement (isolation `process`)."""
+        limit = fused_run.audit_concurrency(plan) if plan is not None else None
+        if limit is None:
+            return False
+        self._audit_slots.acquire(limit)
+        return True
 
     def _on_node(self, run_id: str, done: str, following: str | None, state: ControlState) -> None:
         """Met à jour le nœud courant et stocke les chemins d'artefacts pour l'audit."""

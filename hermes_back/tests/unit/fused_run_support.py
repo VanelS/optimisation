@@ -20,6 +20,8 @@ OD = "od_data_generation"
 #: Enrichissement de test : recopie la source et rend les deux artefacts que l'action OD écrit en CSV.
 ENRICH = "fused_test.enrich@v1"
 ENTRIES = "Key;Department;PCI_Classification;Amount\nK1;FDI;Missing;10\nK2;FDI;Classified;20\nK3;OPS;Classified;30\n"
+#: Les mêmes écritures sans anomalie de cohérence : le run fusionné va jusqu'à la catégorisation.
+CLEAN_ENTRIES = ENTRIES.replace("Missing", "Classified")
 Q1 = "Key;Macro_Category\nK1;Fees\n"
 
 if ENRICH not in registry._REGISTRY:
@@ -67,7 +69,12 @@ def categorization_definition(
         "data_transformation": {
             "engine": "python",
             "transform_ref": transform_ref,
-            "params": {"rules_source": "inline", "categorization_rules": []},
+            "params": {
+                "rules_source": "inline",
+                "categorization_rules": [],
+                "enable_ai_fallback": False,
+                "enable_ai_submacro_completion": False,
+            },
         },
         "process_control": {},
     }
@@ -82,7 +89,9 @@ def save_controls(controls_root: Path, **definitions: dict[str, Any]) -> None:
         control_store.save_version(controls_root, definition["control_id"], definition)
 
 
-def make_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **definitions: dict[str, Any]) -> dict[str, Path]:
+def make_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, entries: str = ENTRIES, **definitions: dict[str, Any]
+) -> dict[str, Path]:
     """Dossier de données, base, contrôles et fichiers d'entrée d'un run fusionné de test."""
     untracked = tmp_path / "untracked"
     monkeypatch.setenv("UNTRACKED_DIR", str(untracked))
@@ -96,7 +105,7 @@ def make_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **definition
     run_migrations(db_path)
     inputs = tmp_path / "inputs"
     inputs.mkdir()
-    (inputs / "entries.csv").write_text(ENTRIES, encoding="utf-8")
+    (inputs / "entries.csv").write_text(entries, encoding="utf-8")
     (inputs / "q1.csv").write_text(Q1, encoding="utf-8")
     return {"db": db_path, "controls": controls, "inputs": inputs, "untracked": untracked}
 
@@ -105,10 +114,14 @@ FUSED_SOURCES = {"entries_od": "entries.csv", "synthese_od_q1": "q1.csv"}
 
 
 def launch(workspace: dict[str, Path], *, sources: dict[str, str] | None = None, run: bool = True, **options: Any) -> dict[str, Any]:
-    """Lance le contrôle fusionné et rend sa ligne d'exécution. `run=False` : le worker ne s'exécute pas (ligne `queued`)."""
+    """Lance le contrôle fusionné et rend sa ligne d'exécution.
+
+    `run=False` : le worker ne s'exécute pas (ligne `queued`) ; ses arguments sont rendus sous la clé `_worker_args`.
+    """
     runner = ExecutionRunner(db_path=workspace["db"], controls_root=workspace["controls"], isolation="thread")
+    worker_args: list[tuple[Any, ...]] = []
     if not run:
-        runner._run = lambda *args, **kwargs: None  # type: ignore[method-assign]
+        runner._run = lambda *args, **kwargs: worker_args.append(args)  # type: ignore[method-assign]
     try:
         submitted = runner.submit(
             CATEGORIZATION, dict(FUSED_SOURCES if sources is None else sources), inputs_root=workspace["inputs"], **options
@@ -116,7 +129,10 @@ def launch(workspace: dict[str, Path], *, sources: dict[str, str] | None = None,
         runner.wait(submitted.run_id, timeout=120)
     finally:
         runner.shutdown(wait=True)
-    return repository.get_execution(workspace["db"], submitted.run_id) or {}
+    execution = repository.get_execution(workspace["db"], submitted.run_id) or {}
+    if worker_args:
+        execution["_worker_args"] = worker_args[0]
+    return execution
 
 
 def steps(workspace: dict[str, Path], run_id: str) -> dict[str, str]:
