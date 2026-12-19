@@ -94,7 +94,7 @@
           </div>
         } @else if (topRules().length) {
           <h3 class="halt-rules">{{ 'EXECUTIONS.FUSED.HALT_RULES' | translate }}</h3>
-          <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES' }" />
+          <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
         }
       </hermes-halt-card>
     }
@@ -245,20 +245,24 @@
       </ng-template>
     </section>
 
-    <!-- Rules with KO, worst first: the synthesis of the Rules card, and the coherence checks of a halted run. -->
-    <ng-template #topRulesList let-label="label">
+    <!-- Rules with KO, worst first: the synthesis of the Rules card, and the coherence checks of a halted run (without
+         the share of KO: a few percent on every check, it says nothing there that the count does not). -->
+    <ng-template #topRulesList let-label="label" let-meter="meter">
       <ul class="top-rules" id="rules-body" [attr.aria-label]="label | translate">
         @for (r of topRules(); track r.rule_name) {
           <li>
             <button
               type="button"
               class="top-rule"
+              [class.no-meter]="meter === false"
               [attr.title]="'EXECUTIONS.DETAIL.RULE_ROWS' | translate: { rule: r.rule_name }"
               (click)="showRule(r.rule_name)"
             >
-              <span class="mono truncate">{{ r.rule_name }}</span>
-              <span class="meter" aria-hidden="true"><span [style.width.%]="r.pct_ko"></span></span>
-              <span class="small mono muted">{{ r.pct_ko }}%</span>
+              <span class="mono truncate name">{{ r.rule_name }}</span>
+              @if (meter !== false) {
+                <span class="meter" aria-hidden="true"><span [style.width.%]="r.pct_ko"></span></span>
+                <span class="small mono muted">{{ r.pct_ko }}%</span>
+              }
               <span class="chip chip-ko">{{ r.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
               <hermes-icon name="chevron-right" [size]="14" />
             </button>

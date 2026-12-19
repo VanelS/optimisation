@@ -41,9 +41,10 @@ export interface AnomalyOrigin {
 }
 
 export interface OriginText {
-  title: string;
+  /** What to do, in which file: the one line shown for the cause. */
+  line: string;
+  /** Why: the lookup that found nothing, or the rule of the processing. */
   operation: string;
-  action: string;
   /** What to know about the column when its value is not read as such in the entries; null otherwise. */
   note: string | null;
   params: Record<string, string>;
@@ -133,16 +134,22 @@ export function ruleOrigins(exec: Exec, columns: string[] | null | undefined): A
     .sort((a, b) => b.rows - a.rows);
 }
 
-/** Translation keys of the three sentences of a cause (what, how it was looked up, what to do), and their parameters. */
+/** Translation keys of the two sentences of a cause (what to do in which file, and why), and their parameters. */
 export function originText(origin: AnomalyOrigin): OriginText {
   const rule = origin.rule && PROCESSING_RULES.has(origin.rule) ? origin.rule : 'other';
   const cause =
     origin.code === 'processing_rule' ? `PROCESSING_RULE.${rule.toUpperCase()}` : (CAUSES.has(origin.code) ? origin.code : 'unexplained').toUpperCase();
   return {
-    title: `${KEYS}.${cause}.TITLE`,
+    line: `${KEYS}.${cause}.LINE`,
     operation: `${KEYS}.${cause}.OPERATION`,
-    action: `${KEYS}.${cause}.ACTION`,
     note: NOTED_COLUMNS.has(origin.column) ? `${KEYS}.NOTE.${origin.column.toUpperCase()}` : null,
-    params: { source: origin.source, sourceColumn: origin.sourceColumn ?? '', keyColumn: origin.keyColumn ?? '', column: origin.column },
+    params: {
+      source: origin.source,
+      // The file the business opens; the source's name when the run kept none.
+      file: origin.file ?? origin.source,
+      sourceColumn: origin.sourceColumn ?? '',
+      keyColumn: origin.keyColumn ?? '',
+      column: origin.column,
+    },
   };
 }

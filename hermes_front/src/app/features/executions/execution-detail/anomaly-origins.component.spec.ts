@@ -7,21 +7,21 @@ const TEXTS = {
   EXECUTIONS: {
     ORIGINS: {
       HEADING: 'D’où viennent ces anomalies',
-      ROWS: 'Écritures concernées : {{count}}',
-      FILE: 'fichier déposé : {{file}}',
+      ROWS: '{{count}} écritures',
+      ROW: '{{count}} écriture',
+      WHY: 'Pourquoi :',
       FOUND: 'trouvé : {{found}}',
       VALUE_ROWS: '{{value}} : {{count}} écritures',
       MORE: 'et {{count}} autres valeurs',
       MORE_FILE: 'Voir toutes les valeurs (CSV)',
-      OWNER: { BUSINESS: 'À corriger dans vos fichiers', TEAM: 'Pour l’équipe Hermès', CHECK: 'Constat à vérifier' },
+      OWNER: { TEAM: 'Équipe Hermès', CHECK: 'À vérifier' },
       NOTE: { SECTION_T_NT: 'La section est déduite de l’activité.' },
       KEY_ABSENT: {
-        TITLE: 'Valeurs absentes de {{source}}',
+        LINE: 'Ajoutez les valeurs manquantes à la colonne {{sourceColumn}} du fichier {{file}}',
         OPERATION: '{{keyColumn}} est cherché dans la colonne {{sourceColumn}} de {{source}}.',
-        ACTION: 'Ajoutez ces valeurs à {{source}}, puis relancez.',
       },
-      KEY_FORMAT: { TITLE: 'Valeurs écrites autrement dans {{source}}', OPERATION: 'Différence d’écriture.', ACTION: 'Signalez-le.' },
-      BUSINESS_VALUE: { TITLE: 'Valeurs à vérifier', OPERATION: 'Valeur inattendue.', ACTION: 'Vérifiez.' },
+      KEY_FORMAT: { LINE: 'Valeurs écrites autrement que dans {{file}}', OPERATION: 'Différence d’écriture.' },
+      BUSINESS_VALUE: { LINE: 'Vérifiez ces écritures', OPERATION: 'Valeur inattendue.' },
     },
   },
 };
@@ -61,20 +61,31 @@ describe('AnomalyOrigins', () => {
     await fixture.whenStable();
   }
 
-  it('says, for a cause, the file, the lookup, what to do, how many entries and which values', async () => {
+  it('gives one line per cause: what to do, in which file, for how many entries', async () => {
     await render([absent]);
 
     expect(el.querySelector('ul.origins')?.getAttribute('aria-label')).toBe('D’où viennent ces anomalies');
-    expect(texts('.origin .title')).toEqual(['Valeurs absentes de accounts']);
-    expect(texts('.origin .file')).toEqual(['fichier déposé : Comptes_2026-12.xlsx']);
-    expect(texts('.origin .operation')).toEqual(['PCI est cherché dans la colonne Code de accounts.']);
-    expect(texts('.origin .action')).toEqual(['Ajoutez ces valeurs à accounts, puis relancez.']);
-    expect(texts('.origin .rows')[0]).toContain('Écritures concernées :');
-    expect(texts('.origin .rows')[0]).toMatch(/1\s?200/);
-    expect(texts('.origin .owner')).toEqual(['À corriger dans vos fichiers']);
+    expect(texts('.origin summary .line')).toEqual(['Ajoutez les valeurs manquantes à la colonne Code du fichier Comptes_2026-12.xlsx']);
+    expect(texts('.origin summary .rows')[0]).toMatch(/^1\s?200 écritures$/);
+    // Correcting their files is the usual case: only the exceptions carry a label.
+    expect(el.querySelectorAll('.origin .owner').length).toBe(0);
+  });
+
+  it('keeps the values and the reason behind the line, closed until asked', async () => {
+    await render([absent]);
+
+    const details = el.querySelector<HTMLDetailsElement>('.origin details');
+    expect(details?.open).toBe(false);
+    expect(texts('.origin .why')).toEqual(['Pourquoi : PCI est cherché dans la colonne Code de accounts.']);
     expect(texts('.values .value').map((text) => text?.replace(/[\s\u202f\u00a0]/g, ''))).toEqual(['60512000×1000', '70611000×15']);
     // Read aloud, a value says what its number counts.
     expect(el.querySelector('.values .value')?.getAttribute('aria-label')).toMatch(/^60512000 : 1\s?000 écritures$/);
+  });
+
+  it('says one entry in the singular', async () => {
+    await render([{ ...absent, rows: 1 }]);
+
+    expect(texts('.origin summary .rows')).toEqual(['1 écriture']);
   });
 
   it('says how many values are not listed, with the file that has them all', async () => {
@@ -93,7 +104,7 @@ describe('AnomalyOrigins', () => {
     expect(el.querySelectorAll('.values .more').length).toBe(1);
   });
 
-  it('tells the business when a gap is for the team, and what the reference holds when the value is unexpected', async () => {
+  it('labels a gap for the team and a finding to check, and says what the reference holds for an unexpected value', async () => {
     const format: AnomalyOrigin = { ...absent, code: 'key_format', owner: 'team', file: null, values: [], more: 0 };
     const finding: AnomalyOrigin = {
       ...absent,
@@ -104,17 +115,17 @@ describe('AnomalyOrigins', () => {
     };
     await render([format, finding]);
 
-    expect(texts('.origin .owner')).toEqual(['Pour l’équipe Hermès', 'Constat à vérifier']);
-    expect(el.querySelectorAll('.origin')[0].querySelector('.file')).toBeNull();
+    expect(texts('.origin summary .owner')).toEqual(['Équipe Hermès', 'À vérifier']);
+    expect(texts('.origin summary .line')[0]).toBe('Valeurs écrites autrement que dans accounts');
     expect(el.querySelectorAll('.origin')[0].querySelector('.values')).toBeNull();
     expect(texts('.values .value')[0]).toContain('trouvé : TECHNIQUE');
   });
 
-  it('adds what to know about the column, once per column, and renders nothing without origins', async () => {
+  it('adds what to know about the column to the reason of each of its causes, and renders nothing without origins', async () => {
     const section = { ...absent, column: 'Section_T_NT' };
     await render([section, absent, { ...section, code: 'key_format' }]);
-    expect(texts('.origin .note')).toEqual(['La section est déduite de l’activité.']);
-    expect(el.querySelectorAll('.origin')[0].querySelector('.note')).not.toBeNull();
+    expect(texts('.origin .note')).toEqual(['La section est déduite de l’activité.', 'La section est déduite de l’activité.']);
+    expect(el.querySelectorAll('.origin')[1].querySelector('.note')).toBeNull();
 
     fixture.componentRef.setInput('origins', []);
     await fixture.whenStable();

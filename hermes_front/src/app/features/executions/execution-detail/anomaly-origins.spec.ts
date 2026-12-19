@@ -147,21 +147,24 @@ describe('originText', () => {
 
   it('gives the translation keys of a cause, with what its sentences name', () => {
     expect(originText(absent)).toEqual({
-      title: 'EXECUTIONS.ORIGINS.KEY_ABSENT.TITLE',
+      line: 'EXECUTIONS.ORIGINS.KEY_ABSENT.LINE',
       operation: 'EXECUTIONS.ORIGINS.KEY_ABSENT.OPERATION',
-      action: 'EXECUTIONS.ORIGINS.KEY_ABSENT.ACTION',
       note: null,
-      params: { source: 'accounts', sourceColumn: 'Code', keyColumn: 'PCI', column: 'PCI_Classification' },
+      params: { source: 'accounts', file: 'Comptes_2026-12.xlsx', sourceColumn: 'Code', keyColumn: 'PCI', column: 'PCI_Classification' },
     });
   });
 
+  it('names the source in the line when the run kept no file for it', () => {
+    expect(originText({ ...absent, file: null }).params['file']).toBe('accounts');
+  });
+
   it('has its own sentences for each rule of the processing', () => {
-    expect(originText(byRule).title).toBe('EXECUTIONS.ORIGINS.PROCESSING_RULE.PCI_566.TITLE');
-    expect(originText({ ...byRule, rule: 'a_rule_added_later' }).title).toBe('EXECUTIONS.ORIGINS.PROCESSING_RULE.OTHER.TITLE');
+    expect(originText(byRule).line).toBe('EXECUTIONS.ORIGINS.PROCESSING_RULE.PCI_566.LINE');
+    expect(originText({ ...byRule, rule: 'a_rule_added_later' }).line).toBe('EXECUTIONS.ORIGINS.PROCESSING_RULE.OTHER.LINE');
   });
 
   it('falls back on the unexplained sentences for a cause it does not know', () => {
-    expect(originText({ ...absent, code: 'a_cause_added_later' }).action).toBe('EXECUTIONS.ORIGINS.UNEXPLAINED.ACTION');
+    expect(originText({ ...absent, code: 'a_cause_added_later' }).line).toBe('EXECUTIONS.ORIGINS.UNEXPLAINED.LINE');
   });
 
   it('adds what to know about the column, when its value is not read as such in the entries', () => {

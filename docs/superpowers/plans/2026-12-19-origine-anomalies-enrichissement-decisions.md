@@ -58,6 +58,19 @@ de merger.
 - fichiers protégés : aucun touché (9 fichiers back modifiés comparés aux 30 motifs de `scripts/protected-files.json`) ; `app/api/schemas.py` n'est pas dans `app/schemas/**`.
 - le poids du résumé dans la ligne du run reste borné (dix valeurs par cause) mais s'ajoute aux métriques de chaque run OD et fusionné, relues par la liste des exécutions — coût si faux : quelques Ko de plus par ligne ; à retirer du résumé de liste si la liste ralentit.
 
+## Après la livraison : écran allégé (demande du 2026-12-19, « trop d'infos en une fois »)
+
+- Une cause tient sur une ligne : quoi faire, dans quel fichier, combien d'écritures. Les valeurs et le « Pourquoi »
+  (la recherche faite, ce qu'il faut savoir sur la colonne) s'ouvrent au clic, avec l'élément natif `details` (clavier
+  et lecteur d'écran sans code). La carte d'arrêt de la démo passe de 2 030 px à 905 px de haut.
+- Titre et action fusionnés en une phrase qui nomme le fichier déposé ; « puis relancez » n'est plus répété (la carte
+  le dit une fois). « À corriger dans vos fichiers » n'est plus écrit sur chaque cause : seules les exceptions portent
+  une étiquette (« À vérifier », « Équipe Hermès »).
+- Dans la carte d'arrêt, la barre et le pourcentage de KO de chaque contrôle sont retirés (quelques % partout, rien
+  à lire) ; la carte « Règles » d'un run terminé les garde. Le nom du contrôle passe en graisse 500 pour mener ses
+  causes.
+- Coût si faux : une valeur à corriger demande un clic de plus ; le fichier CSV les donne toutes d'un coup.
+
 ## Points mineurs reportés
 
 - démo — les nombres d'écritures des origines ne se recoupent pas exactement avec les KO par règle du mock.

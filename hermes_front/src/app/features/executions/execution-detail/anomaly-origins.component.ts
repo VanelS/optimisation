@@ -1,57 +1,64 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
+import { IconComponent } from '../../../shared/icon.component';
 import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
 
 /**
- * Where the anomalies of a coherence check come from, under the check: for each cause, the file to act on, the
- * lookup that found nothing, what to do, how many entries and which values. A plain list, biggest cause first.
+ * Where the anomalies of a coherence check come from, under the check: one line per cause, saying what to do in
+ * which file and for how many entries. The values and the reason open under the line, on demand: the list stays a
+ * to-do list a controller reads at a glance, biggest cause first.
  */
 @Component({
   selector: 'hermes-anomaly-origins',
-  imports: [TranslatePipe, ...FORMAT_PIPES],
+  imports: [TranslatePipe, ...FORMAT_PIPES, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (views().length) {
     <ul class="origins" [attr.aria-label]="'EXECUTIONS.ORIGINS.HEADING' | translate">
       @for (v of views(); track $index) {
         <li class="origin">
-          <div class="head">
-            <span class="title">{{ v.text.title | translate: v.text.params }}</span>
-            @if (v.origin.file; as file) {
-              <span class="file small muted">{{ 'EXECUTIONS.ORIGINS.FILE' | translate: { file } }}</span>
-            }
-            <span class="spacer"></span>
-            <span class="owner chip">{{ v.owner | translate }}</span>
-            <span class="rows small">{{ 'EXECUTIONS.ORIGINS.ROWS' | translate: { count: (v.origin.rows | hNumber) } }}</span>
-          </div>
-          <p class="operation">{{ v.text.operation | translate: v.text.params }}</p>
-          <p class="action">{{ v.text.action | translate: v.text.params }}</p>
-          @if (v.note; as note) {
-            <p class="note small muted">{{ note | translate }}</p>
-          }
-          @if (v.origin.values.length) {
-            <ul class="values">
-              @for (value of v.origin.values; track value.value) {
-                @let spoken = 'EXECUTIONS.ORIGINS.VALUE_ROWS' | translate: { value: value.value, count: (value.rows | hNumber) };
-                <!-- Read aloud, the number says what it counts; with a found value, the chip is read as written. -->
-                <li class="value chip mono" [attr.title]="spoken" [attr.aria-label]="value.found ? null : spoken">
-                  <span>{{ value.value }}</span>
-                  @if (value.found; as found) {
-                    <span class="found">{{ 'EXECUTIONS.ORIGINS.FOUND' | translate: { found } }}</span>
-                  }
-                  <span class="count">×{{ value.rows | hNumber }}</span>
-                </li>
+          <details>
+            <summary>
+              <hermes-icon name="chevron-right" [size]="14" class="caret" />
+              <span class="line">{{ v.text.line | translate: v.text.params }}</span>
+              @if (v.owner; as owner) {
+                <span class="owner chip">{{ owner | translate }}</span>
               }
-              @if (v.origin.more > 0) {
-                <li class="more small muted">
-                  {{ 'EXECUTIONS.ORIGINS.MORE' | translate: { count: (v.origin.more | hNumber) } }}
-                  @if (moreHref(); as href) {
-                    <a [href]="href" download>{{ 'EXECUTIONS.ORIGINS.MORE_FILE' | translate }}</a>
+              <span class="rows">{{ v.rowsKey | translate: { count: (v.origin.rows | hNumber) } }}</span>
+            </summary>
+            <div class="detail">
+              @if (v.origin.values.length) {
+                <ul class="values">
+                  @for (value of v.origin.values; track value.value) {
+                    @let spoken = 'EXECUTIONS.ORIGINS.VALUE_ROWS' | translate: { value: value.value, count: (value.rows | hNumber) };
+                    <!-- Read aloud, the number says what it counts; with a found value, the chip is read as written. -->
+                    <li class="value chip mono" [attr.title]="spoken" [attr.aria-label]="value.found ? null : spoken">
+                      <span>{{ value.value }}</span>
+                      @if (value.found; as found) {
+                        <span class="found">{{ 'EXECUTIONS.ORIGINS.FOUND' | translate: { found } }}</span>
+                      }
+                      <span class="count">×{{ value.rows | hNumber }}</span>
+                    </li>
                   }
-                </li>
+                  @if (v.origin.more > 0) {
+                    <li class="more">
+                      {{ 'EXECUTIONS.ORIGINS.MORE' | translate: { count: (v.origin.more | hNumber) } }}
+                      @if (moreHref(); as href) {
+                        <a [href]="href" download>{{ 'EXECUTIONS.ORIGINS.MORE_FILE' | translate }}</a>
+                      }
+                    </li>
+                  }
+                </ul>
               }
-            </ul>
-          }
+              <p class="why">
+                <span class="why-label">{{ 'EXECUTIONS.ORIGINS.WHY' | translate }}</span>
+                {{ v.text.operation | translate: v.text.params }}
+              </p>
+              @if (v.text.note; as note) {
+                <p class="note">{{ note | translate }}</p>
+              }
+            </div>
+          </details>
         </li>
       }
     </ul>
@@ -66,51 +73,61 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
       margin: 0;
       padding: 0;
     }
+    /* Under the check it explains: indented on the left, counts in the column of the check's KO. */
     .origins {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-4);
-      padding: var(--space-3) var(--space-2) var(--space-4) var(--space-5);
+      padding: 0 calc(14px + var(--space-3)) var(--space-2) var(--space-4);
     }
-    .origin {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-1);
+    summary {
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr) auto auto;
+      align-items: center;
+      column-gap: var(--space-3);
+      padding: 6px var(--space-2);
+      border-radius: var(--radius-sm);
+      color: var(--text);
       font-size: var(--text-sm);
+      list-style: none;
+      cursor: pointer;
+      transition: background var(--d-fast) var(--ease-out);
     }
-    .head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-1) var(--space-3);
+    summary::-webkit-details-marker {
+      display: none;
     }
-    .title {
-      color: var(--text);
-      font-weight: 600;
+    summary:hover {
+      background: var(--violet-50);
     }
-    .rows {
-      color: var(--body);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
+    summary:focus-visible {
+      outline: 2px solid var(--violet-600);
+      outline-offset: -2px;
     }
-    p {
-      max-width: 85ch;
-      margin: 0;
-      color: var(--body);
+    .caret {
+      color: var(--muted);
+      transition: transform var(--d-fast) var(--ease-out);
     }
-    .action {
-      color: var(--text);
+    details[open] > summary .caret {
+      transform: rotate(90deg);
+    }
+    details[open] > summary .line {
       font-weight: 500;
     }
-    .note {
-      margin-top: 2px;
+    .rows {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+    }
+    /* Aligned on the text of the line, under the caret's column. */
+    .detail {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      padding: var(--space-1) var(--space-2) var(--space-3) calc(14px + var(--space-3) + var(--space-2));
     }
     .values {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-1) var(--space-2);
-      margin-top: var(--space-1);
+      gap: var(--space-2);
     }
     .value {
       gap: var(--space-2);
@@ -119,8 +136,33 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
     .value .found {
       color: var(--muted);
     }
+    .more {
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
     .more a {
       margin-left: var(--space-1);
+    }
+    .why,
+    .note {
+      max-width: 95ch;
+      margin: 0;
+      text-wrap: pretty;
+      color: var(--body);
+      font-size: var(--text-xs);
+    }
+    .why-label {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .note {
+      color: var(--muted);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      summary,
+      .caret {
+        transition: none;
+      }
     }
   `,
 })
@@ -130,14 +172,13 @@ export class AnomalyOrigins {
   /** Link to the file that lists every value, when the run has it. */
   readonly moreHref = input<string | null>(null);
 
-  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string; note: string | null }[]>(() => {
-    const noted = new Set<string>();
-    return this.origins().map((origin) => {
-      const text = originText(origin);
-      // What to know about a column is said once, under its first cause.
-      const note = noted.has(origin.column) ? null : text.note;
-      noted.add(origin.column);
-      return { origin, text, owner: `EXECUTIONS.ORIGINS.OWNER.${origin.owner.toUpperCase()}`, note };
-    });
-  });
+  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string | null; rowsKey: string }[]>(() =>
+    this.origins().map((origin) => ({
+      origin,
+      text: originText(origin),
+      // Correcting their own files is the usual case: only a finding to check or a gap for the team is labelled.
+      owner: origin.owner === 'business' ? null : `EXECUTIONS.ORIGINS.OWNER.${origin.owner.toUpperCase()}`,
+      rowsKey: origin.rows <= 1 ? 'EXECUTIONS.ORIGINS.ROW' : 'EXECUTIONS.ORIGINS.ROWS',
+    })),
+  );
 }

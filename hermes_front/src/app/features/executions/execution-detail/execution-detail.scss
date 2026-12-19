@@ -303,6 +303,14 @@ h3.phase-files {
 .top-rules li:last-child .top-rule {
   border-bottom: none;
 }
+.top-rule.no-meter {
+  grid-template-columns: minmax(0, 1fr) auto 14px;
+}
+/* The check heads the causes listed under it. */
+.top-rule .name {
+  color: var(--ink);
+  font-weight: 500;
+}
 .top-rule:hover {
   background: var(--violet-50);
 }

@@ -1197,10 +1197,14 @@ Tests à copier : `tests/unit/od_origins_support.py`, `test_od_anomaly_origins.p
   règles bloquantes listées quand le run est arrêté), `execution-detail/halt-card.ts` (les deux boutons passent
   au-dessus de la liste des contrôles, devenue longue), `public/i18n/{fr,en}/executions.json` (bloc
   `EXECUTIONS.ORIGINS.*`), les trois fichiers de démo.
-- Les phrases (ce que c'est, la recherche faite, ce qu'il y a à faire) sont dans `EXECUTIONS.ORIGINS.<CODE>.TITLE`,
-  `.OPERATION`, `.ACTION`. Le PO peut les réécrire sans toucher au back.
-- Qui agit, écrit sur chaque cause : « À corriger dans vos fichiers », « Constat à vérifier » (typologie non
-  standard, quatre yeux) ou « Pour l'équipe Hermès » (valeur écrite autrement, origine non expliquée).
+- Affichage : une ligne par cause sous le contrôle (quoi faire, dans quel fichier, combien d'écritures) ; les
+  valeurs et le « Pourquoi » s'ouvrent au clic sur la ligne. Sur un run arrêté, la part de KO (barre et %) n'est plus
+  affichée à côté de chaque contrôle : le nombre de KO suffit.
+- Les phrases sont dans `EXECUTIONS.ORIGINS.<CODE>.LINE` (la ligne : quoi faire, dans quel fichier) et
+  `.OPERATION` (le pourquoi). Le PO peut les réécrire sans toucher au back.
+- Corriger ses fichiers est le cas courant et ne porte pas d'étiquette ; seules les exceptions en ont une :
+  « À vérifier » (typologie non standard, quatre yeux) et « Équipe Hermès » (valeur écrite autrement, origine non
+  expliquée).
 
 Démo (`mock: true`) : `/executions/01M9FUSED001` (run fusionné arrêté) et `/executions/01M97XTCGK64` (run OD seul).
 Les règles de démonstration portent les noms de ta v002.

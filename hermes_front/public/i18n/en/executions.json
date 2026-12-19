@@ -161,17 +161,15 @@
     "DELETE_ERROR": "Could not delete the execution. Please retry.",
     "ORIGINS": {
       "HEADING": "Where these anomalies come from",
-      "ROWS": "Entries concerned: {{count}}",
-      "FILE": "file dropped: {{file}}",
+      "ROWS": "{{count}} entries",
       "FOUND": "found: {{found}}",
       "VALUE_ROWS": "{{value}}: {{count}} entries",
       "MORE": "and {{count}} other values",
       "MORE_FILE": "See every value (CSV)",
       "DOWNLOAD": "Download every value to fix (CSV)",
       "OWNER": {
-        "BUSINESS": "To fix in your files",
-        "TEAM": "For the Hermès team",
-        "CHECK": "Finding to check"
+        "TEAM": "Hermès team",
+        "CHECK": "To check"
       },
       "NOTE": {
         "SECTION_T_NT": "The section is derived from the activity of the entry: its characters 3 to 5, or the whole activity when it starts with “AA”.",
@@ -179,67 +177,57 @@
         "BU3_BU5_SHORTNAME": "The BU of a section is read in perimeters: BU 5 under “Global Markets”, BU 3 otherwise."
       },
       "KEY_EMPTY": {
-        "TITLE": "{{keyColumn}} empty in the entries file",
-        "OPERATION": "The {{keyColumn}} column of these entries is empty: there is nothing to look up.",
-        "ACTION": "Fill in {{keyColumn}} in the entries export, then rerun."
+        "LINE": "Fill in {{keyColumn}} in the file {{file}}",
+        "OPERATION": "The {{keyColumn}} column of these entries is empty: there is nothing to look up in the reference files."
       },
       "KEY_ABSENT": {
-        "TITLE": "Values missing from {{source}}",
-        "OPERATION": "{{keyColumn}} of the entry is looked up in the {{sourceColumn}} column of {{source}}: these values are not there.",
-        "ACTION": "Add these values to {{source}}, then rerun."
+        "LINE": "Add the missing values to the {{sourceColumn}} column of the file {{file}}",
+        "OPERATION": "The entry’s {{keyColumn}} is looked up in the {{sourceColumn}} column of {{source}}: these values are not there."
       },
       "KEY_FORMAT": {
-        "TITLE": "Values written differently in {{source}}",
-        "OPERATION": "These values exist in the {{sourceColumn}} column of {{source}}, but for how they are written: a space, upper case, leading zeros or a trailing “.0”.",
-        "ACTION": "Report it to the Hermès team. Meanwhile, writing the value the same way in both files fixes the run."
+        "LINE": "Values written differently from the file {{file}}: report it to the Hermès team",
+        "OPERATION": "These values exist in the {{sourceColumn}} column of {{source}}, written slightly differently: a space, capitals, leading zeros or a trailing “.0”. Until it is fixed, writing the value the same way in both files fixes the run."
       },
       "VALUE_EMPTY": {
-        "TITLE": "{{sourceColumn}} empty in {{source}}",
-        "OPERATION": "These values are in {{source}}, but their {{sourceColumn}} column is empty.",
-        "ACTION": "Fill in {{sourceColumn}} for these values in {{source}}, then rerun."
+        "LINE": "Fill in {{sourceColumn}} for these values in the file {{file}}",
+        "OPERATION": "These values are in {{source}}, but their {{sourceColumn}} column is empty."
       },
       "BUSINESS_VALUE": {
-        "TITLE": "Values present in {{source}}, to check",
-        "OPERATION": "These values are in {{source}}; their {{sourceColumn}} column does not hold the expected value.",
-        "ACTION": "Nothing is missing in your files: check that these entries are expected."
+        "LINE": "Check these entries: {{sourceColumn}} does not hold the expected value in the file {{file}}",
+        "OPERATION": "Nothing is missing from your files: these values are in {{source}}, but their {{sourceColumn}} column does not hold the expected value."
       },
       "UNEXPLAINED": {
-        "TITLE": "Unexplained origin",
-        "OPERATION": "These values are in {{source}} and yet {{column}} is not filled in.",
-        "ACTION": "Nothing to fix in your files: report it to the Hermès team."
+        "LINE": "Origin not explained: report it to the Hermès team",
+        "OPERATION": "These values are in {{source}}, yet {{column}} is not filled in. Nothing to fix in your files."
       },
       "VALIDATOR_EMPTY": {
-        "TITLE": "Entries without a validator",
-        "OPERATION": "The {{sourceColumn}} column of these entries is empty in the export.",
-        "ACTION": "Check the validation of these entries in the accounting tool."
+        "LINE": "Check these entries without a validator in the accounting tool",
+        "OPERATION": "The {{sourceColumn}} column of these entries is empty in the export."
       },
       "SAME_OPERATOR": {
-        "TITLE": "Entries validated by their operator",
-        "OPERATION": "{{sourceColumn}} and {{keyColumn}} hold the same identifier in the export.",
-        "ACTION": "Check these entries: the four-eyes control is not met."
+        "LINE": "Check these entries validated by their own operator",
+        "OPERATION": "{{sourceColumn}} and {{keyColumn}} hold the same identifier in the export: the four-eyes check is not met."
       },
       "PROCESSING_RULE": {
         "PCI_566": {
-          "TITLE": "566 accounts without a default value",
-          "OPERATION": "Rule of the processing: a 566 account has no default value for {{column}}.",
-          "ACTION": "Fill in {{sourceColumn}} for these accounts in {{source}}, then rerun."
+          "LINE": "Fill in {{sourceColumn}} for the 566 accounts in the file {{file}}",
+          "OPERATION": "Processing rule: a 566 account has no default value for {{column}}."
         },
         "PCI_NOT_NUMERIC": {
-          "TITLE": "Accounts that do not start with a digit",
-          "OPERATION": "Rule of the processing: the default classification is read in the first digit of the account.",
-          "ACTION": "Fill in {{sourceColumn}} for these accounts in {{source}}, then rerun."
+          "LINE": "Fill in {{sourceColumn}} for the accounts that do not start with a digit, in the file {{file}}",
+          "OPERATION": "Processing rule: the default classification is read from the first digit of the account."
         },
         "IFT_OUTSTANDING": {
-          "TITLE": "IFT En-cours/Emprunt accounts to qualify",
-          "OPERATION": "Rule of the processing: an account whose label contains “IFT” and “En-cours/Emprunt” must carry an exception cause.",
-          "ACTION": "Fill in {{sourceColumn}} for these accounts in {{source}}, then rerun."
+          "LINE": "Fill in {{sourceColumn}} for the IFT En-cours/Emprunt accounts in the file {{file}}",
+          "OPERATION": "Processing rule: an account whose label contains “IFT” and “En-cours/Emprunt” must carry an exception cause."
         },
         "OTHER": {
-          "TITLE": "Rule of the processing",
-          "OPERATION": "A rule of the processing leaves {{column}} without a value for these entries.",
-          "ACTION": "Fill in {{sourceColumn}} for these values in {{source}}, then rerun."
+          "LINE": "Fill in {{sourceColumn}} for these values in the file {{file}}",
+          "OPERATION": "A processing rule leaves {{column}} without a value for these entries."
         }
-      }
+      },
+      "ROW": "{{count}} entry",
+      "WHY": "Why:"
     },
     "FUSED": {
       "HALT_TITLE": "Halted at the enrichment",
