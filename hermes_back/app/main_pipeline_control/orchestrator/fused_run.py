@@ -89,6 +89,25 @@ def _disjoint(params: ControlParams, enrichment: ControlParams) -> None:
         )
 
 
+def enrichment_params(controls_root: Path, params: ControlParams) -> ControlParams:
+    """Définition d'enrichissement d'un contrôle fusionné : la version de son bloc, sinon le champion."""
+    return _enrichment_version(controls_root, params, None).params
+
+
+def check_document(controls_root: Path, document: Mapping[str, Any]) -> None:
+    """Refuse d'enregistrer une version dont le bloc `enrichment` ne peut pas donner un run fusionné.
+
+    L'enrichissement doit être lisible et ses noms de sources disjoints de ceux du contrôle. Sans bloc : rien à
+    vérifier.
+    """
+    if not document.get("enrichment"):
+        return
+    params = ControlParams.model_validate(dict(document))
+    if params.control_id != CATEGORIZATION_CONTROL_ID:
+        raise FusedRunError(f"Seul le contrôle {CATEGORIZATION_CONTROL_ID} peut porter un enrichissement ({params.control_id}).")
+    launch_sources(controls_root, params)
+
+
 def launch_sources(controls_root: Path, params: ControlParams) -> dict[str, SourceParams]:
     """Sources à demander au lancement : celles de l'enrichissement, puis celles du contrôle sans la synthèse.
 
@@ -147,6 +166,15 @@ def check_files(confined: Mapping[str, str]) -> None:
         raise FusedRunError(f"Fichiers sources introuvables : {missing}.")
 
 
+def read_options(plan: FusedPlan, options: Mapping[str, Mapping[str, Any]] | None) -> dict[str, dict[str, Any]]:
+    """Options de lecture choisies au lancement pour des sources de l'enrichissement, vérifiées (avant toute copie)."""
+    chosen = {name: dict(option) for name, option in (options or {}).items() if option}
+    unknown = sorted(set(chosen) - set(plan.enrichment.source_names))
+    if unknown:
+        raise FusedRunError(f"Options de lecture pour des sources inconnues de l'enrichissement : {unknown}.")
+    return chosen
+
+
 def freeze_own_sources(plan: FusedPlan, confined: Mapping[str, str], run_dir: Path) -> dict[str, dict[str, str]]:
     """Fige les sources propres au contrôle : copie sous `run_dir/frozen_inputs/<source>/`, nom d'origine et empreinte.
 
@@ -181,11 +209,13 @@ def launch_state(
     *,
     definition_path: Path,
     deviations: list[dict[str, Any]] | None = None,
+    enrichment_read_options: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Bloc `transform_metrics.fusion` écrit à la création du run.
 
     `launch` porte ce que la capture différée et la reprise rejouent à l'identique (paramètres préparés, définition,
-    écarts) : ces données ne sortent pas par l'API (`public_metrics`).
+    écarts) et les options de lecture choisies au lancement pour des sources de l'enrichissement : ces données ne
+    sortent pas par l'API (`public_metrics`).
     """
     return {
         "enrichment_control_id": plan.enrichment.control_id,
@@ -196,6 +226,7 @@ def launch_state(
             "run_params": plan.params.model_dump(mode="json"),
             "definition_path": str(definition_path),
             "deviations": list(deviations or []),
+            "enrichment_read_options": {name: dict(option) for name, option in (enrichment_read_options or {}).items()},
         },
     }
 
@@ -238,6 +269,10 @@ def enrichment_run(controls_root: Path, fusion: Mapping[str, Any], sources: Mapp
         enrichment = control_store.read_control(controls_root, reference).params
     except (control_store.ControlNotFoundError, ValueError) as error:
         raise FusedRunError(f"Définition d'enrichissement introuvable ou invalide ({reference}) : {error}") from None
+    # Séparateur ou encodage choisis à l'aperçu : la version stockée ne change pas, ce run lit avec ces options.
+    for name, option in ((fusion.get("launch") or {}).get("enrichment_read_options") or {}).items():
+        if name in enrichment.data_ingestion.sources and option:
+            enrichment.data_ingestion.sources[name] = enrichment.data_ingestion.sources[name].model_copy(update=dict(option))
     return enrichment, {name: path for name, path in sources.items() if name in enrichment.source_names}
 
 

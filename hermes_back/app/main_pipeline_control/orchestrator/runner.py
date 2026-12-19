@@ -322,12 +322,16 @@ class ExecutionRunner:
         prepared_params: ControlParams | None = None,
         definition_path: Path | None = None,
         deviations: list[dict[str, Any]] | None = None,
+        enrichment_read_options: dict[str, dict[str, Any]] | None = None,
     ) -> SubmittedExecution:
         """Valide, insère en `queued`, PUIS soumet. L'ordre n'est pas négociable.
 
         Soumettre avant d'insérer laisse une fenêtre pendant laquelle le worker
         écrit `running` sur une ligne qui n'existe pas : l'UPDATE ne touche rien et
         l'exécution reste invisible jusqu'à sa fin.
+
+        `enrichment_read_options` : options de lecture (séparateur, encodage) choisies au lancement pour des sources
+        de l'enrichissement d'un run fusionné ; refusées pour tout autre lancement.
         """
         logger.debug("[submit] ▶ Début — control_reference={} run_id={} control_date={}", control_reference, run_id, control_date)
         logger.debug("[submit] Sources brutes reçues : {}", sources)
@@ -346,6 +350,8 @@ class ExecutionRunner:
         # Run fusionné (bloc `enrichment`, synthèse non fournie) : `plan` valide les sources et les deux définitions.
         fused = fused_run.plan(self.controls_root, params, sources) if fused_run.is_fused(params, sources) else None
         if fused is None:
+            if enrichment_read_options:
+                raise fused_run.FusedRunError("Options de lecture d'enrichissement pour un lancement qui n'en a pas.")
             check_sources(params, sources)
         logger.debug("[submit] ✅ check_sources OK")
         confined = confine_sources(sources, inputs_root)
@@ -354,6 +360,7 @@ class ExecutionRunner:
             validate_static(params)
         else:
             fused_run.check_files(confined)
+            enrichment_read_options = fused_run.read_options(fused, enrichment_read_options)
         if expected_source_shas is not None:
             actual_shas = {name: sha256_file(Path(path)) for name, path in confined.items()}
             if actual_shas != expected_source_shas:
@@ -372,6 +379,7 @@ class ExecutionRunner:
                 fused_run.freeze_own_sources(fused, confined, fused_dir),
                 definition_path=definition_path or version.path,
                 deviations=deviations,
+                enrichment_read_options=enrichment_read_options,
             )
         elif params.control_id == CATEGORIZATION_CONTROL_ID:
             parent = repository.get_execution(self.db_path, parent_run_id) if parent_run_id else None

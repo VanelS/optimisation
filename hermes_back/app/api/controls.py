@@ -71,6 +71,7 @@ from app.main_pipeline_control.graph.builder import FeatureNotInV1Error, Invalid
 from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
 from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS, SHEET_FALLBACKS, covered_sources
 from app.main_pipeline_control.optional_sources import optional_by_design
+from app.main_pipeline_control.orchestrator import fused_run
 from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, SourceMappingError, check_sources, confine_sources
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
@@ -144,6 +145,40 @@ def _maquette_fields(controls_root: Path, control_id: str, champion: str | None)
     }
 
 
+def _fused_launch_fields(controls_root: Path, control_id: str, champion: str | None) -> dict[str, Any]:
+    """Sources à demander au lancement d'un contrôle fusionné (bloc `enrichment`).
+
+    Celles de l'enrichissement puis les siennes, sans la synthèse que l'enrichissement fournit : le tiroir de
+    lancement les lit comme pour tout contrôle. Vide pour un contrôle sans enrichissement, ou si l'enrichissement
+    est illisible (le contrôle reste affichable ; le lancement dira pourquoi il refuse).
+    """
+    if not champion:
+        return {}
+    try:
+        params = control_store.read_control(controls_root, f"{control_id}@{champion}").params
+        if params.enrichment is None:
+            return {}
+        merged = fused_run.launch_sources(controls_root, params)
+    except (control_store.ControlNotFoundError, ValueError):
+        return {}
+    return {
+        "source_names": list(merged),
+        "optional_source_names": [name for name, source in merged.items() if not source.required],
+        "source_modes": {name: source.mode for name, source in merged.items()},
+        "source_sheets": {name: source.sheet for name, source in merged.items()},
+    }
+
+
+def _enrichment_of(ctx: AppContext, params: ControlParams) -> ControlParams | None:
+    """Définition d'enrichissement d'un contrôle fusionné, ou None s'il n'en a pas (ou si elle est illisible)."""
+    if params.enrichment is None:
+        return None
+    try:
+        return fused_run.enrichment_params(ctx.controls_root, params)
+    except fused_run.FusedRunError:
+        return None
+
+
 TRANSFORM_ROOT = Path(__file__).resolve().parents[1] / "main_pipeline_control" / "step2_data_transformation" / "transform"
 
 Context = Annotated[AppContext, Depends(context)]
@@ -183,13 +218,8 @@ def list_controls(ctx: Context, user: Annotated[Any, Depends(get_current_user)])
             continue
         described = control_store.describe(ctx.controls_root, control_id)
         extra = _maquette_fields(ctx.controls_root, control_id, described.get("champion"))
-        result.append(
-            ControlSummary(
-                **described,
-                last_execution=repository.last_execution(ctx.db_path, control_id),
-                **extra,
-            )
-        )
+        fields = {**described, **extra, **_fused_launch_fields(ctx.controls_root, control_id, described.get("champion"))}
+        result.append(ControlSummary(**fields, last_execution=repository.last_execution(ctx.db_path, control_id)))
     return result
 
 
@@ -203,11 +233,8 @@ def get_control(control_id: str, ctx: Context) -> ControlSummary:
     if not described["versions"]:
         raise _not_found(KeyError(f"contrôle inconnu : {control_id!r}"))
     extra = _maquette_fields(ctx.controls_root, control_id, described.get("champion"))
-    return ControlSummary(
-        **described,
-        last_execution=repository.last_execution(ctx.db_path, control_id),
-        **extra,
-    )
+    fields = {**described, **extra, **_fused_launch_fields(ctx.controls_root, control_id, described.get("champion"))}
+    return ControlSummary(**fields, last_execution=repository.last_execution(ctx.db_path, control_id))
 
 
 @router.get("/{control_id}/history", response_model=HistoryResponse, status_code=status.HTTP_200_OK)
@@ -326,6 +353,8 @@ def _save(
 ) -> ControlVersionResponse:
     logger.debug("_save  control_id=%s  make_champion=%s", control_id, make_champion)
     try:
+        # Bloc `enrichment` : enrichissement lisible et noms de sources disjoints, sinon rien n'est enregistré.
+        fused_run.check_document(ctx.controls_root, definition)
         created = control_store.save_version(ctx.controls_root, control_id, definition, make_champion=make_champion)
     except CLIENT_ERRORS as error:
         logger.warning("_save 422  control_id=%s  error=%s", control_id, error)
@@ -686,10 +715,17 @@ def start_execution(
         read_options: dict[str, Any] = {}
         if payload.source_options:
             chosen = control_store.read_control(ctx.controls_root, _reference(control_id, payload.version))
-            read_options = {
-                "prepared_params": _with_read_options(chosen.params, payload.source_options),
-                "definition_path": chosen.path,
-            }
+            own_options = payload.source_options
+            if fused_run.is_fused(chosen.params, payload.sources):
+                # Run fusionné : les options des sources de l'enrichissement vont à l'enrichissement.
+                own_options, enrichment_options = _split_read_options(_enrichment_of(ctx, chosen.params), payload.source_options)
+                if enrichment_options:
+                    read_options["enrichment_read_options"] = {
+                        name: option.model_dump(exclude_none=True) for name, option in enrichment_options.items()
+                    }
+            if own_options:
+                read_options["prepared_params"] = _with_read_options(chosen.params, own_options)
+                read_options["definition_path"] = chosen.path
         submitted = ctx.runner.submit(
             _reference(control_id, payload.version),
             dict(payload.sources),
@@ -712,6 +748,9 @@ def start_execution(
             status_code=503,
             detail={"code": "POOL_SUBMISSION_FAILED", "message": str(error), "run_id": error.run_id},
         ) from error
+    except fused_run.FusedRunError as error:
+        # Motif déjà rédigé pour l'utilisateur (source manquante, enrichissement illisible) : rendu tel quel.
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     except CLIENT_ERRORS as error:
         readable = reformulate_sync(str(error), "lancement d'une exécution de contrôle")
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=readable) from error
@@ -748,6 +787,17 @@ def _with_read_options(params: ControlParams, options: dict[str, SourceReadOptio
     return prepared
 
 
+def _split_read_options(
+    enrichment: ControlParams | None, options: dict[str, SourceReadOptions]
+) -> tuple[dict[str, SourceReadOptions], dict[str, SourceReadOptions]]:
+    """Options de lecture d'un lancement fusionné : (celles du contrôle, celles des sources de son enrichissement)."""
+    theirs = set(enrichment.data_ingestion.sources) if enrichment is not None else set()
+    return (
+        {name: option for name, option in options.items() if name not in theirs},
+        {name: option for name, option in options.items() if name in theirs},
+    )
+
+
 def _record_read_options(ctx: AppContext, control_id: str, submitted: Any, options: dict[str, SourceReadOptions], user: dict) -> None:
     """Trace d'audit : le run a lu ces sources autrement que ne le déclare sa version."""
     conn = get_connection(ctx.db_path)
@@ -778,6 +828,10 @@ def preview_source(control_id: str, payload: PreviewSourceRequest, ctx: Context)
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     source = version.params.data_ingestion.sources.get(payload.source_name)
+    if source is None:
+        # Contrôle fusionné : la source peut être celle de son enrichissement, lue avec le paramétrage qu'il déclare.
+        enrichment = _enrichment_of(ctx, version.params)
+        source = enrichment.data_ingestion.sources.get(payload.source_name) if enrichment is not None else None
     if source is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Source inconnue : {payload.source_name!r}.")
     try:
@@ -853,6 +907,13 @@ def _validate_source(
 
     sources_def = (doc.get("data_ingestion") or {}).get("sources") or {}
     if payload.source_name not in sources_def:
+        # Contrôle fusionné : une source de l'enrichissement se valide comme sur le contrôle d'enrichissement
+        # (ses feuilles, son mode) ; la trace reste dans le journal du contrôle lancé.
+        enrichment = _enrichment_of(ctx, version.params)
+        if enrichment is not None and payload.source_name in enrichment.data_ingestion.sources:
+            routed = payload.model_copy(update={"version": enrichment.version, "rules_source": None})
+            result = _validate_source(enrichment.control_id, routed, ctx, user, record_history=False)
+            return _record_validation_event(ctx, control_id, payload, result, user or {"full_name": "System"}) if record_history else result
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Source inconnue : {payload.source_name!r}. Sources déclarées : {sorted(sources_def)}",
@@ -1109,6 +1170,8 @@ def _dry_run(control_id: str, payload: DryRunRequest, ctx: Context, user: dict, 
     except control_store.ControlNotFoundError as error:
         raise _not_found(error) from error
 
+    if fused_run.is_fused(version.params, payload.sources):
+        return _fused_dry_run(control_id, version.params, payload, ctx, user, record_history=record_history)
     base_params = _with_read_options(version.params, payload.source_options) if payload.source_options else version.params
     try:
         params, sources = _prepare_request_params(base_params, dict(payload.sources), payload.rules_source)
@@ -1144,19 +1207,53 @@ def _dry_run(control_id: str, payload: DryRunRequest, ctx: Context, user: dict, 
 
     run_migrations(ctx.db_path)
     if record_history:
-        conn = get_connection(ctx.db_path)
-        append_event(
-            conn,
-            control_id=control_id,
-            action_type="dry_run",
-            description="Dry-run terminé",
-            result="succeeded" if result.ok else "failed",
-            user=user,
-            operation_id=f"{control_id}:dry-run:{params.version}:{fingerprint(result.model_dump())}",
-            control_version=params.version,
-            metadata={"ok": result.ok, "sample_rows": result.n_rows_sampled},
-        )
-        conn.commit()
+        _record_dry_run(ctx, control_id, params.version, result, user)
+    return result
+
+
+def _record_dry_run(ctx: AppContext, control_id: str, control_version: str, result: DryRunResponse, user: dict) -> None:
+    conn = get_connection(ctx.db_path)
+    append_event(
+        conn,
+        control_id=control_id,
+        action_type="dry_run",
+        description="Dry-run terminé",
+        result="succeeded" if result.ok else "failed",
+        user=user,
+        operation_id=f"{control_id}:dry-run:{control_version}:{fingerprint(result.model_dump())}",
+        control_version=control_version,
+        metadata={"ok": result.ok, "sample_rows": result.n_rows_sampled},
+    )
+    conn.commit()
+
+
+def _fused_dry_run(
+    control_id: str, params: ControlParams, payload: DryRunRequest, ctx: Context, user: dict, *, record_history: bool
+) -> DryRunResponse:
+    """Exécution à blanc d'un lancement fusionné : celle de l'enrichissement, avec ses seules sources.
+
+    La catégorisation lit la synthèse que l'enrichissement écrira : sans elle, il n'y a rien à échantillonner pour
+    la seconde phase. Le lancement est validé comme il le sera (sources des deux phases, règles de l'application).
+    """
+    try:
+        prepared, sources = _prepare_request_params(params, dict(payload.sources), payload.rules_source)
+        plan = fused_run.plan(ctx.controls_root, prepared, sources)
+        own_options, enrichment_options = _split_read_options(plan.enrichment, payload.source_options)
+        if own_options:
+            _with_read_options(prepared, own_options)
+    except CLIENT_ERRORS as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    routed = payload.model_copy(
+        update={
+            "version": plan.enrichment.version,
+            "sources": dict(plan.enrichment_sources),
+            "rules_source": None,
+            "source_options": enrichment_options,
+        }
+    )
+    result = _dry_run(plan.enrichment.control_id, routed, ctx, user, record_history=False)
+    if record_history:
+        _record_dry_run(ctx, control_id, params.version, result, user)
     return result
 
 
