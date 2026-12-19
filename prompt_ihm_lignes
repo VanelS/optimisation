@@ -1214,6 +1214,11 @@ Les règles de démonstration portent les noms de ta v002.
   lignes n'a pas de service.
 - Non vérifié sur de vrais fichiers : seulement sur des jeux de test et en démo.
 
+Conception et plan : `docs/superpowers/specs/2026-12-19-origine-anomalies-enrichissement-design.md` et
+`docs/superpowers/plans/2026-12-19-origine-anomalies-enrichissement.md`. Les décisions prises en cours de route, la
+relecture finale (faite par l'auteur, pas par un relecteur indépendant) et les points mineurs reportés sont dans
+`docs/superpowers/plans/2026-12-19-origine-anomalies-enrichissement-decisions.md`.
+
 ## 4. Vérifications (montre-moi chaque sortie)
 
 Back :
