@@ -12,6 +12,7 @@ const MAP: Record<string, { icon: IconName; cls: string; key: string }> = {
   running: { icon: 'refresh', cls: 'run', key: 'STATUS.RUNNING' },
   queued: { icon: 'clock', cls: 'pending', key: 'STATUS.QUEUED' },
   pending: { icon: 'clock', cls: 'pending', key: 'STATUS.PENDING' },
+  skipped: { icon: 'minus', cls: 'skip', key: 'STATUS.SKIPPED' },
 };
 
 /** Execution / rule status with icon: ✓ Succeeded, ✕ Failed, ⚠ Halted, ⟳ Running, ◷ Pending. */
@@ -43,6 +44,9 @@ const MAP: Record<string, { icon: IconName; cls: string; key: string }> = {
     }
     :host(.pending) {
       color: var(--warn);
+    }
+    :host(.skip) {
+      color: var(--muted);
     }
     .spin {
       animation: spin 1.2s linear infinite;

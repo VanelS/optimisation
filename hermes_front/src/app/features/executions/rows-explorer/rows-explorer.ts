@@ -83,6 +83,7 @@ const POP_MARGIN = 12;
   selector: 'hermes-rows-explorer',
   imports: [TranslatePipe, ...FORMAT_PIPES, IconComponent, StatusBadgeComponent, ColumnFilter, ColumnPicker, BatchJudgeDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.read-only]': 'readOnly()' },
   templateUrl: './rows-explorer.html',
   styleUrl: './rows-explorer.scss',
 })
@@ -96,6 +97,8 @@ export class RowsExplorer {
   readonly focusKo = input(0);
   /** Set by the host to show the KO rows of one rule (no row is opened). */
   readonly focusRule = input('');
+  /** Rows that are read, never judged (enrichment phase of a fused run): no selection, no batch, no row opening. */
+  readonly readOnly = input(false);
 
   readonly judgeRow = output<JudgedRow>();
   readonly bulkJudge = output<JudgedRow[]>();
@@ -240,7 +243,12 @@ export class RowsExplorer {
     if (this.focusKo() <= this.focusHandled) return;
     this.focusHandled = this.focusKo();
     const first = p.rows.find(isJudgeable);
-    if (first) this.judgeRow.emit(first);
+    if (first) this.openRow(first);
+  }
+
+  /** Opens a row for its judgement; a read-only table opens nothing. */
+  protected openRow(row: JudgedRow): void {
+    if (!this.readOnly()) this.judgeRow.emit(row);
   }
 
   // ---- labels ----

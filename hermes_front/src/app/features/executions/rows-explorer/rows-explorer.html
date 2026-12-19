@@ -15,14 +15,16 @@
   </p>
   <span class="spacer"></span>
   <div class="lot" role="group" [attr.aria-label]="'EXECUTIONS.EXPLORER.LOT' | translate">
-    <button type="button" class="btn btn-sm" [disabled]="!total() || exporting()" (click)="exportCsv()">
+    <button type="button" class="btn btn-sm" data-action="export" [disabled]="!total() || exporting()" (click)="exportCsv()">
       <hermes-icon [name]="exporting() ? 'refresh' : 'download'" [size]="14" [class.spin]="exporting()" />
       {{ (exporting() ? 'EXECUTIONS.EXPLORER.EXPORTING' : 'EXECUTIONS.EXPLORER.EXPORT') | translate }}
     </button>
-    <button type="button" class="btn btn-sm btn-primary" [disabled]="!total() || counting()" (click)="startBatch()">
-      <hermes-icon [name]="counting() ? 'refresh' : 'check-circle'" [size]="14" [class.spin]="counting()" />
-      {{ (counting() ? 'EXECUTIONS.EXPLORER.COUNTING' : 'EXECUTIONS.EXPLORER.JUDGE_LOT') | translate }}
-    </button>
+    @if (!readOnly()) {
+      <button type="button" class="btn btn-sm btn-primary" data-action="judge-lot" [disabled]="!total() || counting()" (click)="startBatch()">
+        <hermes-icon [name]="counting() ? 'refresh' : 'check-circle'" [size]="14" [class.spin]="counting()" />
+        {{ (counting() ? 'EXECUTIONS.EXPLORER.COUNTING' : 'EXECUTIONS.EXPLORER.JUDGE_LOT') | translate }}
+      </button>
+    }
   </div>
 </div>
 
@@ -142,7 +144,9 @@
       <table class="table">
         <thead>
           <tr class="bands">
-            <th class="check" aria-hidden="true"></th>
+            @if (!readOnly()) {
+              <th class="check" aria-hidden="true"></th>
+            }
             @for (b of bands(); track $index) {
               <th
                 [attr.colspan]="b.span"
@@ -156,16 +160,18 @@
             }
           </tr>
           <tr class="heads">
-            <th scope="col" class="check">
-              <input
-                type="checkbox"
-                [checked]="allPageSelected()"
-                [indeterminate]="somePageSelected()"
-                [disabled]="!pageJudgeable().length"
-                (change)="togglePage()"
-                [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate"
-              />
-            </th>
+            @if (!readOnly()) {
+              <th scope="col" class="check">
+                <input
+                  type="checkbox"
+                  [checked]="allPageSelected()"
+                  [indeterminate]="somePageSelected()"
+                  [disabled]="!pageJudgeable().length"
+                  (change)="togglePage()"
+                  [attr.aria-label]="'EXECUTIONS.GRID.SELECT_PAGE' | translate"
+                />
+              </th>
+            }
             @for (c of shown(); track c.name; let i = $index) {
               <th scope="col" [class]="cellClass(c, i)" [attr.aria-sort]="ariaSort(c.name)">
                 <div class="th">
@@ -193,20 +199,22 @@
         </thead>
         <tbody>
           @for (r of rows(); track $index) {
-            <tr [class.selected]="isSelected(r)" (click)="judgeRow.emit(r)">
-              <td class="check" (click)="$event.stopPropagation()">
-                <input
-                  type="checkbox"
-                  [checked]="isSelected(r)"
-                  [disabled]="!judgeable(r)"
-                  (change)="toggleRow(r)"
-                  [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.identity_key }"
-                />
-              </td>
+            <tr [class.selected]="isSelected(r)" (click)="openRow(r)">
+              @if (!readOnly()) {
+                <td class="check" (click)="$event.stopPropagation()">
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(r)"
+                    [disabled]="!judgeable(r)"
+                    (change)="toggleRow(r)"
+                    [attr.aria-label]="'EXECUTIONS.GRID.SELECT_ROW' | translate: { key: r.identity_key }"
+                  />
+                </td>
+              }
               @for (c of shown(); track c.name; let i = $index) {
                 @let v = value(r, c);
                 <td [class]="cellClass(c, i)">
-                  @if (i === 0 && c.name === pinned()) {
+                  @if (i === 0 && c.name === pinned() && !readOnly()) {
                     <button type="button" class="link-btn key-btn" (click)="$event.stopPropagation(); judgeRow.emit(r)">
                       {{ v | formatCell }}
                     </button>
@@ -220,7 +228,7 @@
                           <span class="chip" [class]="judgmentChip(d.judgment)" [title]="(d.author ?? '') + ' · ' + (d.date | hDate)">
                             {{ 'DISPOSITION.J_' + d.judgment.toUpperCase() | translate }}
                           </span>
-                        } @else if (r.control_status !== 'ok') {
+                        } @else if (r.control_status !== 'ok' && !readOnly()) {
                           <span class="todo">{{ 'EXECUTIONS.EXPLORER.NOT_JUDGED' | translate }}</span>
                         } @else {
                           <span class="nil">—</span>

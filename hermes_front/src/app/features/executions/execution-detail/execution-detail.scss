@@ -46,6 +46,40 @@
   gap: 8px;
   margin: var(--space-4) 0 0;
 }
+/* Fused run: one block per phase (enrichment, categorization) inside the pipeline card, split by a hairline. */
+.phases {
+  display: flex;
+  flex-direction: column;
+}
+.phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+.phase:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.phase:last-child {
+  padding-bottom: 0;
+}
+.phase-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.phase .steps {
+  margin-top: var(--space-2);
+}
+/* Enrichment files of a fused run, under the files of its categorization. */
+.phase-files {
+  margin-top: var(--space-5);
+}
+h3.phase-files {
+  margin-bottom: var(--space-2);
+}
 .steps {
   list-style: none;
   margin: var(--space-5) 0 0;

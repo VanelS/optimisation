@@ -20,6 +20,14 @@ export function nodeStates(status: string, currentNode: string | null | undefine
   return PIPELINE_NODES.map((_, i) => (i < idx ? 'done' : i === idx ? 'current' : 'pending'));
 }
 
+/** A node drawn in place of the four pipeline nodes: its label is a translation key, else plain text. */
+export interface TimelineItem {
+  key: string;
+  state: NodeState;
+  labelKey?: string | null;
+  label?: string | null;
+}
+
 const ICON: Record<NodeState, IconName> = {
   done: 'check',
   current: 'refresh',
@@ -27,20 +35,22 @@ const ICON: Record<NodeState, IconName> = {
   pending: 'clock',
 };
 
-/** Linear 4-node pipeline progress: ingestion → transformation → control → action. */
+/** Linear pipeline progress: ingestion → transformation → control → action, or the `items` it is given. */
 @Component({
   selector: 'hermes-node-timeline',
   imports: [IconComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<ol class="timeline" [attr.aria-label]="'EXECUTIONS.NODES.ARIA' | translate">
+  template: `<ol class="timeline" [style.--nodes]="nodes().length" [attr.aria-label]="'EXECUTIONS.NODES.ARIA' | translate">
     @for (node of nodes(); track node.key; let last = $last) {
       <li class="node" [class]="node.state" [attr.aria-current]="node.state === 'current' ? 'step' : null">
         <span class="bullet" aria-hidden="true">
           <hermes-icon [name]="node.icon" [size]="14" [stroke]="2.4" [class.spin]="node.state === 'current'" />
         </span>
         <span class="text">
-          <span class="label">{{ 'EXECUTIONS.NODES.' + node.key.toUpperCase() + '.LABEL' | translate }}</span>
-          <span class="desc">{{ 'EXECUTIONS.NODES.' + node.key.toUpperCase() + '.DESC' | translate }}</span>
+          <span class="label">{{ node.labelKey ? (node.labelKey | translate) : node.label }}</span>
+          @if (node.descKey) {
+            <span class="desc">{{ node.descKey | translate }}</span>
+          }
           <span class="sr-only">{{ 'EXECUTIONS.NODES.STATE_' + node.state.toUpperCase() | translate }}</span>
         </span>
         @if (!last) {
@@ -52,7 +62,7 @@ const ICON: Record<NodeState, IconName> = {
   styles: `
     .timeline {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--nodes, 4), minmax(0, 1fr));
       gap: 0;
       margin: 0;
       padding: 0;
@@ -139,12 +149,28 @@ const ICON: Record<NodeState, IconName> = {
 export class NodeTimeline {
   readonly status = input.required<string>();
   readonly currentNode = input<string | null | undefined>(null);
+  /** Nodes to draw instead of the four pipeline nodes (the steps of one phase of a fused run). */
+  readonly items = input<TimelineItem[] | null>(null);
 
-  protected readonly nodes = computed(() =>
-    nodeStates(this.status(), this.currentNode()).map((state, i) => ({
-      key: PIPELINE_NODES[i],
+  protected readonly nodes = computed(() => {
+    const items = this.items();
+    if (items) {
+      return items.map((item) => ({
+        key: item.key,
+        state: item.state,
+        icon: ICON[item.state],
+        labelKey: item.labelKey ?? null,
+        label: item.label ?? item.key,
+        descKey: null as string | null,
+      }));
+    }
+    return nodeStates(this.status(), this.currentNode()).map((state, i) => ({
+      key: PIPELINE_NODES[i] as string,
       state,
       icon: ICON[state],
-    })),
-  );
+      labelKey: `EXECUTIONS.NODES.${PIPELINE_NODES[i].toUpperCase()}.LABEL` as string | null,
+      label: PIPELINE_NODES[i] as string,
+      descKey: `EXECUTIONS.NODES.${PIPELINE_NODES[i].toUpperCase()}.DESC` as string | null,
+    }));
+  });
 }

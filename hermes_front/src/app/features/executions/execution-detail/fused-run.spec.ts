@@ -1,5 +1,5 @@
 import { ExecutionDetail, StepProgress } from '../../../core/models';
-import { fusedRun, groupSteps } from './fused-run';
+import { fusedRun, groupSteps, timelineItems } from './fused-run';
 
 const run = (status: string, transform_metrics: Record<string, unknown> | null): ExecutionDetail =>
   ({ run_id: 'R1', control_id: 'manual_entries_categorization', status, transform_metrics }) as unknown as ExecutionDetail;
@@ -112,5 +112,34 @@ describe('groupSteps', () => {
       ['data_ingestion', 0],
       ['data_transformation', 0],
     ]);
+  });
+});
+
+describe('labels and timeline of a fused run', () => {
+  const groups = groupSteps([
+    step('enrichment', 'done', 0),
+    step('enrichment/data_ingestion', 'done', 1),
+    step('enrichment/process_control', 'failed', 3),
+    step('categorization', 'skipped', 5),
+    step('categorization/data_transformation', 'running', 7),
+    step('categorization/data_transformation/rules_pass1', 'pending', 24),
+  ]);
+
+  it('names the planned steps by a translation key, and leaves the others to the label of the back', () => {
+    expect(groups.map((g) => g.labelKey)).toEqual(['EXECUTIONS.FUSED.STEP.ENRICHMENT', 'EXECUTIONS.FUSED.STEP.CATEGORIZATION']);
+    expect(groups[0].children.map((s) => s.labelKey)).toEqual([
+      'EXECUTIONS.FUSED.STEP.ENRICHMENT__DATA_INGESTION',
+      'EXECUTIONS.FUSED.STEP.ENRICHMENT__PROCESS_CONTROL',
+    ]);
+    expect(groups[1].children.map((s) => s.labelKey)).toEqual(['EXECUTIONS.FUSED.STEP.CATEGORIZATION__DATA_TRANSFORMATION', null]);
+    expect(groupSteps([step('data_ingestion', 'done', 0)])[0].labelKey).toBeNull();
+  });
+
+  it('draws one timeline node per step right under the phase', () => {
+    expect(timelineItems(groups[0])).toEqual([
+      { key: 'enrichment/data_ingestion', state: 'done', labelKey: 'EXECUTIONS.FUSED.STEP.ENRICHMENT__DATA_INGESTION', label: 'enrichment/data_ingestion' },
+      { key: 'enrichment/process_control', state: 'failed', labelKey: 'EXECUTIONS.FUSED.STEP.ENRICHMENT__PROCESS_CONTROL', label: 'enrichment/process_control' },
+    ]);
+    expect(timelineItems(groups[1]).map((item) => item.state)).toEqual(['current']);
   });
 });

@@ -105,6 +105,8 @@ export class RowsGrid {
   readonly focusKo = input(0);
   /** Set by the host to show the KO rows of one rule (no row is opened). */
   readonly focusRule = input('');
+  /** Rows that are read, never judged: the enrichment phase of a fused run. */
+  readonly readOnly = input(false);
 
   readonly judgeRow = output<JudgedRow>();
   readonly bulkJudge = output<JudgedRow[]>();
