@@ -54,6 +54,10 @@ class FusedRunError(ValueError):
     """Le run fusionné ne peut pas être lancé, repris ou lu : le message est montré à l'utilisateur."""
 
 
+class PhaseNotFoundError(FusedRunError):
+    """La phase demandée n'existe pas pour ce run (run non fusionné, phase inconnue ou pas encore atteinte)."""
+
+
 @dataclass(frozen=True)
 class FusedPlan:
     """Un lancement fusionné validé : les deux définitions et les sources de chaque phase."""
@@ -89,9 +93,9 @@ def _disjoint(params: ControlParams, enrichment: ControlParams) -> None:
         )
 
 
-def enrichment_params(controls_root: Path, params: ControlParams) -> ControlParams:
-    """Définition d'enrichissement d'un contrôle fusionné : la version de son bloc, sinon le champion."""
-    return _enrichment_version(controls_root, params, None).params
+def enrichment_params(controls_root: Path, params: ControlParams, *, version: str | None = None) -> ControlParams:
+    """Définition d'enrichissement d'un contrôle fusionné : la version demandée, sinon celle de son bloc, sinon le champion."""
+    return _enrichment_version(controls_root, params, version).params
 
 
 def check_document(controls_root: Path, document: Mapping[str, Any]) -> None:
@@ -108,12 +112,13 @@ def check_document(controls_root: Path, document: Mapping[str, Any]) -> None:
     launch_sources(controls_root, params)
 
 
-def launch_sources(controls_root: Path, params: ControlParams) -> dict[str, SourceParams]:
+def launch_sources(controls_root: Path, params: ControlParams, *, enrichment_version: str | None = None) -> dict[str, SourceParams]:
     """Sources à demander au lancement : celles de l'enrichissement, puis celles du contrôle sans la synthèse.
 
     `required` reflète ce que chaque définition exige vraiment (sources couvertes ou facultatives par construction).
+    `enrichment_version` : version figée par un run d'origine (relance), sinon celle du bloc ou le champion.
     """
-    enrichment = _enrichment_version(controls_root, params, None).params
+    enrichment = _enrichment_version(controls_root, params, enrichment_version).params
     _disjoint(params, enrichment)
     merged: dict[str, SourceParams] = {}
     for definition in (enrichment, params):
@@ -397,6 +402,63 @@ def acceptance(execution: Mapping[str, Any], *, author_id: str | None, launched_
     """Bloc `fusion.accepted` : qui a décidé de continuer malgré les KO de cohérence, quand, et combien de KO."""
     counts = ((execution.get("transform_metrics") or {}).get(PHASE_ENRICHMENT) or {}).get("status_counts") or {}
     return {"by": author_id, "by_name": launched_by, "at": now_iso(), "ko": int(counts.get("ko") or 0)}
+
+
+# --- lecture -----------------------------------------------------------------------------------------------------------
+
+
+def phase_view(found: dict[str, Any], phase: str | None) -> dict[str, Any]:
+    """La ligne d'exécution telle que les routes de lecture la voient pour une phase.
+
+    Run non fusionné : la ligne, inchangée (une phase demandée n'a alors pas d'objet). Run fusionné : par défaut la
+    catégorisation s'il l'a atteinte, sinon l'enrichissement. La vue d'enrichissement porte l'identifiant, la
+    version, les compteurs, les règles et le fichier jugé de l'enrichissement : le répertoire et la définition lus
+    par les routes sont alors les siens. La clé `phase` dit laquelle est servie.
+    """
+    fusion = state(found)
+    if fusion is None:
+        if phase is None:
+            return found
+        raise PhaseNotFoundError("Ce run n'a pas de phase : ce n'est pas un run fusionné.")
+    reached = fusion.get("phase") == PHASE_CATEGORIZATION
+    wanted = phase or (PHASE_CATEGORIZATION if reached else PHASE_ENRICHMENT)
+    if wanted == PHASE_CATEGORIZATION:
+        if not reached:
+            raise PhaseNotFoundError("Ce run n'a pas atteint la catégorisation.")
+        return {**found, "phase": PHASE_CATEGORIZATION}
+    if wanted != PHASE_ENRICHMENT:
+        raise PhaseNotFoundError(f"Phase inconnue : {phase!r}.")
+    result = (found.get("transform_metrics") or {}).get(PHASE_ENRICHMENT) or {}
+    counts = {str(status): int(count) for status, count in (result.get("status_counts") or {}).items()}
+    return {
+        **found,
+        "phase": PHASE_ENRICHMENT,
+        "control_id": result.get("control_id") or fusion["enrichment_control_id"],
+        "control_version": result.get("control_version") or fusion["enrichment_version"],
+        "status_counts": counts,
+        "n_rows": result.get("n_rows"),
+        "n_ok": counts.get("ok"),
+        "n_ko": counts.get("ko"),
+        "n_pending": counts.get("pending"),
+        "processed_path": result.get("processed_path") or None,
+        "transformed_path": None,
+        "ingested_paths": {},
+        "rules_snapshot": list(result.get("rules") or []),
+        "transform_metrics": dict(result.get("transform_metrics") or {}),
+    }
+
+
+def source_shas(execution: Mapping[str, Any]) -> dict[str, str]:
+    """Empreintes des fichiers fournis au lancement d'un run fusionné : sources de l'enrichissement et sources figées.
+
+    La ligne d'exécution ne porte que celles de la catégorisation ; celles de l'enrichissement sont dans son résultat.
+    """
+    metrics = execution.get("transform_metrics") or {}
+    shas = {str(name): str(sha) for name, sha in ((metrics.get(PHASE_ENRICHMENT) or {}).get("source_shas") or {}).items() if sha}
+    for name, entry in ((metrics.get("fusion") or {}).get("frozen_sources") or {}).items():
+        if isinstance(entry, dict) and entry.get("sha256"):
+            shas[str(name)] = str(entry["sha256"])
+    return shas
 
 
 # --- ce que l'API montre -----------------------------------------------------------------------------------------------

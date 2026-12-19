@@ -76,7 +76,7 @@ def categorization_definition(
                 "enable_ai_submacro_completion": False,
             },
         },
-        "process_control": {},
+        "process_control": {"identity_columns": ["Key"]},
     }
     if enrichment:
         definition["enrichment"] = {"control_id": OD}

@@ -23,6 +23,7 @@ from app.core.utils_hash import fingerprint, sha256_file, sha256_text
 from app.core.utils_io import confine
 from app.main_pipeline_control.graph.builder import validate_static
 from app.main_pipeline_control.multisheet import MULTISHEET_EXPANSIONS
+from app.main_pipeline_control.orchestrator import fused_run
 from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, RerunPreflightChangedError
 from app.main_pipeline_control.step1_data_ingestion.sources import SourceUnavailableError, StructureChangedError
 from app.services.execution_manifest import (
@@ -133,7 +134,10 @@ def prepare(run_id: str, ctx: AppContext) -> RerunContextResponse:
         raise business_error("RUN_NOT_FOUND", "Origin execution not found", 404)
     if run["status"] not in repository.TERMINAL_STATUSES:
         raise business_error("ORIGIN_NOT_TERMINAL", "Only succeeded or failed executions can be rerun")
-    if run["control_id"] == CONTROL_ID:
+    # A fused run (enrichment then categorization) is rerun from the files of its launch, as a fused run:
+    # replaying its archived synthesis would skip the enrichment.
+    fusion = fused_run.state(run)
+    if run["control_id"] == CONTROL_ID and fusion is None:
         return _prepare_captured(run, ctx)
     result = RerunContextResponse(
         parent_run_id=run_id,
@@ -162,6 +166,14 @@ def prepare(run_id: str, ctx: AppContext) -> RerunContextResponse:
         version = control_store.read_control(ctx.controls_root, f"{run['control_id']}@{run['control_version']}")
         validate_static(version.params)
         definition_digest = fingerprint(version.params.model_dump(mode="json"))
+        declared = dict(version.params.data_ingestion.sources)
+        if fusion is not None:
+            # Sources of the launch, with the enrichment version pinned by the origin; fingerprints of both phases.
+            pinned = fusion["enrichment_version"]
+            declared = fused_run.launch_sources(ctx.controls_root, version.params, enrichment_version=pinned)
+            enrichment = fused_run.enrichment_params(ctx.controls_root, version.params, version=pinned)
+            definition_digest = fingerprint({"control": definition_digest, "enrichment": enrichment.model_dump(mode="json")})
+            run = {**run, "sources_sha": {**(run.get("sources_sha") or {}), **fused_run.source_shas(run)}}
     except (control_store.ControlNotFoundError, ValueError, OSError, NotImplementedError):
         result.blockers.append(
             RerunIssue(
@@ -169,7 +181,7 @@ def prepare(run_id: str, ctx: AppContext) -> RerunContextResponse:
             )
         )
     else:
-        for name, source in version.params.data_ingestion.sources.items():
+        for name, source in declared.items():
             item = _historical_file(ctx, run, name, source)
             result.sources.append(item)
             if item.state in {"missing", "changed"} and (item.required or item.historical_selected):
@@ -541,9 +553,10 @@ def submit(run_id: str, payload: RerunRequest, ctx: AppContext, user: dict) -> E
                 **{field: replay[field] for field in ("run_id", "control_id", "control_version", "status")}, warnings=warnings
             )
         parent = repository.get_execution(ctx.db_path, run_id)
-        if parent is not None and parent["control_id"] == CONTROL_ID:
+        fused_parent = fused_run.state(parent)
+        if parent is not None and parent["control_id"] == CONTROL_ID and fused_parent is None:
             return _submit_captured(run_id, payload, ctx, user, owner, key, request_fingerprint)
-        if payload.rules_source is not None:
+        if payload.rules_source is not None and fused_parent is None:
             raise business_error("RULES_SOURCE_NOT_APPLICABLE", "rules_source is only applicable to categorization", 422)
         prepared = prepare(run_id, ctx)
         if any(issue.code == "historical_version_unavailable" for issue in prepared.blockers):
@@ -596,6 +609,12 @@ def submit(run_id: str, payload: RerunRequest, ctx: AppContext, user: dict) -> E
             launched_by=launcher_name(user),
             author_id=owner,
             occurrence_id=parent_occ_id,
+            # Fused origin: a fused run again, with the enrichment version of the origin.
+            **(
+                {"rules_source": payload.rules_source, "enrichment_version": fused_parent["enrichment_version"]}
+                if fused_parent is not None
+                else {}
+            ),
         )
         if parent_occ_id:
             occ_service.link_run_to_occurrence(parent_occ_id, submitted.run_id, submitted.control_version)

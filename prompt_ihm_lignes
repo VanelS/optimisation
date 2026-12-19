@@ -39,17 +39,22 @@ M  hermes_back/app/api/controls.py
 M  hermes_back/app/api/executions.py
 M  hermes_back/app/api/inputs.py
 M  hermes_back/app/api/mapping_assistance.py
+M  hermes_back/app/api/reruns.py
 A  hermes_back/app/api/rows_explorer_models.py
 M  hermes_back/app/api/schemas.py
 M  hermes_back/app/config.py
 M  hermes_back/app/core/issue_templates.py
 M  hermes_back/app/core/mem_debug.py
 M  hermes_back/app/core/migrations/runner.py
+M  hermes_back/app/core/planning_progress.py
+M  hermes_back/app/core/progress.py
 M  hermes_back/app/core/repository.py
+M  hermes_back/app/dashboard/status.py
 M  hermes_back/app/domain/categorization_evaluations.py
 M  hermes_back/app/main_pipeline_control/graph/nodes.py
 M  hermes_back/app/main_pipeline_control/models/control_params.py
 A  hermes_back/app/main_pipeline_control/optional_sources.py
+A  hermes_back/app/main_pipeline_control/orchestrator/fused_run.py
 M  hermes_back/app/main_pipeline_control/orchestrator/runner.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/excel.py
 M  hermes_back/app/main_pipeline_control/step1_data_ingestion/sources.py
@@ -68,9 +73,11 @@ A  hermes_back/app/services/categorization_rules_import.py
 M  hermes_back/app/services/control_trace.py
 M  hermes_back/app/services/execution_manifest.py
 M  hermes_back/app/services/mapping_correction.py
+M  hermes_back/app/services/occurrence_service.py
 A  hermes_back/app/services/rows_explorer.py
 A  hermes_back/app/services/source_preview.py
 M  hermes_back/requirements.txt
+A  hermes_back/tests/unit/fused_run_support.py
 A  hermes_back/tests/unit/test_categorization_action_excel.py
 A  hermes_back/tests/unit/test_categorization_category_editor.py
 A  hermes_back/tests/unit/test_categorization_column_rules.py
@@ -80,6 +87,14 @@ A  hermes_back/tests/unit/test_control_description.py
 A  hermes_back/tests/unit/test_control_trace_limits.py
 A  hermes_back/tests/unit/test_excel_engine.py
 A  hermes_back/tests/unit/test_full_export_fast_writer.py
+A  hermes_back/tests/unit/test_fused_launch_api.py
+A  hermes_back/tests/unit/test_fused_run_categorization.py
+A  hermes_back/tests/unit/test_fused_run_continue.py
+A  hermes_back/tests/unit/test_fused_run_enrichment.py
+A  hermes_back/tests/unit/test_fused_run_plan.py
+A  hermes_back/tests/unit/test_fused_run_reading.py
+A  hermes_back/tests/unit/test_fused_run_steps.py
+A  hermes_back/tests/unit/test_halted_status.py
 A  hermes_back/tests/unit/test_input_upload_limits.py
 A  hermes_back/tests/unit/test_mapping_assistance_limits.py
 A  hermes_back/tests/unit/test_me_profiles.py
@@ -852,6 +867,109 @@ Front, à reprendre de la branche (aucun changement de back) :
   dans `evaluation-view.html` et `full-export.ts`.
 Dans MON back, vérifie que `POST …/import/preview` et `POST …/import/{preview_id}/commit` répondent bien ces formats
 (`categorization_evaluation_excel.preview_excel` et `commit_excel`) ; montre-moi tout écart.
+
+## 3 quinquies. Fusion « Écritures manuelles », lot 1 : un run en deux phases (lot du 2026-12-19)
+
+Le métier veut une seule brique à la place de « Enrichissement OD » puis « Catégorisation ». Ce lot livre le socle :
+**un seul run** du contrôle `manual_entries_categorization`, qui enrichit d'abord (le pipeline OD, inchangé), puis
+catégorise sur la synthèse qu'il vient d'écrire. Si l'enrichissement a des KO de cohérence, le run s'arrête au
+nouveau statut **`halted`** (« Arrêtée ») ; il peut être repris une fois (« Continuer quand même ») ou relancé avec
+d'autres sources.
+
+Ce qui ne change pas :
+- un contrôle sans bloc `enrichment`, ou un lancement qui fournit `synthese_od`, se comporte comme avant ;
+- le contrôle `od_data_generation` reste lançable seul ;
+- aucune migration, aucun fichier protégé.
+
+Conception et plan, à lire avant de reporter : `docs/superpowers/specs/2026-12-18-fusion-ecritures-manuelles-design.md`
+et `docs/superpowers/plans/2026-12-19-fusion-ecritures-manuelles-lot1.md`.
+
+### Ce qu'il faut dans les données pour l'utiliser
+
+1. La définition champion de `od_data_generation` doit exister dans `data/controls/` (elle a disparu de ma machine :
+   ne lance rien tant qu'elle n'est pas revenue, et signale-le-moi).
+2. Ses règles au statut `ko` sont les contrôles de cohérence : un seul KO arrête le run. Les règles au statut
+   `pending` ne bloquent pas.
+3. La définition de `manual_entries_categorization` gagne le bloc
+   `"enrichment": {"control_id": "od_data_generation", "version": null}` (`null` : le champion de l'enrichissement au
+   lancement, figé dans le run). Sans ce bloc, rien ne change.
+4. Les noms de sources des deux définitions doivent être disjoints, sinon la version est refusée (422).
+
+### À reporter dans MON back
+
+Nouveau fichier, à reprendre tel quel :
+- `app/main_pipeline_control/orchestrator/fused_run.py` : toute la logique. Répartition des sources entre les deux
+  phases (`plan`, `launch_sources`), sources propres figées au lancement (`freeze_own_sources`), résultat de
+  l'enrichissement et porte (`enrichment_result`, `blocked`), capture différée (`capture_categorization`), reprise
+  (`resume_inputs`, `acceptance`), vue de phase pour la lecture (`phase_view`, `source_shas`), ce que l'API montre
+  (`public_metrics`).
+
+Points d'accroche dans les fichiers existants (lis chaque fichier en entier, reporte seulement ces changements) :
+- `app/main_pipeline_control/models/control_params.py` : classe `EnrichmentRef` et champ facultatif
+  `ControlParams.enrichment`.
+- `app/core/repository.py` :
+  - `STATUS_HALTED = "halted"`, ajouté à `TERMINAL_STATUSES` (relance et suppression possibles, le balayage du
+    démarrage n'y touche pas) ;
+  - `set_run_metrics`, `mark_halted` (`running → halted`, les étapes non commencées restent `pending`),
+    `reserve_continue` (`halted → queued`, atomique) ;
+  - `create_execution` : paramètre facultatif `run_metrics`, écrit dans la transaction de création.
+- `app/core/progress.py` : `ProgressReporter.scope(prefix)` (et `_NullReporter.scope`) : les étapes d'une phase vont
+  sous sa clé (`enrichment/data_ingestion`), les nœuds gardent les leurs.
+- `app/main_pipeline_control/orchestrator/runner.py` :
+  - `submit` : pour un lancement fusionné, `fused_run.plan` remplace `check_sources` et `validate_static` ; aucune
+    capture ; copies figées et bloc `fusion` écrits avec la ligne ; nouveaux paramètres facultatifs
+    `enrichment_read_options` et `enrichment_version` ;
+  - `_run_body` : avant le manifeste, `_enrichment_phase` (phase 1, arrêt `halted` sur KO) puis `_deferred_capture`
+    (archive la synthèse, ouvre la catégorisation) ; le reste du corps est inchangé ;
+  - `resume` : reprise d'un run arrêté ;
+  - `_record_failure` : un échec pendant l'enrichissement garde le rapport d'échec de l'OD ;
+  - `_PhaseClock.restore`, `_acquire_fused_audit_slot` (en isolation `process`, la capacité d'audit est prise au
+    lancement et à la reprise).
+- `app/api/controls.py` :
+  - résumé du contrôle (`_fused_launch_fields`) : `source_names`, `optional_source_names`, `source_modes`,
+    `source_sheets` rendent les sources à demander (celles de l'enrichissement puis les siennes, sans la synthèse) ;
+  - `_validate_source`, `preview_source` : une source de l'enrichissement est lue avec le paramétrage qu'il déclare ;
+  - `_dry_run` → `_fused_dry_run` : l'exécution à blanc d'un lancement fusionné est celle de l'enrichissement
+    (`_record_dry_run` extrait, sans changement de comportement) ;
+  - `start_execution` : options de lecture réparties entre les deux phases (`_split_read_options`), refus fusionné
+    en 422 avec son motif ;
+  - `_save` : `fused_run.check_document` avant d'enregistrer.
+- `app/api/executions.py` :
+  - `POST /api/executions/{run_id}/continue` (202 ; 404 run inconnu ; 409 run non arrêté ou synthèse modifiée) ;
+  - `_run_context(…, phase)` et paramètre de requête `phase` (`enrichment` ou `categorization`) sur `rows-explorer`,
+    `rows-explorer/values`, `rows-explorer/export`, `rows-explorer/judge` (409 en phase d'enrichissement),
+    `rules-summary`, `artifacts`, `artifacts/{name}` ; par défaut : la catégorisation si le run l'a atteinte, sinon
+    l'enrichissement ;
+  - `_public_execution` : blocs `fusion` et `enrichment` sans chemin de fichier ni données de lancement ;
+  - `_run_sources` : pour un run fusionné, les fichiers fournis (pas la synthèse), les sources propres servies depuis
+    leur copie ;
+  - `delete_execution` : supprime aussi `runs/od_data_generation/<run_id>/`.
+- `app/api/reruns.py` : la relance d'un run fusionné passe par la préparation générale, avec les sources du
+  lancement et la version d'enrichissement du run d'origine ; le nouveau run est fusionné.
+- `app/core/planning_progress.py`, `app/dashboard/status.py`, `app/services/occurrence_service.py` : un run `halted`
+  compte comme « en cours » (il attend une décision), ni « fait » ni « en échec ».
+
+Ce que le back écrit pour un run fusionné :
+- `transform_metrics.fusion` : `{enrichment_control_id, enrichment_version, phase, frozen_sources, accepted?}`
+  (`phase` : `enrichment` puis `categorization` ; `accepted` : `{by, by_name, at, ko}` après une reprise) ;
+- `transform_metrics.enrichment` : `{control_id, control_version, status_counts, n_rows, rules, source_shas,
+  synthesis_sha256, transform_metrics, duration_s}` ;
+- étapes (`execution_steps`) : `enrichment`, `enrichment/<nœud>`, `categorization`, `categorization/<nœud>` ;
+- fichiers : `runs/od_data_generation/<run_id>/` (phase 1, dont `synthese_od.csv`) et
+  `runs/manual_entries_categorization/<run_id>/` (phase 2, et `frozen_inputs/` pour les sources figées) ;
+- historique : événements `execution` / `halted` et `enrichment_gaps_accepted`.
+
+Tests (à reprendre, ils tournent sans réseau) : `tests/unit/fused_run_support.py` (appui, aucun test),
+`test_fused_run_plan.py`, `test_halted_status.py`, `test_fused_run_steps.py`, `test_fused_run_enrichment.py`,
+`test_fused_run_categorization.py`, `test_fused_run_continue.py`, `test_fused_launch_api.py`,
+`test_fused_run_reading.py`. Dans `test_rows_explorer.py` et `test_rule_description.py`, seule la signature du
+remplaçant de `_run_context` change (paramètre `phase`).
+
+Limites connues de ce lot, à ne pas corriger sans accord :
+- le contenu des contrôles de cohérence et leur origine (lot 2), les mappings dans la configuration (lot 3), la liste
+  des sources simplifiée et le nom du valideur (lot 4) ne sont pas dans ce lot ;
+- le lancement par l'assistant reste une catégorisation seule (il fournit `synthese_od`) ;
+- la route `/resolve` ne connaît pas les sources de l'enrichissement.
 
 ## 4. Vérifications (montre-moi chaque sortie)
 

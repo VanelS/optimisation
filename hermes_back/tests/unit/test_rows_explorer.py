@@ -258,7 +258,7 @@ def client(parquet, monkeypatch):
     found = {"run_id": "RUN", "control_id": "manual_entries_categorization", "control_version": "v001"}
     events = []
     version = SimpleNamespace(params=SimpleNamespace(process_control=SimpleNamespace(identity_columns=["Key"])))
-    monkeypatch.setattr(executions, "_run_context", lambda ctx, run_id, scope=None: (found, parquet.parent))
+    monkeypatch.setattr(executions, "_run_context", lambda ctx, run_id, scope=None, phase=None: (found, parquet.parent))
     monkeypatch.setattr(executions, "_processed_parquet", lambda directory: parquet)
     monkeypatch.setattr(executions.control_store, "read_control", lambda root, reference: version)
     monkeypatch.setattr(executions, "_current_dispositions", lambda ctx, control_id: {})
@@ -361,7 +361,7 @@ def test_route_judges_every_filtered_row_in_one_batch(client, parquet, monkeypat
     monkeypatch.setattr(executions, "_occurrence_service", lambda ctx: Occurrences())
     monkeypatch.setattr(executions.repository, "create_dispositions", create_dispositions)
     found = {"run_id": "RUN", "control_id": "manual_entries_categorization", "control_version": "v001", "occurrence_id": 7}
-    monkeypatch.setattr(executions, "_run_context", lambda ctx, run_id, scope=None: (found, parquet.parent))
+    monkeypatch.setattr(executions, "_run_context", lambda ctx, run_id, scope=None, phase=None: (found, parquet.parent))
     body = {
         "filters": [{"column": "Entity", "op": "in", "values": ["PA01"]}],
         "judgment": "accepted",

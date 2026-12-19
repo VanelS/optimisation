@@ -52,7 +52,7 @@ def test_the_rules_summary_returns_the_description(tmp_path: Path, monkeypatch):
         }
     ).to_parquet(parquet)
     found = {"control_id": "od_data_generation", "control_version": "v001"}
-    monkeypatch.setattr(executions, "_run_context", lambda ctx, run_id, scope: (found, tmp_path))
+    monkeypatch.setattr(executions, "_run_context", lambda ctx, run_id, scope, phase=None: (found, tmp_path))
     monkeypatch.setattr(executions, "_processed_parquet", lambda directory: parquet)
     ctx = SimpleNamespace(controls_root=tmp_path / "controls", db_path=tmp_path / "hermes.db")
 

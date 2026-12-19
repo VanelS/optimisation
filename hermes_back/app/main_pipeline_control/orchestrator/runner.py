@@ -323,6 +323,7 @@ class ExecutionRunner:
         definition_path: Path | None = None,
         deviations: list[dict[str, Any]] | None = None,
         enrichment_read_options: dict[str, dict[str, Any]] | None = None,
+        enrichment_version: str | None = None,
     ) -> SubmittedExecution:
         """Valide, insère en `queued`, PUIS soumet. L'ordre n'est pas négociable.
 
@@ -332,6 +333,8 @@ class ExecutionRunner:
 
         `enrichment_read_options` : options de lecture (séparateur, encodage) choisies au lancement pour des sources
         de l'enrichissement d'un run fusionné ; refusées pour tout autre lancement.
+        `enrichment_version` : version d'enrichissement d'un run fusionné d'origine (relance) ; sinon celle du bloc
+        `enrichment` du contrôle, à défaut le champion.
         """
         logger.debug("[submit] ▶ Début — control_reference={} run_id={} control_date={}", control_reference, run_id, control_date)
         logger.debug("[submit] Sources brutes reçues : {}", sources)
@@ -348,7 +351,11 @@ class ExecutionRunner:
         logger.debug("[submit] Params extraits : {}", params)
         params, sources = prepare_execution_params(params, sources, rules_source=rules_source, choice_origin=choice_origin)
         # Run fusionné (bloc `enrichment`, synthèse non fournie) : `plan` valide les sources et les deux définitions.
-        fused = fused_run.plan(self.controls_root, params, sources) if fused_run.is_fused(params, sources) else None
+        fused = (
+            fused_run.plan(self.controls_root, params, sources, enrichment_version=enrichment_version)
+            if fused_run.is_fused(params, sources)
+            else None
+        )
         if fused is None:
             if enrichment_read_options:
                 raise fused_run.FusedRunError("Options de lecture d'enrichissement pour un lancement qui n'en a pas.")
