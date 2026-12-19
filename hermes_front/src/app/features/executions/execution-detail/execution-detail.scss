@@ -335,6 +335,12 @@ h3.phase-files {
 .top-rules li:last-child {
   border-bottom: none;
 }
+/* The coherence checks of a halted run, under the two ways out. */
+.halt-rules {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 .origins-file {
   display: inline-flex;
   align-items: center;

@@ -170,7 +170,8 @@
       "DOWNLOAD": "Download every value to fix (CSV)",
       "OWNER": {
         "BUSINESS": "To fix in your files",
-        "TEAM": "For the Hermès team"
+        "TEAM": "For the Hermès team",
+        "CHECK": "Finding to check"
       },
       "NOTE": {
         "SECTION_T_NT": "The section is derived from the activity of the entry: its characters 3 to 5, or the whole activity when it starts with “AA”.",

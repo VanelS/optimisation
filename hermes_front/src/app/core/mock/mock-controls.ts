@@ -1,5 +1,5 @@
 import { ControlSummary, Disposition, EvidenceFile, ExecutionSummary, Json } from '../models';
-import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
+import { MOCK_ANOMALY_ORIGINS, MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
 import { finalCounts, simulate } from './mock-executions';
 import { MockContext, MockRoute, fail, reply } from './mock-types';
 
@@ -696,7 +696,14 @@ function launch(id: string, body: Json) {
       ? {
           transform_metrics: {
             fusion: { enrichment_control_id: ENRICHMENT, enrichment_version: findControl(ENRICHMENT)?.champion ?? 'v001', phase: 'enrichment', frozen_sources: {} },
-            enrichment: { control_id: ENRICHMENT, status_counts: { ok: 4820, ko: 162, pending: 0 }, n_rows: 4982, duration_s: 12 },
+            enrichment: {
+              control_id: ENRICHMENT,
+              status_counts: { ok: 4820, ko: 162, pending: 0 },
+              n_rows: 4982,
+              rules: MOCK_OD_RULES.map(({ name, status, enabled }) => ({ name, status, enabled })),
+              transform_metrics: { anomaly_origins: MOCK_ANOMALY_ORIGINS },
+              duration_s: 12,
+            },
             halts: true,
           },
         }

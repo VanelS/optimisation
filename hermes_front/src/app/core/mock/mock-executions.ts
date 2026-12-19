@@ -61,6 +61,8 @@ const ME_RULES = ['uncategorized_entry', 'low_confidence_ai', 'macro_mismatch_hi
 const OD_RULES = MOCK_OD_RULES.map((r) => r.name);
 /** Written descriptions travel in the rules summary, as Rule.description does in the real back. */
 const RULE_DESCRIPTIONS = new Map(MOCK_OD_RULES.map((r) => [r.name, r.description]));
+/** Columns each rule tests, as the rules summary of the back gives them: the link to the origins of its anomalies. */
+const RULE_COLUMNS = new Map(MOCK_OD_RULES.map((r) => [r.name, [...new Set([...(r.any_of ?? []), ...(r.all_of ?? [])].map((c) => c.column))]]));
 const GENERIC_RULES = ['check_amount', 'check_counterparty'];
 
 const DETAILS: Record<string, (i: number) => string> = {
@@ -80,17 +82,15 @@ const DETAILS: Record<string, (i: number) => string> = {
   low_confidence_ai: (i) => `AI confidence 0.${41 + (i % 30)} below threshold 0.75`,
   macro_mismatch_history: () => 'Macro differs from the Q1 history of the same account',
   missing_justification: () => 'Manual entry without justification',
-  section_not_treated: (i) => `Section SEC${4100 + (i % 60)}: Section_T_NT = ${['NT', 'Missing'][i % 2]}`,
-  pci_not_standard: (i) =>
+  section_non_referencee: (i) => `Section SEC${4100 + (i % 60)}: Section_T_NT = ${['NT', 'Missing'][i % 2]}`,
+  pci_manquant: (i) =>
     i % 3 === 0
       ? `Account ${6061000 + (i % 37) * 100}: PCI classification Missing`
       : `Account ${6061000 + (i % 37) * 100}: typology ${['TECHNICAL', 'DECLARATIVE'][i % 2]} instead of STANDARD`,
-  entry_type_missing: (i) => `No entry type for writing typology ${['AJ', 'RC', 'PR'][i % 3]}`,
-  department_missing: (i) => `Author U${String(20000 + (i % 400)).padStart(6, '0')} not found in the directory`,
-  bu_missing: (i) => `No BU3 / BU5 for section SEC${4100 + (i % 60)}`,
-  app_description_missing: (i) => `No description for application APP-${['GL', 'TRD', 'PAY', 'REC'][i % 4]}`,
-  operator_is_validator: (i) =>
-    i % 4 === 0 ? 'No validator recorded' : `Operator and validator are the same user (U${String(30000 + (i % 90)).padStart(6, '0')})`,
+  type_entree_manquant: (i) => `No entry type for writing typology ${['AJ', 'RC', 'PR'][i % 3]}`,
+  departement_manquant: (i) => `Operator u${String(20000 + (i % 400)).padStart(6, '0')} not found in the operator mapping`,
+  bu_manquante: (i) => `No BU3 / BU5 for section SEC${4100 + (i % 60)}`,
+  description_application_manquante: (i) => `No description for application APP-${['GL', 'TRD', 'PAY', 'REC'][i % 4]}`,
 };
 const EXPECTED: Record<string, string> = {
   service_incorrect: 'service_actual = service_expected',
@@ -98,10 +98,9 @@ const EXPECTED: Record<string, string> = {
   section_mgr_missing: 'section_mgr_actual is not empty',
   financing_tick_inconsistent: 'financing_tick matches section type',
   low_confidence_ai: 'confidence ≥ 0.75',
-  section_not_treated: 'Section_T_NT = T',
-  pci_not_standard: 'PCI classified, Account_Typology = STANDARD',
-  department_missing: 'author found in the directory',
-  operator_is_validator: 'Validator_ID ≠ Operator_ID',
+  section_non_referencee: 'Section_T_NT = T',
+  pci_manquant: 'PCI classified, Account_Typology = STANDARD',
+  departement_manquant: 'operator found in the mapping',
 };
 const SECTION_NAMES = [
   'Equity Derivatives Paris',
@@ -526,6 +525,7 @@ function rulesSummary(run: ExecutionSummary): RuleSummary[] {
       expected_value: EXPECTED[rule] ?? null,
       current_value: n_ko ? detailFor(rule, ri) : null,
       description: RULE_DESCRIPTIONS.get(rule) ?? null,
+      columns: RULE_COLUMNS.get(rule) ?? [],
     };
   });
 }
@@ -721,6 +721,8 @@ function artifactsOf(run: ExecutionSummary): ArtifactEntry[] {
       ? [
           { name: 'full_data.csv', path: 'full_data.csv', size: 90_000 + rows * 64, is_dir: false },
           { name: 'synthese_od.csv', path: 'synthese_od.csv', size: 60_000 + rows * 48, is_dir: false },
+          // Every value to fix, by source: written when the run has anomalies.
+          ...((run.n_ko ?? 0) > 0 ? [{ name: 'anomaly_origins.csv', path: 'anomaly_origins.csv', size: 4_812, is_dir: false }] : []),
         ]
       : run.control_id === CATEGORIZATION
         ? PERIMETERS_FAILED.has(run.run_id)

@@ -93,6 +93,7 @@
             <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
           </div>
         } @else if (topRules().length) {
+          <h3 class="halt-rules">{{ 'EXECUTIONS.FUSED.HALT_RULES' | translate }}</h3>
           <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES' }" />
         }
       </hermes-halt-card>

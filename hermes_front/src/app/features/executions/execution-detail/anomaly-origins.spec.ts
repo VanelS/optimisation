@@ -131,12 +131,14 @@ describe('ruleOrigins', () => {
     expect(ruleOrigins(exec, ['Entry_Type'])[0].file).toBe('OD_decembre.csv');
   });
 
-  it('gives the gaps of our own processing to the team, the others to the business', () => {
-    const unexplained = { ...ORIGINS.columns.Entry_Type.origins[0], code: 'unexplained' };
-    const exec = run('succeeded', { anomaly_origins: { columns: { Entry_Type: { origins: [ORIGINS.columns.Entry_Type.origins[0], unexplained] } } } });
+  it('says who acts: the team on the gaps of the processing, nobody on a finding, the business on its files', () => {
+    const format = ORIGINS.columns.Entry_Type.origins[0];
+    const origins = ['unexplained', 'validator_empty', 'same_operator', 'value_empty'].map((code) => ({ ...format, code }));
+    const exec = run('succeeded', { anomaly_origins: { columns: { Entry_Type: { origins: [format, ...origins] } } } });
 
-    expect(ruleOrigins(exec, ['Entry_Type']).map((origin) => origin.owner)).toEqual(['team', 'team']);
-    expect(ruleOrigins(odRun, ['Account_Typology'])[0].owner).toBe('business');
+    expect(ruleOrigins(exec, ['Entry_Type']).map((origin) => origin.owner)).toEqual(['team', 'team', 'check', 'check', 'business']);
+    expect(ruleOrigins(odRun, ['Account_Typology'])[0].owner).toBe('check');
+    expect(ruleOrigins(odRun, ['PCI_Classification']).map((origin) => origin.owner)).toEqual(['business', 'business']);
   });
 });
 

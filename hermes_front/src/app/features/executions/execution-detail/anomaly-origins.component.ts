@@ -24,11 +24,9 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
             <span class="owner chip">{{ v.owner | translate }}</span>
             <span class="rows small">{{ 'EXECUTIONS.ORIGINS.ROWS' | translate: { count: (v.origin.rows | hNumber) } }}</span>
           </div>
-          <p>
-            <span class="operation">{{ v.text.operation | translate: v.text.params }}</span>
-            <span class="action">{{ v.text.action | translate: v.text.params }}</span>
-          </p>
-          @if (v.text.note; as note) {
+          <p class="operation">{{ v.text.operation | translate: v.text.params }}</p>
+          <p class="action">{{ v.text.action | translate: v.text.params }}</p>
+          @if (v.note; as note) {
             <p class="note small muted">{{ note | translate }}</p>
           }
           @if (v.origin.values.length) {
@@ -42,7 +40,7 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
                   @if (value.found; as found) {
                     <span class="found">{{ 'EXECUTIONS.ORIGINS.FOUND' | translate: { found } }}</span>
                   }
-                  <span class="count">{{ value.rows | hNumber }}</span>
+                  <span class="count">×{{ value.rows | hNumber }}</span>
                 </li>
               }
               @if (v.origin.more > 0) {
@@ -105,6 +103,9 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
       color: var(--text);
       font-weight: 500;
     }
+    .note {
+      margin-top: 2px;
+    }
     .values {
       display: flex;
       flex-wrap: wrap;
@@ -130,11 +131,14 @@ export class AnomalyOrigins {
   /** Link to the file that lists every value, when the run has it. */
   readonly moreHref = input<string | null>(null);
 
-  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string }[]>(() =>
-    this.origins().map((origin) => ({
-      origin,
-      text: originText(origin),
-      owner: `EXECUTIONS.ORIGINS.OWNER.${origin.owner === 'team' ? 'TEAM' : 'BUSINESS'}`,
-    })),
-  );
+  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string; note: string | null }[]>(() => {
+    const noted = new Set<string>();
+    return this.origins().map((origin) => {
+      const text = originText(origin);
+      // What to know about a column is said once, under its first cause.
+      const note = noted.has(origin.column) ? null : text.note;
+      noted.add(origin.column);
+      return { origin, text, owner: `EXECUTIONS.ORIGINS.OWNER.${origin.owner.toUpperCase()}`, note };
+    });
+  });
 }

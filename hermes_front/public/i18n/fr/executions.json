@@ -170,7 +170,8 @@
       "DOWNLOAD": "Télécharger toutes les valeurs à corriger (CSV)",
       "OWNER": {
         "BUSINESS": "À corriger dans vos fichiers",
-        "TEAM": "Pour l’équipe Hermès"
+        "TEAM": "Pour l’équipe Hermès",
+        "CHECK": "Constat à vérifier"
       },
       "NOTE": {
         "SECTION_T_NT": "La section est déduite de l’activité de l’écriture : ses caractères 3 à 5, ou l’activité entière si elle commence par « AA ».",

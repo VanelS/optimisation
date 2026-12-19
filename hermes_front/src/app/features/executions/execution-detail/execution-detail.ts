@@ -174,9 +174,12 @@ export class ExecutionDetail {
     [...(this.rules().data ?? [])].sort((a, b) => b.n_ko - a.n_ko || a.rule_name.localeCompare(b.rule_name)),
   );
   protected readonly rulesKo = computed(() => this.rulesSorted().filter((r) => r.n_ko > 0));
-  /** Worst rules first. On a halted run: only the coherence checks that stopped it, not the `pending` ones. */
+  /**
+   * Worst rules first. On a halted run: every coherence check that stopped it (not the `pending` ones), because
+   * each one has something to fix.
+   */
   protected readonly topRules = computed(() =>
-    (this.halted() ? haltRules(this.exec(), this.rulesKo()) : this.rulesKo()).slice(0, TOP_RULES),
+    this.halted() ? haltRules(this.exec(), this.rulesKo()) : this.rulesKo().slice(0, TOP_RULES),
   );
   /** Excel and CSV in view; parquet, archives and the rest folded: the business does not use them. */
   /** Where the anomalies of each listed rule come from (an OD run, or the enrichment of a halted fused run). */

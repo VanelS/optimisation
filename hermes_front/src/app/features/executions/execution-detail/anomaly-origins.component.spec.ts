@@ -13,7 +13,7 @@ const TEXTS = {
       VALUE_ROWS: '{{value}} : {{count}} écritures',
       MORE: 'et {{count}} autres valeurs',
       MORE_FILE: 'Voir toutes les valeurs (CSV)',
-      OWNER: { BUSINESS: 'À corriger dans vos fichiers', TEAM: 'Pour l’équipe Hermès' },
+      OWNER: { BUSINESS: 'À corriger dans vos fichiers', TEAM: 'Pour l’équipe Hermès', CHECK: 'Constat à vérifier' },
       NOTE: { SECTION_T_NT: 'La section est déduite de l’activité.' },
       KEY_ABSENT: {
         TITLE: 'Valeurs absentes de {{source}}',
@@ -72,7 +72,7 @@ describe('AnomalyOrigins', () => {
     expect(texts('.origin .rows')[0]).toContain('Écritures concernées :');
     expect(texts('.origin .rows')[0]).toMatch(/1\s?200/);
     expect(texts('.origin .owner')).toEqual(['À corriger dans vos fichiers']);
-    expect(texts('.values .value').map((text) => text?.replace(/[\s\u202f\u00a0]/g, ''))).toEqual(['605120001000', '7061100015']);
+    expect(texts('.values .value').map((text) => text?.replace(/[\s\u202f\u00a0]/g, ''))).toEqual(['60512000×1000', '70611000×15']);
   });
 
   it('says how many values are not listed, with the file that has them all', async () => {
@@ -93,18 +93,26 @@ describe('AnomalyOrigins', () => {
 
   it('tells the business when a gap is for the team, and what the reference holds when the value is unexpected', async () => {
     const format: AnomalyOrigin = { ...absent, code: 'key_format', owner: 'team', file: null, values: [], more: 0 };
-    const finding: AnomalyOrigin = { ...absent, code: 'business_value', values: [{ value: '60110000', rows: 40, found: 'TECHNIQUE' }], more: 0 };
+    const finding: AnomalyOrigin = {
+      ...absent,
+      code: 'business_value',
+      owner: 'check',
+      values: [{ value: '60110000', rows: 40, found: 'TECHNIQUE' }],
+      more: 0,
+    };
     await render([format, finding]);
 
-    expect(texts('.origin .owner')).toEqual(['Pour l’équipe Hermès', 'À corriger dans vos fichiers']);
+    expect(texts('.origin .owner')).toEqual(['Pour l’équipe Hermès', 'Constat à vérifier']);
     expect(el.querySelectorAll('.origin')[0].querySelector('.file')).toBeNull();
     expect(el.querySelectorAll('.origin')[0].querySelector('.values')).toBeNull();
     expect(texts('.values .value')[0]).toContain('trouvé : TECHNIQUE');
   });
 
-  it('adds what to know about the column, and renders nothing without origins', async () => {
-    await render([{ ...absent, column: 'Section_T_NT' }]);
+  it('adds what to know about the column, once per column, and renders nothing without origins', async () => {
+    const section = { ...absent, column: 'Section_T_NT' };
+    await render([section, absent, { ...section, code: 'key_format' }]);
     expect(texts('.origin .note')).toEqual(['La section est déduite de l’activité.']);
+    expect(el.querySelectorAll('.origin')[0].querySelector('.note')).not.toBeNull();
 
     fixture.componentRef.setInput('origins', []);
     await fixture.whenStable();

@@ -8,8 +8,9 @@ import { SpinnerComponent } from '../../../shared/spinner.component';
 import { CONTINUE_ERROR_KEY, FusedRunApi, continueError } from './fused-run-api';
 
 /**
- * A fused run stopped at its enrichment: why, the counts by coherence check (projected by the page), and the two
- * ways out. Rerunning with other sources is the usual one; continuing anyway is asked twice and recorded.
+ * A fused run stopped at its enrichment: why, the two ways out, then the coherence checks with where their
+ * anomalies come from (projected by the page). Rerunning with other sources is the usual way out; continuing
+ * anyway is asked twice and recorded.
  */
 @Component({
   selector: 'hermes-halt-card',
@@ -24,7 +25,6 @@ import { CONTINUE_ERROR_KEY, FusedRunApi, continueError } from './fused-run-api'
       {{ 'EXECUTIONS.FUSED.HALT_TEXT' | translate: { ko: (ko() | hNumber), rows: (rows() | hNumber) } }}
       {{ 'EXECUTIONS.FUSED.HALT_CHOICE' | translate }}
     </p>
-    <ng-content />
     @if (error(); as message) {
       <p class="panel-error small" role="alert">{{ message === fallback ? (message | translate) : message }}</p>
     }
@@ -55,6 +55,7 @@ import { CONTINUE_ERROR_KEY, FusedRunApi, continueError } from './fused-run-api'
         </button>
       }
     </div>
+    <ng-content />
   </section>`,
   styles: `
     .halt {

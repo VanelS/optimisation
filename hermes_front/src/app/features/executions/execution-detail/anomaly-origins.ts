@@ -33,8 +33,11 @@ export interface AnomalyOrigin {
   values: OriginValue[];
   /** Values not listed here: they are in the downloadable file. */
   more: number;
-  /** Who can act: the business on its files, or the Hermès team when the gap is in the processing. */
-  owner: 'business' | 'team';
+  /**
+   * Who acts: the business on its files, the Hermès team when the gap is in the processing, or nobody on a file
+   * when the cause is a finding to check (the data is there).
+   */
+  owner: 'business' | 'team' | 'check';
 }
 
 export interface OriginText {
@@ -61,6 +64,8 @@ const CAUSES = new Set([
 const PROCESSING_RULES = new Set(['pci_566', 'pci_not_numeric', 'ift_outstanding']);
 /** Gaps of the processing itself: nothing for the business to fix in its files. */
 const TEAM_CAUSES = new Set(['key_format', 'unexplained']);
+/** Findings: the data is present, there is something to check, not a file to complete. */
+const CHECK_CAUSES = new Set(['business_value', 'validator_empty', 'same_operator']);
 const NOTED_COLUMNS = new Set(['Section_T_NT', 'Department', 'BU3_BU5_ShortName']);
 const KEYS = 'EXECUTIONS.ORIGINS';
 
@@ -103,7 +108,7 @@ function origin(column: string, raw: Record<string, unknown>, sources: Record<st
     valueCount,
     values,
     more: valueCount - values.length,
-    owner: TEAM_CAUSES.has(code) ? 'team' : 'business',
+    owner: TEAM_CAUSES.has(code) ? 'team' : CHECK_CAUSES.has(code) ? 'check' : 'business',
   };
 }
 
