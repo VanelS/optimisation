@@ -32,10 +32,9 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
           @if (v.origin.values.length) {
             <ul class="values">
               @for (value of v.origin.values; track value.value) {
-                <li
-                  class="value chip mono"
-                  [attr.title]="'EXECUTIONS.ORIGINS.VALUE_ROWS' | translate: { value: value.value, count: (value.rows | hNumber) }"
-                >
+                @let spoken = 'EXECUTIONS.ORIGINS.VALUE_ROWS' | translate: { value: value.value, count: (value.rows | hNumber) };
+                <!-- Read aloud, the number says what it counts; with a found value, the chip is read as written. -->
+                <li class="value chip mono" [attr.title]="spoken" [attr.aria-label]="value.found ? null : spoken">
                   <span>{{ value.value }}</span>
                   @if (value.found; as found) {
                     <span class="found">{{ 'EXECUTIONS.ORIGINS.FOUND' | translate: { found } }}</span>

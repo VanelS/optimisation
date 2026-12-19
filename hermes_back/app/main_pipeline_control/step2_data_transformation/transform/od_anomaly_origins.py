@@ -121,16 +121,19 @@ def lookup_origins(
 
 
 def _counted(found: Mapping[str, pd.DataFrame | None]) -> pd.DataFrame:
-    """Toutes les causes à plat : une ligne par colonne contrôlée, cause et valeur, avec son nombre d'écritures."""
-    frames = [frame[_ORIGIN_FIELDS].assign(column=column) for column, frame in found.items() if frame is not None and not frame.empty]
-    if not frames:
+    """Toutes les causes à plat : une ligne par colonne contrôlée, cause et valeur, avec son nombre d'écritures.
+
+    Chaque colonne contrôlée est comptée à part avant d'être réunie aux autres : la table ne porte jamais une ligne
+    par écriture en anomalie de toutes les colonnes à la fois.
+    """
+    counts = [
+        frame.groupby(_ORIGIN_FIELDS, sort=False, dropna=False).size().reset_index(name="n_rows").assign(column=column)
+        for column, frame in found.items()
+        if frame is not None and not frame.empty
+    ]
+    if not counts:
         return pd.DataFrame(columns=["column", *_ORIGIN_FIELDS, "n_rows"])
-    return (
-        pd.concat(frames, ignore_index=True)
-        .groupby(["column", *_ORIGIN_FIELDS], sort=False, dropna=False)
-        .size()
-        .reset_index(name="n_rows")
-    )
+    return pd.concat(counts, ignore_index=True)[["column", *_ORIGIN_FIELDS, "n_rows"]]
 
 
 def summarize(found: Mapping[str, pd.DataFrame | None]) -> dict[str, Any]:
@@ -138,8 +141,11 @@ def summarize(found: Mapping[str, pd.DataFrame | None]) -> dict[str, Any]:
 
     Chaque cause garde ses `MAX_VALUES` valeurs les plus fréquentes ; `n_values` dit combien il y en a en tout.
     """
+    return _summary(_counted(found))
+
+
+def _summary(counted: pd.DataFrame) -> dict[str, Any]:
     columns: dict[str, Any] = {}
-    counted = _counted(found)
     for column, rows in counted.groupby("column", sort=False):
         origins = []
         for (code, rule, source, source_column, key_column), group in rows.groupby(_ORIGIN_FIELDS[:5], sort=False):
@@ -166,7 +172,10 @@ def summarize(found: Mapping[str, pd.DataFrame | None]) -> dict[str, Any]:
 
 def detail(found: Mapping[str, pd.DataFrame | None]) -> pd.DataFrame:
     """Table du fichier `anomaly_origins.csv` : toutes les valeurs à corriger, par fichier puis par contrôle."""
-    counted = _counted(found)
+    return _detail(_counted(found))
+
+
+def _detail(counted: pd.DataFrame) -> pd.DataFrame:
     table = pd.DataFrame(
         {
             "Controlled_Column": counted["column"],
@@ -381,4 +390,5 @@ def diagnose(synthesis: pd.DataFrame, sources: Mapping[str, pd.DataFrame]) -> tu
         ),
         "Validator_ID": _four_eyes(synthesis),
     }
-    return summarize(found), detail(found)
+    counted = _counted(found)
+    return _summary(counted), _detail(counted)

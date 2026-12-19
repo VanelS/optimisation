@@ -173,8 +173,10 @@ Recherche du compte de l'écriture (PCI) dans la colonne Code.
 ```
 
 - le nom du fichier réellement déposé pour ce run est affiché à côté du nom de la source ;
-- les causes à traiter par l'équipe Hermès (`key_format`, `unexplained`) le disent clairement : « rien à corriger
-  dans vos fichiers » ;
+- chaque cause dit qui agit : « À corriger dans vos fichiers », « Constat à vérifier » (typologie non standard,
+  quatre yeux : la donnée est là) ou « Pour l'équipe Hermès » (`key_format`, `unexplained`) ;
+- sur un run arrêté, toutes les règles bloquantes en KO sont listées (plus seulement les cinq premières), et les
+  deux boutons de la carte d'arrêt passent au-dessus de cette liste, devenue longue ;
 - au-delà de dix valeurs : « et N autres », avec le lien vers `anomaly_origins.csv` ;
 - un lien « Télécharger la liste des valeurs à corriger » dans la carte d'arrêt.
 

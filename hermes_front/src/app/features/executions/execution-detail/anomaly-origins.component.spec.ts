@@ -73,6 +73,8 @@ describe('AnomalyOrigins', () => {
     expect(texts('.origin .rows')[0]).toMatch(/1\s?200/);
     expect(texts('.origin .owner')).toEqual(['À corriger dans vos fichiers']);
     expect(texts('.values .value').map((text) => text?.replace(/[\s\u202f\u00a0]/g, ''))).toEqual(['60512000×1000', '70611000×15']);
+    // Read aloud, a value says what its number counts.
+    expect(el.querySelector('.values .value')?.getAttribute('aria-label')).toMatch(/^60512000 : 1\s?000 écritures$/);
   });
 
   it('says how many values are not listed, with the file that has them all', async () => {
