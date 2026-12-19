@@ -10,6 +10,8 @@ const TEXTS = {
       ROWS: '{{count}} écritures',
       ROW: '{{count}} écriture',
       WHY: 'Pourquoi :',
+      CHECK: 'Contrôle KO :',
+      CHECKS: 'Contrôles KO :',
       FOUND: 'trouvé : {{found}}',
       VALUE_ROWS: '{{value}} : {{count}} écritures',
       MORE: 'et {{count}} autres valeurs',
@@ -17,10 +19,10 @@ const TEXTS = {
       OWNER: { TEAM: 'Équipe Hermès', CHECK: 'À vérifier' },
       NOTE: { SECTION_T_NT: 'La section est déduite de l’activité.' },
       KEY_ABSENT: {
-        LINE: 'Ajoutez les valeurs manquantes à la colonne {{sourceColumn}} du fichier {{file}}',
+        LINE: 'Ajoutez les valeurs manquantes à la colonne {{sourceColumn}}',
         OPERATION: '{{keyColumn}} est cherché dans la colonne {{sourceColumn}} de {{source}}.',
       },
-      KEY_FORMAT: { LINE: 'Valeurs écrites autrement que dans {{file}}', OPERATION: 'Différence d’écriture.' },
+      KEY_FORMAT: { LINE: 'Valeurs écrites autrement : à signaler', OPERATION: 'Différence d’écriture.' },
       BUSINESS_VALUE: { LINE: 'Vérifiez ces écritures', OPERATION: 'Valeur inattendue.' },
     },
   },
@@ -49,7 +51,7 @@ describe('AnomalyOrigins', () => {
   let el: HTMLElement;
   const texts = (selector: string) => [...el.querySelectorAll(selector)].map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
 
-  async function render(origins: AnomalyOrigin[], moreHref: string | null = null): Promise<void> {
+  async function render(origins: AnomalyOrigin[], moreHref: string | null = null, showFile = true): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideTranslateService()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', TEXTS);
@@ -57,6 +59,7 @@ describe('AnomalyOrigins', () => {
     fixture = TestBed.createComponent(AnomalyOrigins);
     fixture.componentRef.setInput('origins', origins);
     fixture.componentRef.setInput('moreHref', moreHref);
+    fixture.componentRef.setInput('showFile', showFile);
     el = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
   }
@@ -65,7 +68,8 @@ describe('AnomalyOrigins', () => {
     await render([absent]);
 
     expect(el.querySelector('ul.origins')?.getAttribute('aria-label')).toBe('D’où viennent ces anomalies');
-    expect(texts('.origin summary .line')).toEqual(['Ajoutez les valeurs manquantes à la colonne Code du fichier Comptes_2026-12.xlsx']);
+    expect(texts('.origin summary .line')).toEqual(['Ajoutez les valeurs manquantes à la colonne Code']);
+    expect(texts('.origin summary .file')).toEqual(['Comptes_2026-12.xlsx']);
     expect(texts('.origin summary .rows')[0]).toMatch(/^1\s?200 écritures$/);
     // Correcting their files is the usual case: only the exceptions carry a label.
     expect(el.querySelectorAll('.origin .owner').length).toBe(0);
@@ -80,6 +84,13 @@ describe('AnomalyOrigins', () => {
     expect(texts('.values .value').map((text) => text?.replace(/[\s\u202f\u00a0]/g, ''))).toEqual(['60512000×1000', '70611000×15']);
     // Read aloud, a value says what its number counts.
     expect(el.querySelector('.values .value')?.getAttribute('aria-label')).toMatch(/^60512000 : 1\s?000 écritures$/);
+  });
+
+  it('leaves the file out when the list is already under it, and says which checks a cause explains', async () => {
+    await render([{ ...absent, checks: ['pci_manquant'] }, { ...absent, code: 'business_value', checks: ['pci_manquant', 'pci_bis'] }], null, false);
+
+    expect(el.querySelectorAll('.origin summary .file').length).toBe(0);
+    expect(texts('.origin .checks')).toEqual(['Contrôle KO : pci_manquant', 'Contrôles KO : pci_manquant, pci_bis']);
   });
 
   it('says one entry in the singular', async () => {
@@ -116,7 +127,8 @@ describe('AnomalyOrigins', () => {
     await render([format, finding]);
 
     expect(texts('.origin summary .owner')).toEqual(['Équipe Hermès', 'À vérifier']);
-    expect(texts('.origin summary .line')[0]).toBe('Valeurs écrites autrement que dans accounts');
+    // No file kept for the source in the run: the source's name stands for it.
+    expect(texts('.origin summary .file')[0]).toBe('accounts');
     expect(el.querySelectorAll('.origin')[0].querySelector('.values')).toBeNull();
     expect(texts('.values .value')[0]).toContain('trouvé : TECHNIQUE');
   });

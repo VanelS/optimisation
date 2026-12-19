@@ -70,6 +70,13 @@ de merger.
   à lire) ; la carte « Règles » d'un run terminé les garde. Le nom du contrôle passe en graisse 500 pour mener ses
   causes.
 - Coût si faux : une valeur à corriger demande un clic de plus ; le fichier CSV les donne toutes d'un coup.
+- Vue par fichier (demandée ensuite, « avoir les deux sans que ça fasse trop ») : un sélecteur « Par contrôle » /
+  « Par fichier » dans la carte d'arrêt, une vue à la fois, par contrôle par défaut. Les mêmes causes, chacune une
+  seule fois, avec dans son détail les contrôles qu'elle explique ; les fichiers aux plus d'écritures d'abord. Le choix
+  est gardé dans le navigateur (service `LocalStorage` du projet). La phrase d'une cause ne nomme plus le fichier : il
+  s'affiche à côté dans la vue par contrôle et en tête de groupe dans la vue par fichier.
+- Décision : le sélecteur n'est que dans la carte d'arrêt, là où le métier corrige avant de relancer ; la carte
+  « Règles » d'un run OD terminé reste par contrôle — coût si faux : à ajouter là aussi, la logique est prête.
 
 ## Points mineurs reportés
 

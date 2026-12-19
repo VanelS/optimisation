@@ -177,23 +177,23 @@
         "BU3_BU5_SHORTNAME": "The BU of a section is read in perimeters: BU 5 under “Global Markets”, BU 3 otherwise."
       },
       "KEY_EMPTY": {
-        "LINE": "Fill in {{keyColumn}} in the file {{file}}",
+        "LINE": "Fill in the {{keyColumn}} column",
         "OPERATION": "The {{keyColumn}} column of these entries is empty: there is nothing to look up in the reference files."
       },
       "KEY_ABSENT": {
-        "LINE": "Add the missing values to the {{sourceColumn}} column of the file {{file}}",
+        "LINE": "Add the missing values to the {{sourceColumn}} column",
         "OPERATION": "The entry’s {{keyColumn}} is looked up in the {{sourceColumn}} column of {{source}}: these values are not there."
       },
       "KEY_FORMAT": {
-        "LINE": "Values written differently from the file {{file}}: report it to the Hermès team",
+        "LINE": "Values written differently: report it to the Hermès team",
         "OPERATION": "These values exist in the {{sourceColumn}} column of {{source}}, written slightly differently: a space, capitals, leading zeros or a trailing “.0”. Until it is fixed, writing the value the same way in both files fixes the run."
       },
       "VALUE_EMPTY": {
-        "LINE": "Fill in {{sourceColumn}} for these values in the file {{file}}",
+        "LINE": "Fill in {{sourceColumn}} for these values",
         "OPERATION": "These values are in {{source}}, but their {{sourceColumn}} column is empty."
       },
       "BUSINESS_VALUE": {
-        "LINE": "Check these entries: {{sourceColumn}} does not hold the expected value in the file {{file}}",
+        "LINE": "Check these entries: {{sourceColumn}} does not hold the expected value",
         "OPERATION": "Nothing is missing from your files: these values are in {{source}}, but their {{sourceColumn}} column does not hold the expected value."
       },
       "UNEXPLAINED": {
@@ -210,24 +210,30 @@
       },
       "PROCESSING_RULE": {
         "PCI_566": {
-          "LINE": "Fill in {{sourceColumn}} for the 566 accounts in the file {{file}}",
+          "LINE": "Fill in {{sourceColumn}} for the 566 accounts",
           "OPERATION": "Processing rule: a 566 account has no default value for {{column}}."
         },
         "PCI_NOT_NUMERIC": {
-          "LINE": "Fill in {{sourceColumn}} for the accounts that do not start with a digit, in the file {{file}}",
+          "LINE": "Fill in {{sourceColumn}} for the accounts that do not start with a digit",
           "OPERATION": "Processing rule: the default classification is read from the first digit of the account."
         },
         "IFT_OUTSTANDING": {
-          "LINE": "Fill in {{sourceColumn}} for the IFT En-cours/Emprunt accounts in the file {{file}}",
+          "LINE": "Fill in {{sourceColumn}} for the IFT En-cours/Emprunt accounts",
           "OPERATION": "Processing rule: an account whose label contains “IFT” and “En-cours/Emprunt” must carry an exception cause."
         },
         "OTHER": {
-          "LINE": "Fill in {{sourceColumn}} for these values in the file {{file}}",
+          "LINE": "Fill in {{sourceColumn}} for these values",
           "OPERATION": "A processing rule leaves {{column}} without a value for these entries."
         }
       },
       "ROW": "{{count}} entry",
-      "WHY": "Why:"
+      "WHY": "Why:",
+      "FILES": "KO by source file",
+      "VIEW": "Group the causes",
+      "BY_CHECK": "By check",
+      "BY_FILE": "By file",
+      "CHECK": "KO check:",
+      "CHECKS": "KO checks:"
     },
     "FUSED": {
       "HALT_TITLE": "Halted at the enrichment",

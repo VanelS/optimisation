@@ -93,8 +93,31 @@
             <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
           </div>
         } @else if (topRules().length) {
-          <h3 class="halt-rules">{{ 'EXECUTIONS.FUSED.HALT_RULES' | translate }}</h3>
-          <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
+          @let byFile = originsView() === 'file' && fileOrigins().length > 0;
+          <div class="halt-rules-head">
+            <h3 class="halt-rules">{{ (byFile ? 'EXECUTIONS.ORIGINS.FILES' : 'EXECUTIONS.FUSED.HALT_RULES') | translate }}</h3>
+            <!-- The same causes, under their check or under the file to open: one view at a time. -->
+            @if (fileOrigins().length) {
+              <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.ORIGINS.VIEW' | translate">
+                <button type="button" data-view="check" [class.active]="!byFile" [attr.aria-pressed]="!byFile" (click)="setOriginsView('check')">
+                  {{ 'EXECUTIONS.ORIGINS.BY_CHECK' | translate }}
+                </button>
+                <button type="button" data-view="file" [class.active]="byFile" [attr.aria-pressed]="byFile" (click)="setOriginsView('file')">
+                  {{ 'EXECUTIONS.ORIGINS.BY_FILE' | translate }}
+                </button>
+              </div>
+            }
+          </div>
+          @if (byFile) {
+            <hermes-origins-by-file [files]="fileOrigins()" [moreHref]="originsHref()" />
+            @if (originsHref(); as href) {
+              <a class="origins-file small" [href]="href" download>
+                <hermes-icon name="download" [size]="14" />{{ 'EXECUTIONS.ORIGINS.DOWNLOAD' | translate }}
+              </a>
+            }
+          } @else {
+            <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
+          }
         }
       </hermes-halt-card>
     }

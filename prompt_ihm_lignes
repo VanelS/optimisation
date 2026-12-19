@@ -198,6 +198,8 @@ A  hermes_front/src/app/features/executions/execution-detail/fused-run.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/fused-run.ts
 A  hermes_front/src/app/features/executions/execution-detail/halt-card.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/halt-card.ts
+A  hermes_front/src/app/features/executions/execution-detail/origins-by-file.component.spec.ts
+A  hermes_front/src/app/features/executions/execution-detail/origins-by-file.component.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.spec.ts
 A  hermes_front/src/app/features/executions/execution-detail/perimeters-api.ts
 A  hermes_front/src/app/features/executions/execution-detail/run-sources-api.spec.ts
@@ -1191,17 +1193,22 @@ Tests à copier : `tests/unit/od_origins_support.py`, `test_od_anomaly_origins.p
 
 - Nouveaux : `execution-detail/anomaly-origins.ts` (+ spec) : lecture des origines, lien règle → colonnes →
   origines, clés de traduction par cause ; `execution-detail/anomaly-origins.component.ts` (+ spec) : la liste
-  affichée sous une règle.
+  affichée sous une règle ; `execution-detail/origins-by-file.component.ts` (+ spec) : les mêmes causes rangées
+  par fichier.
 - Modifiés : `core/models.ts` (`RuleSummary.columns`), `execution-detail/execution-detail.{ts,html,scss}` (origines
   sous chaque règle de la carte d'arrêt et de la carte « Règles » d'un run OD, lien de téléchargement, toutes les
   règles bloquantes listées quand le run est arrêté), `execution-detail/halt-card.ts` (les deux boutons passent
   au-dessus de la liste des contrôles, devenue longue), `public/i18n/{fr,en}/executions.json` (bloc
   `EXECUTIONS.ORIGINS.*`), les trois fichiers de démo.
-- Affichage : une ligne par cause sous le contrôle (quoi faire, dans quel fichier, combien d'écritures) ; les
+- Affichage : une ligne par cause sous le contrôle (quoi faire, le fichier à côté, combien d'écritures) ; les
   valeurs et le « Pourquoi » s'ouvrent au clic sur la ligne. Sur un run arrêté, la part de KO (barre et %) n'est plus
   affichée à côté de chaque contrôle : le nombre de KO suffit.
-- Les phrases sont dans `EXECUTIONS.ORIGINS.<CODE>.LINE` (la ligne : quoi faire, dans quel fichier) et
-  `.OPERATION` (le pourquoi). Le PO peut les réécrire sans toucher au back.
+- Sur un run arrêté, un sélecteur « Par contrôle » / « Par fichier » range les mêmes causes sous leur contrôle (par
+  défaut) ou sous le fichier à ouvrir ; dans la vue par fichier, le détail d'une cause dit quels contrôles elle
+  explique. Le choix est gardé dans le navigateur de chacun. La carte « Règles » d'un run OD terminé reste par
+  contrôle.
+- Les phrases sont dans `EXECUTIONS.ORIGINS.<CODE>.LINE` (la ligne : quoi faire) et `.OPERATION` (le pourquoi). Le
+  PO peut les réécrire sans toucher au back.
 - Corriger ses fichiers est le cas courant et ne porte pas d'étiquette ; seules les exceptions en ont une :
   « À vérifier » (typologie non standard, quatre yeux) et « Équipe Hermès » (valeur écrite autrement, origine non
   expliquée).

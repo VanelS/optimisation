@@ -5,8 +5,8 @@ import { IconComponent } from '../../../shared/icon.component';
 import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
 
 /**
- * Where the anomalies of a coherence check come from, under the check: one line per cause, saying what to do in
- * which file and for how many entries. The values and the reason open under the line, on demand: the list stays a
+ * Where the anomalies of a coherence check come from, under the check or under the file to act on: one line per
+ * cause, saying what to do, in which file and for how many entries. The values and the reason open under the line, on demand: the list stays a
  * to-do list a controller reads at a glance, biggest cause first.
  */
 @Component({
@@ -20,7 +20,12 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
           <details>
             <summary>
               <hermes-icon name="chevron-right" [size]="14" class="caret" />
-              <span class="line">{{ v.text.line | translate: v.text.params }}</span>
+              <span class="what">
+                <span class="line">{{ v.text.line | translate: v.text.params }}</span>
+                @if (showFile()) {
+                  <span class="file">{{ v.origin.file ?? v.origin.source }}</span>
+                }
+              </span>
               @if (v.owner; as owner) {
                 <span class="owner chip">{{ owner | translate }}</span>
               }
@@ -56,6 +61,12 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
               </p>
               @if (v.text.note; as note) {
                 <p class="note">{{ note | translate }}</p>
+              }
+              @if (v.origin.checks?.length) {
+                <p class="checks">
+                  <span class="why-label">{{ (v.origin.checks!.length > 1 ? 'EXECUTIONS.ORIGINS.CHECKS' : 'EXECUTIONS.ORIGINS.CHECK') | translate }}</span
+                  >{{ ' ' }}<span class="mono">{{ v.origin.checks!.join(', ') }}</span>
+                </p>
               }
             </div>
           </details>
@@ -143,8 +154,18 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
     .more a {
       margin-left: var(--space-1);
     }
+    /* The file to open, beside what to do in it: data to read, quieter than the instruction. */
+    .file {
+      margin-left: var(--space-2);
+      color: var(--muted);
+    }
+    .file::before {
+      content: '·';
+      margin-right: var(--space-2);
+    }
     .why,
-    .note {
+    .note,
+    .checks {
       max-width: 95ch;
       margin: 0;
       text-wrap: pretty;
@@ -157,6 +178,9 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
     }
     .note {
       color: var(--muted);
+    }
+    .checks .mono {
+      color: var(--text);
     }
     @media (prefers-reduced-motion: reduce) {
       summary,
@@ -171,6 +195,8 @@ export class AnomalyOrigins {
   readonly origins = input.required<AnomalyOrigin[]>();
   /** Link to the file that lists every value, when the run has it. */
   readonly moreHref = input<string | null>(null);
+  /** Off when the list already sits under its file (the view by file). */
+  readonly showFile = input(true);
 
   protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string | null; rowsKey: string }[]>(() =>
     this.origins().map((origin) => ({

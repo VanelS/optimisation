@@ -177,23 +177,23 @@
         "BU3_BU5_SHORTNAME": "La BU d’une section se lit dans perimeters : la BU 5 sous « Global Markets », la BU 3 sinon."
       },
       "KEY_EMPTY": {
-        "LINE": "Complétez {{keyColumn}} dans le fichier {{file}}",
+        "LINE": "Complétez la colonne {{keyColumn}}",
         "OPERATION": "La colonne {{keyColumn}} de ces écritures est vide : il n’y a rien à chercher dans les référentiels."
       },
       "KEY_ABSENT": {
-        "LINE": "Ajoutez les valeurs manquantes à la colonne {{sourceColumn}} du fichier {{file}}",
+        "LINE": "Ajoutez les valeurs manquantes à la colonne {{sourceColumn}}",
         "OPERATION": "{{keyColumn}} de l’écriture est cherché dans la colonne {{sourceColumn}} de {{source}} : ces valeurs n’y sont pas."
       },
       "KEY_FORMAT": {
-        "LINE": "Valeurs écrites autrement que dans le fichier {{file}} : à signaler à l’équipe Hermès",
+        "LINE": "Valeurs écrites autrement : à signaler à l’équipe Hermès",
         "OPERATION": "Ces valeurs existent dans la colonne {{sourceColumn}} de {{source}}, à une différence d’écriture près : espace, majuscules, zéros de tête ou « .0 » final. En attendant la correction, écrire la valeur de la même façon dans les deux fichiers corrige le run."
       },
       "VALUE_EMPTY": {
-        "LINE": "Renseignez {{sourceColumn}} pour ces valeurs dans le fichier {{file}}",
+        "LINE": "Renseignez {{sourceColumn}} pour ces valeurs",
         "OPERATION": "Ces valeurs sont bien dans {{source}}, mais leur colonne {{sourceColumn}} est vide."
       },
       "BUSINESS_VALUE": {
-        "LINE": "Vérifiez ces écritures : {{sourceColumn}} n’a pas la valeur attendue dans le fichier {{file}}",
+        "LINE": "Vérifiez ces écritures : {{sourceColumn}} n’a pas la valeur attendue",
         "OPERATION": "Rien ne manque dans vos fichiers : ces valeurs sont dans {{source}}, mais leur colonne {{sourceColumn}} ne porte pas la valeur attendue."
       },
       "UNEXPLAINED": {
@@ -210,24 +210,30 @@
       },
       "PROCESSING_RULE": {
         "PCI_566": {
-          "LINE": "Renseignez {{sourceColumn}} des comptes 566 dans le fichier {{file}}",
+          "LINE": "Renseignez {{sourceColumn}} des comptes 566",
           "OPERATION": "Règle du traitement : un compte 566 n’a pas de valeur par défaut pour {{column}}."
         },
         "PCI_NOT_NUMERIC": {
-          "LINE": "Renseignez {{sourceColumn}} des comptes qui ne commencent pas par un chiffre, dans le fichier {{file}}",
+          "LINE": "Renseignez {{sourceColumn}} des comptes qui ne commencent pas par un chiffre",
           "OPERATION": "Règle du traitement : la classification par défaut se lit dans le premier chiffre du compte."
         },
         "IFT_OUTSTANDING": {
-          "LINE": "Renseignez {{sourceColumn}} des comptes IFT En-cours/Emprunt dans le fichier {{file}}",
+          "LINE": "Renseignez {{sourceColumn}} des comptes IFT En-cours/Emprunt",
           "OPERATION": "Règle du traitement : un compte dont le libellé contient « IFT » et « En-cours/Emprunt » doit porter une cause d’exception."
         },
         "OTHER": {
-          "LINE": "Renseignez {{sourceColumn}} pour ces valeurs dans le fichier {{file}}",
+          "LINE": "Renseignez {{sourceColumn}} pour ces valeurs",
           "OPERATION": "Une règle du traitement laisse {{column}} sans valeur pour ces écritures."
         }
       },
       "ROW": "{{count}} écriture",
-      "WHY": "Pourquoi :"
+      "WHY": "Pourquoi :",
+      "FILES": "KO par fichier source",
+      "VIEW": "Regrouper les causes",
+      "BY_CHECK": "Par contrôle",
+      "BY_FILE": "Par fichier",
+      "CHECK": "Contrôle KO :",
+      "CHECKS": "Contrôles KO :"
     },
     "FUSED": {
       "HALT_TITLE": "Arrêtée à l’enrichissement",

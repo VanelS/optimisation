@@ -343,9 +343,17 @@ h3.phase-files {
 .top-rules li:last-child {
   border-bottom: none;
 }
-/* The coherence checks of a halted run, under the two ways out. */
+/* The coherence checks of a halted run, under the two ways out, with the choice of listing their causes by file. */
+.halt-rules-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
 .halt-rules {
-  margin: var(--space-3) 0 0;
+  margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
 }

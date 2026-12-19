@@ -1,4 +1,4 @@
-import { ExecutionSummary } from '../../../core/models';
+import { ExecutionSummary, RuleSummary } from '../../../core/models';
 import { fusedRun } from './fused-run';
 
 /**
@@ -38,10 +38,21 @@ export interface AnomalyOrigin {
    * when the cause is a finding to check (the data is there).
    */
   owner: 'business' | 'team' | 'check';
+  /** Checks whose KO this cause explains, when the causes are listed by file rather than under their check. */
+  checks?: string[];
+}
+
+/** The causes to deal with in one file: what the business opens once to fix them all. */
+export interface FileOrigins {
+  source: string;
+  /** File dropped for the source in this run; null when the run kept none. */
+  file: string | null;
+  /** Biggest first. */
+  origins: AnomalyOrigin[];
 }
 
 export interface OriginText {
-  /** What to do, in which file: the one line shown for the cause. */
+  /** What to do: the one line shown for the cause, the file beside it. */
   line: string;
   /** Why: the lookup that found nothing, or the rule of the processing. */
   operation: string;
@@ -134,7 +145,41 @@ export function ruleOrigins(exec: Exec, columns: string[] | null | undefined): A
     .sort((a, b) => b.rows - a.rows);
 }
 
-/** Translation keys of the two sentences of a cause (what to do in which file, and why), and their parameters. */
+/** How the causes are listed: under their check (as the coherence checks read), or under the file to open. */
+export type OriginsView = 'check' | 'file';
+
+/** The view a user chose, from what the browser kept: by check unless they chose by file. */
+export function originsView(stored: unknown): OriginsView {
+  return stored === 'file' ? 'file' : 'check';
+}
+
+/**
+ * The causes of the KO checks grouped by the file to act on: each cause once, with the checks whose KO it explains,
+ * the files with the most entries first. The same causes as under the checks, arranged for the one who corrects.
+ */
+export function originsByFile(exec: Exec, rules: Pick<RuleSummary, 'rule_name' | 'columns'>[]): FileOrigins[] {
+  const causes = new Map<string, AnomalyOrigin & { checks: string[] }>();
+  for (const rule of rules) {
+    for (const found of ruleOrigins(exec, rule.columns)) {
+      const key = [found.column, found.code, found.rule, found.source].join('|');
+      const known = causes.get(key);
+      if (!known) causes.set(key, { ...found, checks: [rule.rule_name] });
+      else if (!known.checks.includes(rule.rule_name)) known.checks.push(rule.rule_name);
+    }
+  }
+  const files = new Map<string, FileOrigins>();
+  for (const cause of causes.values()) {
+    const group = files.get(cause.source) ?? { source: cause.source, file: cause.file, origins: [] };
+    group.origins.push(cause);
+    files.set(cause.source, group);
+  }
+  const rows = (group: FileOrigins) => group.origins.reduce((sum, cause) => sum + cause.rows, 0);
+  return [...files.values()]
+    .map((group) => ({ ...group, origins: group.origins.sort((a, b) => b.rows - a.rows) }))
+    .sort((a, b) => rows(b) - rows(a) || a.source.localeCompare(b.source));
+}
+
+/** Translation keys of the two sentences of a cause (what to do, and why), and their parameters. */
 export function originText(origin: AnomalyOrigin): OriginText {
   const rule = origin.rule && PROCESSING_RULES.has(origin.rule) ? origin.rule : 'other';
   const cause =
@@ -145,8 +190,6 @@ export function originText(origin: AnomalyOrigin): OriginText {
     note: NOTED_COLUMNS.has(origin.column) ? `${KEYS}.NOTE.${origin.column.toUpperCase()}` : null,
     params: {
       source: origin.source,
-      // The file the business opens; the source's name when the run kept none.
-      file: origin.file ?? origin.source,
       sourceColumn: origin.sourceColumn ?? '',
       keyColumn: origin.keyColumn ?? '',
       column: origin.column,

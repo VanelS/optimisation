@@ -25,6 +25,7 @@ import {
   RuleSummary,
   StepProgress,
 } from '../../../core/models';
+import { LocalStorage } from '../../../services/local-storage';
 import { UrlStateService } from '../../../services/url-state.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { ExecutionChat } from '../../../shared/execution-chat/execution-chat';
@@ -41,8 +42,9 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
-import { ruleOrigins } from './anomaly-origins';
+import { OriginsView, originsByFile, originsView, ruleOrigins } from './anomaly-origins';
 import { AnomalyOrigins } from './anomaly-origins.component';
+import { OriginsByFile } from './origins-by-file.component';
 import { FusedPhase, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
 import { FusedRunApi } from './fused-run-api';
 import { HaltCard } from './halt-card';
@@ -54,6 +56,8 @@ const POLL_MS = 2000;
 const TOP_RULES = 5;
 /** Every value to fix, by source: written by the OD generation next to its synthesis when it has anomalies. */
 const ORIGINS_FILE = 'anomaly_origins.csv';
+/** The user's choice of listing the causes of a halted run by check or by file, kept from one run to the next. */
+const ORIGINS_VIEW_KEY = 'executions.origins-view';
 const CATEGORIZATION = 'manual_entries_categorization';
 /** Failures the user repairs by correcting the mapping and relaunching from the control. */
 export const isMappingError = (error: string | null | undefined): boolean =>
@@ -96,6 +100,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     EmptyStateComponent,
     NodeTimeline,
     AnomalyOrigins,
+    OriginsByFile,
     RowsGrid,
     DispositionPanel,
     RerunConfirmation,
@@ -114,6 +119,7 @@ export class ExecutionDetail {
   private readonly perimetersApi = inject(PerimetersApi);
   protected readonly sourcesApi = inject(RunSourcesApi);
   private readonly fusedApi = inject(FusedRunApi);
+  private readonly storage = inject(LocalStorage);
   protected readonly shortSha = shortSha;
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
   /** Back to where the user came from, not always the executions list. */
@@ -187,6 +193,9 @@ export class ExecutionDetail {
     const origins = this.topRules().map((rule) => [rule.rule_name, ruleOrigins(this.exec(), rule.columns)] as const);
     return new Map(origins.filter(([, found]) => found.length > 0));
   });
+  /** The same causes grouped by the file to open, for the one who corrects. */
+  protected readonly fileOrigins = computed(() => originsByFile(this.exec(), this.topRules()));
+  protected readonly originsView = signal<OriginsView>(originsView(this.storage.get(ORIGINS_VIEW_KEY)));
   /** Link to the file that lists every value to fix, when the run wrote it. */
   protected readonly originsHref = computed(() => {
     const exec = this.exec();
@@ -335,6 +344,11 @@ export class ExecutionDetail {
   }
 
   /** From the rules synthesis: the KO rows of that rule. */
+  protected setOriginsView(view: OriginsView): void {
+    this.originsView.set(view);
+    this.storage.set(ORIGINS_VIEW_KEY, view);
+  }
+
   protected showRule(rule: string): void {
     this.focusRule.set(rule);
     this.rowsMode.set('judged');

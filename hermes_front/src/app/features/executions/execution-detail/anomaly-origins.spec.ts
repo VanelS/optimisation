@@ -1,5 +1,5 @@
 import { ExecutionDetail } from '../../../core/models';
-import { hasOrigins, originText, ruleOrigins } from './anomaly-origins';
+import { hasOrigins, originText, originsByFile, originsView, ruleOrigins } from './anomaly-origins';
 
 const ORIGINS = {
   version: 1,
@@ -142,6 +142,37 @@ describe('ruleOrigins', () => {
   });
 });
 
+describe('originsByFile', () => {
+  const rules = [
+    { rule_name: 'pci_manquant', columns: ['PCI_Classification', 'Account_Typology'] },
+    { rule_name: 'pci_bis', columns: ['PCI_Classification'] },
+    { rule_name: 'type_entree_manquant', columns: ['Entry_Type'] },
+    { rule_name: 'departement_manquant', columns: ['Department'] },
+  ];
+
+  it('groups the causes of the KO checks by file, biggest first, each cause once with the checks it explains', () => {
+    const files = originsByFile(odRun, rules);
+
+    expect(files.map((group) => [group.source, group.file])).toEqual([
+      ['accounts', 'Comptes_2026-12.xlsx'],
+      ['mapping_pci_exception', null],
+      ['mapping_app_passage', null],
+    ]);
+    expect(files[0].origins.map((origin) => [origin.code, origin.rows, origin.checks])).toEqual([
+      ['key_absent', 120, ['pci_manquant', 'pci_bis']],
+      ['business_value', 40, ['pci_manquant']],
+    ]);
+    expect(files[1].origins.map((origin) => origin.checks)).toEqual([['pci_manquant', 'pci_bis']]);
+    expect(files[2].origins.map((origin) => origin.checks)).toEqual([['type_entree_manquant']]);
+  });
+
+  it('has nothing to group when the run says no origin, or once a fused run is past its enrichment', () => {
+    expect(originsByFile(run('succeeded', { control_counts: {} }), rules)).toEqual([]);
+    expect(originsByFile(run('running', { fusion: { phase: 'categorization' }, enrichment: { transform_metrics: { anomaly_origins: ORIGINS } } }), rules)).toEqual([]);
+    expect(originsByFile(haltedFused, rules).length).toBe(3);
+  });
+});
+
 describe('originText', () => {
   const [absent, byRule] = ruleOrigins(odRun, ['PCI_Classification']);
 
@@ -150,12 +181,8 @@ describe('originText', () => {
       line: 'EXECUTIONS.ORIGINS.KEY_ABSENT.LINE',
       operation: 'EXECUTIONS.ORIGINS.KEY_ABSENT.OPERATION',
       note: null,
-      params: { source: 'accounts', file: 'Comptes_2026-12.xlsx', sourceColumn: 'Code', keyColumn: 'PCI', column: 'PCI_Classification' },
+      params: { source: 'accounts', sourceColumn: 'Code', keyColumn: 'PCI', column: 'PCI_Classification' },
     });
-  });
-
-  it('names the source in the line when the run kept no file for it', () => {
-    expect(originText({ ...absent, file: null }).params['file']).toBe('accounts');
   });
 
   it('has its own sentences for each rule of the processing', () => {
@@ -170,5 +197,14 @@ describe('originText', () => {
   it('adds what to know about the column, when its value is not read as such in the entries', () => {
     expect(originText({ ...absent, column: 'Section_T_NT' }).note).toBe('EXECUTIONS.ORIGINS.NOTE.SECTION_T_NT');
     expect(originText({ ...absent, column: 'Department' }).note).toBe('EXECUTIONS.ORIGINS.NOTE.DEPARTMENT');
+  });
+});
+
+describe('originsView', () => {
+  it('lists by check unless the user chose by file, whatever the storage holds', () => {
+    expect(originsView('file')).toBe('file');
+    expect(originsView('check')).toBe('check');
+    expect(originsView(null)).toBe('check');
+    expect(originsView({ view: 'file' })).toBe('check');
   });
 });
