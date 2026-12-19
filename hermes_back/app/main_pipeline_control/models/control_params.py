@@ -406,6 +406,14 @@ class ActionParams(Base):
 # ---------------------------------------------------------------------------
 # Le document
 # ---------------------------------------------------------------------------
+class EnrichmentRef(Base):
+    """Contrôle d'enrichissement exécuté avant ce contrôle, dans le même run (`orchestrator/fused_run.py`)."""
+
+    control_id: Identifier
+    version: Version | None = None
+    """Absent : la version champion de l'enrichissement au lancement, figée dans le run."""
+
+
 class ControlParams(Base):
     """Un control_params.json validé.
 
@@ -441,6 +449,10 @@ class ControlParams(Base):
     reference_tables: dict[str, list[dict[str, str]]] | None = None
     """Tables de paramétrage enregistrées avec la version (feuille → lignes). Voir
     `app/services/reference_tables.py`. Absent : le paramétrage vient d'un fichier déposé."""
+
+    enrichment: EnrichmentRef | None = None
+    """Run fusionné : ce contrôle d'enrichissement tourne d'abord et fournit la source `synthese_od`. Absent : le
+    contrôle lit toutes ses sources au lancement."""
 
     version: Version = "v001"
 
