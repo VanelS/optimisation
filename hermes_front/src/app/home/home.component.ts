@@ -23,11 +23,12 @@ interface NavItem {
   route: string;
   fragment?: string;
   exact?: boolean;
-  adminOnly?: boolean;
 }
 interface NavGroup {
   title: string;
   items: NavItem[];
+  /** Whole group hidden unless the server role is admin. */
+  adminOnly?: boolean;
 }
 
 const COLLAPSED_KEY = 'sidebar-collapsed';
@@ -91,12 +92,13 @@ export class HomeComponent {
     },
     {
       title: 'NAV.GROUP_ADMIN',
+      adminOnly: true,
       items: [
         { label: 'NAV.SETTINGS', icon: 'plus', route: '/parametres' },
         { label: 'NAV.LOADER', icon: 'database', route: '/charger-donnees' },
-        { label: 'NAV.ADMIN_CONSOLE', icon: 'settings', route: '/admin/console', adminOnly: true },
-        { label: 'NAV.ADMIN_CATEGORIZATION_ML', icon: 'layers', route: '/admin/categorization-ml', adminOnly: true },
-        { label: 'NAV.ADMIN_USER_PROFILES', icon: 'user', route: '/admin/user-profiles', adminOnly: true },
+        { label: 'NAV.ADMIN_CONSOLE', icon: 'settings', route: '/admin/console' },
+        { label: 'NAV.ADMIN_CATEGORIZATION_ML', icon: 'layers', route: '/admin/categorization-ml' },
+        { label: 'NAV.ADMIN_USER_PROFILES', icon: 'user', route: '/admin/user-profiles' },
       ],
     },
   ];

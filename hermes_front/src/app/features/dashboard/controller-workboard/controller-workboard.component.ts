@@ -8,6 +8,7 @@ import { Authenticate } from '../../../services/authenticate';
 import { PeriodService } from '../../../services/period.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
+import { HasRoleDirective } from '../../../shared/has-role.directive';
 import { IconComponent } from '../../../shared/icon.component';
 import { SpinnerComponent } from '../../../shared/spinner.component';
 import { DashboardStatusPillComponent } from '../dashboard-status-pill.component';
@@ -25,6 +26,7 @@ type Tab = 'today' | 'all' | 'anomalies';
     SpinnerComponent,
     EmptyStateComponent,
     DashboardStatusPillComponent,
+    HasRoleDirective,
   ],
   templateUrl: './controller-workboard.component.html',
   styleUrl: './controller-workboard.component.scss',

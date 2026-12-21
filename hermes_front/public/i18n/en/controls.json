@@ -10,6 +10,7 @@
       "LOAD_ERROR": "Could not load the controls.",
       "EMPTY_TITLE": "No control yet",
       "EMPTY_MESSAGE": "Create a first control in Settings to start running checks.",
+      "EMPTY_MESSAGE_READONLY": "An administrator has to create the first control.",
       "CREATE": "Create a control",
       "NO_MATCH_TITLE": "No matching control",
       "NO_MATCH_MESSAGE": "No control matches your search.",

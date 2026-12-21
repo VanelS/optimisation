@@ -225,8 +225,8 @@ Guard column: `AuthGuard` = `src/app/services/auth-guard.ts`; `mlAdminGuard` = `
 | `/admin/categorization-ml` | `CategorizationMlAdminComponent` | `mlAdminGuard` | yes | ML categorization admin console (admin role) |
 | `/admin/user-profiles` | `UserProfilesAdminComponent` | `mlAdminGuard` | yes | CC&C / DATR profile administration. Reuses the ML admin guard. |
 | `/` (child `''`) | `HomeDashboardComponent` | (shell) | yes | Dashboard: manager overview or controller workboard depending on `ViewModeService` |
-| `/charger-donnees` | `LoaderPageComponent` | (shell) | yes | Data loader (Excel / SQLite) |
-| `/parametres` | `ControleCreationComponent` | (shell) | yes | Control-creation wizard |
+| `/charger-donnees` | `LoaderPageComponent` | `mlAdminGuard` | yes | Data loader (Excel / SQLite), admin role |
+| `/parametres` | `ControleCreationComponent` | `mlAdminGuard` | yes | Control-creation wizard, admin role |
 | `/executions` | `ExecutionsList` | (shell) | yes | Execution list. `title: 'Exécutions'` |
 | `/executions/:runId/audit` | `ExecutionAuditComponent` | (shell) | yes | Audit page. Declared **before** `executions/:runId` so it wins. `title: "Audit d'exécution"` |
 | `/executions/:runId` | `ExecutionDetail` | (shell) | yes | Execution detail with polling. `title: "Détail d'exécution"` |
