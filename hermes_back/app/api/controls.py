@@ -11,12 +11,14 @@ import logging
 import re
 from dataclasses import dataclass
 from dataclasses import field as dc_field
+from datetime import datetime
 from difflib import get_close_matches
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
 
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import Response
 
 from app.api.deps import AppContext, context
 from app.api.mapping_assistance import register_mapping_routes
@@ -36,6 +38,7 @@ from app.api.schemas import (
     DryRunResponse,
     ExecutionAccepted,
     ExecutionRequest,
+    ExportCategorizationRulesRequest,
     HistoryEventResponse,
     HistoryResponse,
     ImportCategorizationMappingRequest,
@@ -76,7 +79,7 @@ from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, S
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
 from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import validate_expression
-from app.services import categorization_rules_import, reference_tables, source_preview
+from app.services import categorization_rules_export, categorization_rules_import, reference_tables, source_preview
 from app.services.auth.security import Role, get_current_user
 from app.services.execution_manifest import (
     CONTROL_ID,
@@ -1714,7 +1717,12 @@ def get_categorization_rule_activity(
 def _compile_categorization_import(
     ctx: AppContext, control_id: str, payload: ImportCategorizationMappingRequest
 ) -> tuple[str | None, dict[str, Any], dict[str, Any]]:
-    """Champion, its document, and the rules of the uploaded mapping read with the champion's reading settings."""
+    """Champion, its document, and the rules of the uploaded mapping read with the champion's reading settings.
+
+    A workbook exported from the rules page is read with the layout of the export, whatever the champion declares.
+    The result also carries what the import would save (`result`, `diff`, `result_digest`) for the requested mode,
+    and the version an exported workbook comes from (`source_version`).
+    """
     if control_id != CONTROL_ID:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1728,15 +1736,27 @@ def _compile_categorization_import(
     if not path.is_file():
         raise _not_found(FileNotFoundError(f"Fichier {payload.filename!r} introuvable dans data/inputs/."))
     declared = ((doc.get("data_ingestion") or {}).get("sources") or {}).get(MAPPING_SOURCE)
-    source = SourceParams.model_validate(declared) if declared else categorization_rules_import.default_mapping_source(path)
+    exported = categorization_rules_import.read_export_info(path)
+    source = (
+        SourceParams.model_validate(declared) if declared and exported is None else categorization_rules_import.default_mapping_source(path)
+    )
     try:
         compiled = categorization_rules_import.compile_mapping_file(path, source)
+        plan = categorization_rules_import.plan_import(
+            _get_cat_rules(doc), compiled["rules"], numbers=compiled["numbers"], statuses=compiled["statuses"], mode=payload.mode
+        )
+        categorization_rules_import.validate_inline_rules(plan["rules"])
     except categorization_rules_import.MappingImportError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail={"message": str(error), "diagnostics": error.diagnostics}
         ) from error
     except (TypeError, ValueError) as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    compiled["result"] = plan["rules"]
+    compiled["diff"] = plan["diff"]
+    compiled["result_digest"] = categorization_rules_import.rules_digest(plan["rules"])
+    # Version an exported workbook says it comes from; None for a mapping of the business.
+    compiled["source_version"] = (str(exported.get("version") or "") or None) if exported else None
     return control_store.champion_version(ctx.controls_root, control_id), doc, compiled
 
 
@@ -1748,17 +1768,23 @@ def _compile_categorization_import(
 def preview_categorization_import(
     control_id: str, payload: ImportCategorizationMappingRequest, ctx: Context
 ) -> CategorizationImportPreview:
-    """Rules of an uploaded mapping file and their difference with the champion. Saves nothing."""
-    champion, doc, compiled = _compile_categorization_import(ctx, control_id, payload)
+    """Rules an uploaded mapping file would give (replacing the champion's or merged into them) and their
+    difference with the champion. Saves nothing."""
+    champion, _, compiled = _compile_categorization_import(ctx, control_id, payload)
+    source_version = compiled["source_version"]
     return CategorizationImportPreview(
         filename=payload.filename,
         champion=champion,
         rule_count=len(compiled["rules"]),
-        rules_digest=compiled["rules_digest"],
-        rules=compiled["rules"],
-        diff=categorization_rules_import.diff_rules(_get_cat_rules(doc), compiled["rules"]),
+        rules_digest=compiled["result_digest"],
+        rules=compiled["result"],
+        diff=compiled["diff"],
         macro_categories=compiled["macro_categories"],
         criteria_columns=compiled["criteria_columns"],
+        mode=payload.mode,
+        result_count=len(compiled["result"]),
+        source_version=source_version,
+        source_outdated=source_version is not None and source_version != champion,
     )
 
 
@@ -1784,29 +1810,72 @@ def import_categorization_rules(
             detail="Seul un manager ou un administrateur peut promouvoir les règles importées.",
         )
     champion, doc, compiled = _compile_categorization_import(ctx, control_id, payload)
-    if payload.rules_digest != compiled["rules_digest"]:
+    # The digest is the one of the result: another file, another mode or other rules in the application since the
+    # preview all give another result.
+    if payload.rules_digest != compiled["result_digest"]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Le fichier ne donne plus les règles de l'aperçu : relancez l'aperçu avant d'importer.",
         )
-    diff = categorization_rules_import.diff_rules(_get_cat_rules(doc), compiled["rules"])
+    diff = compiled["diff"]
     return _save(
         ctx,
         control_id,
-        categorization_rules_import.imported_definition(doc, compiled["rules"]),
+        categorization_rules_import.imported_definition(doc, compiled["result"]),
         make_champion=payload.make_champion,
         user=user,
         action="categorization_rules_imported",
         description=f"Règles de catégorisation importées depuis {payload.filename}",
         metadata={
             "filename": payload.filename,
-            "rules_digest": compiled["rules_digest"],
+            "rules_digest": compiled["result_digest"],
             "rule_count": len(compiled["rules"]),
             "previous_champion": champion,
             "added": len(diff["added"]),
             "changed": len(diff["changed"]),
             "removed": len(diff["removed"]),
+            "mode": payload.mode,
+            "kept": diff["kept"],
+            "result_count": len(compiled["result"]),
+            "source_version": compiled["source_version"],
         },
+    )
+
+
+@router.post("/{control_id}/categorization-rules/export", status_code=status.HTTP_200_OK, response_class=Response)
+def export_categorization_rules(control_id: str, ctx: Context, body: ExportCategorizationRulesRequest | None = None) -> Response:
+    """The champion's rules (all of them, or the numbers of `rule_ids`) as a workbook the import reads back.
+
+    The workbook carries the two formulas of each rule, its number and its status, and the version it comes from.
+    """
+    if control_id != CONTROL_ID:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Seul le contrôle de catégorisation exporte ses règles.",
+        )
+    rules = _get_cat_rules(_read_champion_doc(ctx, control_id))
+    selected = rules
+    if body is not None and body.rule_ids is not None:
+        wanted = set(body.rule_ids)
+        unknown = sorted(wanted - {rule["rule_id"] for rule in rules})
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Règle(s) absente(s) de la version championne : {', '.join(map(str, unknown))}. Rechargez la page.",
+            )
+        selected = [rule for rule in rules if rule["rule_id"] in wanted]
+    if not selected:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Aucune règle à exporter.")
+    version = control_store.champion_version(ctx.controls_root, control_id)
+    try:
+        content = categorization_rules_export.export_workbook(selected, control_id=control_id, version=version, total_rules=len(rules))
+    except categorization_rules_export.RuleNotExportableError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    filename = f"regles_categorisation_{version}_{datetime.now():%Y%m%d_%H%M}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

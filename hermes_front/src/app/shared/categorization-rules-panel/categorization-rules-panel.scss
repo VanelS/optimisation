@@ -54,6 +54,17 @@
   height: 32px;
   padding-left: 30px;
 }
+.filter .input {
+  height: 32px;
+  max-width: 210px;
+  padding-block: 0;
+}
+/* Export and Add stay side by side: when the row is too narrow they move to the next line together. */
+.toolbar-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
 .conds {
   display: flex;
   flex-direction: column;

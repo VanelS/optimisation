@@ -67,13 +67,57 @@
   <label class="search">
     <hermes-icon name="search" [size]="14" />
     <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.SEARCH' | translate }}</span>
-    <input type="search" class="input" [placeholder]="'CONTROLS.CATEGORIZATION_RULES.SEARCH' | translate" [value]="query()" (input)="query.set($any($event.target).value)" />
+    <input type="search" class="input" [placeholder]="'CONTROLS.CATEGORIZATION_RULES.SEARCH_PLACEHOLDER' | translate" [value]="query()" (input)="query.set($any($event.target).value)" />
   </label>
-  <span class="muted small">{{ 'CONTROLS.CATEGORIZATION_RULES.COUNT' | translate: { enabled: enabledCount(), total: rules().length } }}</span>
-  <span class="spacer"></span>
-  <button type="button" class="btn btn-primary btn-sm" (click)="add()">
-    <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.ADD' | translate }}
+  <label class="filter">
+    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.FILTER_MACRO' | translate }}</span>
+    <select class="input filter-macro" (change)="setMacro($any($event.target).value)">
+      <option value="" [selected]="!macro()">{{ 'CONTROLS.CATEGORIZATION_RULES.ALL_MACROS' | translate }}</option>
+      @for (m of macros(); track m) {
+        <option [value]="m" [selected]="m === macro()">{{ m }}</option>
+      }
+    </select>
+  </label>
+  <label class="filter">
+    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.FILTER_SUBMACRO' | translate }}</span>
+    <select class="input filter-submacro" (change)="submacro.set($any($event.target).value)">
+      <option value="" [selected]="!submacro()">{{ 'CONTROLS.CATEGORIZATION_RULES.ALL_SUBMACROS' | translate }}</option>
+      @for (s of submacros(); track s) {
+        <option [value]="s" [selected]="s === submacro()">{{ s }}</option>
+      }
+    </select>
+  </label>
+  <label class="filter">
+    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.FILTER_STATUS' | translate }}</span>
+    <select class="input filter-status" (change)="status.set($any($event.target).value)">
+      <option value="all" [selected]="status() === 'all'">{{ 'CONTROLS.CATEGORIZATION_RULES.ALL_STATUSES' | translate }}</option>
+      <option value="active" [selected]="status() === 'active'">{{ 'CONTROLS.RULES.ACTIVE' | translate }}</option>
+      <option value="inactive" [selected]="status() === 'inactive'">{{ 'CONTROLS.RULES.INACTIVE' | translate }}</option>
+    </select>
+  </label>
+  <button type="button" class="btn btn-sm btn-ghost reset-filters" [disabled]="!filtering()" (click)="resetFilters()">
+    <hermes-icon name="x" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.RESET_FILTERS' | translate }}
   </button>
+  <span class="muted small" aria-live="polite">
+    @if (filtering()) {
+      {{ 'CONTROLS.CATEGORIZATION_RULES.SHOWN' | translate: { shown: filtered().length, total: rules().length } }} ·
+    }
+    {{ 'CONTROLS.CATEGORIZATION_RULES.COUNT' | translate: { enabled: enabledCount(), total: rules().length } }}
+  </span>
+  <div class="toolbar-actions">
+    <button
+      type="button"
+      class="btn btn-sm export-rules"
+      [disabled]="exporting() || !filtered().length"
+      [title]="'CONTROLS.CATEGORIZATION_RULES.EXPORT_HINT' | translate"
+      (click)="exportShown()"
+    >
+      <hermes-icon name="download" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.EXPORT' | translate: { count: filtered().length } }}
+    </button>
+    <button type="button" class="btn btn-primary btn-sm" (click)="add()">
+      <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.ADD' | translate }}
+    </button>
+  </div>
 </div>
 
 <div class="table-wrap">

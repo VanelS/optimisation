@@ -114,11 +114,13 @@
         [checkingColumns]="checkingColumns()"
         [saving]="saving()"
         [saveError]="saveError()"
+        [exporting]="exporting()"
         (toggled)="pending.set({ kind: 'cat-toggle', ruleId: $event.ruleId, enable: $event.enabled })"
         (saved)="saveRule($event)"
         (removed)="pending.set({ kind: 'cat-delete', rule: $event })"
         (previewRequested)="preview($event)"
         (columnsCheckRequested)="checkColumns()"
+        (exportRequested)="exportRules($event)"
       />
     }
   }

@@ -318,20 +318,31 @@ const outcome = (r: Json) => ({
  * Rules "compiled" from an uploaded mapping file: the demo cannot read the workbook, so it derives a plausible
  * next mapping from the champion (one rule changed, one removed, two added), the same for the same champion.
  */
-function importedMapping(doc: Json): { rules: Json[]; digest: string } {
+/**
+ * The mock mapping file: the champion's rules without rule 8, rule 3 retouched, two new rules.
+ * `replace` saves exactly that; `merge` keeps rule 8 (the file does not mention it).
+ */
+function importedMapping(doc: Json, mode: unknown = 'replace'): { rules: Json[]; digest: string; fileCount: number; kept: number } {
   const current = catRulesOf(doc);
+  const merge = mode === 'merge';
   const next = Math.max(0, ...current.map((r) => Number(r['rule_id']))) + 1;
-  const rules: Json[] = current
-    .filter((r) => r['rule_id'] !== 8)
-    .map((r) => (r['rule_id'] === 3 ? { ...structuredClone(r), submacro_category: 'FX revaluation & hedging' } : structuredClone(r)));
+  const inFile = current.filter((r) => r['rule_id'] !== 8);
+  const rules: Json[] = (merge ? current : inFile).map((r) =>
+    r['rule_id'] === 3 ? { ...structuredClone(r), submacro_category: 'FX revaluation & hedging' } : structuredClone(r),
+  );
   rules.push(
     catRule(next, 'CRS', 'Cash pooling', [{ column: 'journal', op: 'eq', value: 'POOL' }]),
     catRule(next + 1, 'PNL', 'Bank fees', [{ column: 'account', op: 'starts_with', value: '627' }]),
   );
-  return { rules, digest: hex(JSON.stringify(rules), 32) };
+  return {
+    rules,
+    digest: hex(`${merge ? 'merge' : 'replace'}:${JSON.stringify(rules)}`, 32),
+    fileCount: inFile.length + 2,
+    kept: merge ? current.length - inFile.length : 0,
+  };
 }
 
-function rulesDiff(current: Json[], proposed: Json[]): Json {
+function rulesDiff(current: Json[], proposed: Json[], kept = 0): Json {
   const before = new Map(current.map((r) => [Number(r['rule_id']), r]));
   const after = new Map(proposed.map((r) => [Number(r['rule_id']), r]));
   const added = [...after.keys()].filter((id) => !before.has(id)).sort((a, b) => a - b);
@@ -342,7 +353,8 @@ function rulesDiff(current: Json[], proposed: Json[]): Json {
     added,
     changed,
     removed,
-    unchanged: common.length - changed.length,
+    unchanged: common.length - changed.length - kept,
+    kept,
     details: [
       ...changed.map((id) => ({ rule_id: id, kind: 'changed', before: outcome(before.get(id)!), after: outcome(after.get(id)!) })),
       ...added.map((id) => ({ rule_id: id, kind: 'added', before: null, after: outcome(after.get(id)!) })),
@@ -1063,17 +1075,42 @@ export const controlsMocks: MockRoute[] = [
           message: `${failing.length} formule(s) du mapping ne se compilent pas.`,
           diagnostics: failing.map(({ sheet, row, cell, formula_type, kind, position, message }) => ({ sheet, row, cell, formula_type, kind, position, message })),
         });
-      const { rules, digest } = importedMapping(doc);
+      const mode = body['mode'] === 'merge' ? 'merge' : 'replace';
+      const { rules, digest, fileCount, kept } = importedMapping(doc, mode);
+      // A file named like an export comes from the champion; "…ancien…" / "…old…" from an earlier version.
+      const exported = /regles_categorisation|export/i.test(filename);
+      const outdated = exported && /ancien|old/i.test(filename);
       return {
         filename,
         champion: c.champion,
-        rule_count: rules.length,
+        rule_count: fileCount,
         rules_digest: digest,
         rules,
-        diff: rulesDiff(catRulesOf(doc), rules),
+        diff: rulesDiff(catRulesOf(doc), rules, kept),
         macro_categories: [...new Set(rules.map((r) => String(r['macro_category'])))].sort(),
         criteria_columns: [],
+        mode,
+        result_count: rules.length,
+        source_version: exported ? (outdated ? 'v001' : c.champion) : null,
+        source_outdated: outdated,
       };
+    }),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/export$/,
+    handle: withControl((c, { body }) => {
+      if (c.control_id !== CATEGORIZATION) return fail(422, 'Seul le contrôle de catégorisation exporte ses règles.');
+      const rules = catRulesOf(championDoc(c) ?? {});
+      const wanted = Array.isArray(body['rule_ids']) ? new Set((body['rule_ids'] as unknown[]).map(Number)) : null;
+      const unknown = wanted ? [...wanted].filter((id) => !rules.some((r) => Number(r['rule_id']) === id)) : [];
+      if (unknown.length) return fail(422, `Règle(s) absente(s) de la version championne : ${unknown.join(', ')}. Rechargez la page.`);
+      const selected = rules.filter((r) => !wanted || wanted.has(Number(r['rule_id'])));
+      if (!selected.length) return fail(422, 'Aucune règle à exporter.');
+      // Not a real workbook: the mock only proves the download; the columns are those of the back end.
+      const lines = selected.map((r) => [r['rule_id'], r['enabled'] === false ? 'Non' : 'Oui', r['macro_category'], r['submacro_category']].join('\t'));
+      const header = ['Rule_ID', 'Active', 'Macro_Category', 'Submacro_Category'].join('\t');
+      return new Blob([[header, ...lines].join('\n')], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }),
   },
   {
@@ -1083,7 +1120,7 @@ export const controlsMocks: MockRoute[] = [
       if (c.control_id !== CATEGORIZATION) return fail(422, 'Seul le contrôle de catégorisation importe un fichier de mapping.');
       const doc = championDoc(c);
       if (!doc) return fail(422, "Ce contrôle n'a pas de version champion.");
-      const { rules, digest } = importedMapping(doc);
+      const { rules, digest } = importedMapping(doc, body['mode']);
       if (body['rules_digest'] !== digest)
         return fail(409, "Le fichier ne donne plus les règles de l'aperçu : relancez l'aperçu avant d'importer.");
       if (body['make_champion'] && !['manager', 'admin'].includes(String(MOCK_USER.role)))
