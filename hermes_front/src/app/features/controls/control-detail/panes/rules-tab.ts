@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, map } from 'rxjs';
-import { Api } from '../../../../core/api';
+import { Api, saveBlob } from '../../../../core/api';
 import { CategorizationRule } from '../../../../core/categorization-expression';
 import { ControlVersionResponse } from '../../../../core/models';
 import { ToastService } from '../../../../core/toast.service';
@@ -19,7 +19,9 @@ import { SpinnerComponent } from '../../../../shared/spinner.component';
 import { JudgeRule, describeConditions, isRuleEnabled, ruleConditions, ruleMode } from '../control-definition';
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { ControlDetailStore } from '../control-detail.store';
+import { localIsoDay } from '../../planning/planning-logic';
 import { MappingImport } from '../rules-import/mapping-import';
+import { RulesImportApi } from '../rules-import/rules-import-api';
 import { writtenDescription } from '../rule-text';
 import { errorDetail } from './pane-utils';
 import { SettingsPane } from './settings-pane';
@@ -51,6 +53,7 @@ type PendingChange =
 export class RulesTab {
   protected readonly store = inject(ControlDetailStore);
   private readonly api = inject(Api);
+  private readonly rulesApi = inject(RulesImportApi);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly lang = toSignal(this.translate.onLangChange.pipe(map((e) => e.lang)), {
@@ -79,6 +82,7 @@ export class RulesTab {
   protected readonly checkingColumns = signal(false);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
+  protected readonly exporting = signal(false);
 
   constructor() {
     effect(() => {
@@ -129,6 +133,23 @@ export class RulesTab {
       error: (e: HttpErrorResponse) => {
         this.checkingColumns.set(false);
         this.toast.error(errorDetail(e) ?? 'CONTROLS.CATEGORIZATION_RULES.CHECK_ERROR');
+      },
+    });
+  }
+
+  /** The rules shown by the panel (its filtered result) as a workbook the import reads back. */
+  protected exportRules(ruleIds: number[]): void {
+    const version = this.store.champion() ?? 'champion';
+    this.exporting.set(true);
+    this.rulesApi.export(this.store.controlId(), ruleIds).subscribe({
+      next: (blob) => {
+        this.exporting.set(false);
+        saveBlob(blob, `regles_categorisation_${version}_${localIsoDay(new Date())}.xlsx`);
+        this.toast.success('CONTROLS.CATEGORIZATION_RULES.EXPORT_DONE', { count: ruleIds.length });
+      },
+      error: (e: HttpErrorResponse) => {
+        this.exporting.set(false);
+        this.toast.error(errorDetail(e) ?? 'CONTROLS.CATEGORIZATION_RULES.EXPORT_ERROR');
       },
     });
   }

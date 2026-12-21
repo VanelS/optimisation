@@ -11,7 +11,7 @@ import { IconComponent } from '../../../../shared/icon.component';
 import { MappingCorrectionPanel } from '../../../../shared/mapping-correction-panel/mapping-correction-panel';
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { errorDetail } from '../panes/pane-utils';
-import { CategorizationImportPreview, MappingDiagnostic, RulesImportApi, importError } from './rules-import-api';
+import { CategorizationImportPreview, ImportMode, MappingDiagnostic, RulesImportApi, importError } from './rules-import-api';
 
 /** Formats of a mapping file (an .xlsb is converted by the upload; formulas are text in cells). */
 const ACCEPT = '.xlsx,.xlsm,.xlsb,.csv';
@@ -23,6 +23,7 @@ type Phase = 'idle' | 'uploading' | 'compiling' | 'preview' | 'saving' | 'done';
 /**
  * Rules page of the categorization control: the mapping file becomes the rules of a new version.
  * Upload, compile (preview with the difference against the champion), save, optionally promote, roll back.
+ * The file either replaces the champion's rules or is merged into them; each choice has its own preview.
  * Formulas that do not compile open the AI correction panel; its corrected copy is previewed in turn.
  */
 @Component({
@@ -52,6 +53,9 @@ export class MappingImport {
   /** Name of the uploaded file on the server (data/inputs), what the correction panel works on. */
   protected readonly storedName = signal<string | null>(null);
   protected readonly preview = signal<CategorizationImportPreview | null>(null);
+  protected readonly mode = signal<ImportMode>('replace');
+  /** True while the preview of the other mode is computed: the current one stays on screen. */
+  protected readonly switching = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly diagnostics = signal<MappingDiagnostic[]>([]);
   protected readonly showAllDiff = signal(false);
@@ -61,7 +65,7 @@ export class MappingImport {
 
   /** Promoting imported rules, and restoring the previous champion, is for managers and administrators. */
   protected readonly canPromote = computed(() => this.auth.hasRole(['manager', 'admin']));
-  protected readonly busy = computed(() => ['uploading', 'compiling', 'saving'].includes(this.phase()));
+  protected readonly busy = computed(() => this.switching() || ['uploading', 'compiling', 'saving'].includes(this.phase()));
   protected readonly diffRows = computed(() => {
     const details = this.preview()?.diff.details ?? [];
     return this.showAllDiff() ? details : details.slice(0, FIRST_ROWS);
@@ -71,6 +75,8 @@ export class MappingImport {
     const d = this.preview()?.diff;
     return !!d && !d.added.length && !d.changed.length && !d.removed.length;
   });
+  /** Wrong number or status cells are fixed in the file: the AI correction panel only knows formulas. */
+  protected readonly formulaErrors = computed(() => this.diagnostics().some((d) => d.kind !== 'value'));
 
   private sub: Subscription | null = null;
 
@@ -103,6 +109,8 @@ export class MappingImport {
     this.fileName.set(null);
     this.storedName.set(null);
     this.preview.set(null);
+    this.mode.set('replace');
+    this.switching.set(false);
     this.error.set(null);
     this.diagnostics.set([]);
     this.showAllDiff.set(false);
@@ -121,7 +129,7 @@ export class MappingImport {
         tap(() => this.phase.set('compiling')),
         switchMap((stored) => {
           this.storedName.set(stored.name);
-          return this.importApi.preview(id, stored.name);
+          return this.importApi.preview(id, stored.name, this.mode());
         }),
       )
       .subscribe({
@@ -141,12 +149,35 @@ export class MappingImport {
     this.error.set(null);
     this.diagnostics.set([]);
     this.phase.set('compiling');
-    this.sub = this.importApi.preview(this.controlId(), copy.name).subscribe({
+    this.sub = this.importApi.preview(this.controlId(), copy.name, this.mode()).subscribe({
       next: (p) => {
         this.preview.set(p);
         this.phase.set('preview');
       },
       error: (e: HttpErrorResponse) => this.fail(e),
+    });
+  }
+
+  /** The other way to import the same file: its preview replaces the one on screen. */
+  protected setMode(mode: ImportMode): void {
+    const p = this.preview();
+    if (!p || mode === this.mode() || this.busy()) return;
+    this.sub?.unsubscribe();
+    this.mode.set(mode);
+    this.error.set(null);
+    this.showAllDiff.set(false);
+    this.switching.set(true);
+    this.sub = this.importApi.preview(this.controlId(), p.filename, mode).subscribe({
+      next: (next) => {
+        this.preview.set(next);
+        this.switching.set(false);
+      },
+      error: (e: HttpErrorResponse) => {
+        // The file was readable a moment ago: keep the preview on screen and say what went wrong.
+        this.mode.set(p.mode);
+        this.switching.set(false);
+        this.error.set(importError(e).message ?? errorDetail(e) ?? 'CONTROLS.RULES_IMPORT.ERROR');
+      },
     });
   }
 
@@ -157,7 +188,7 @@ export class MappingImport {
     this.confirming.set(null);
     this.phase.set('saving');
     this.error.set(null);
-    this.sub = this.importApi.save(this.controlId(), p.filename, p.rules_digest, promote).subscribe({
+    this.sub = this.importApi.save(this.controlId(), p.filename, p.rules_digest, promote, p.mode).subscribe({
       next: (res) => {
         this.result.set({ version: res.version, champion: res.is_champion, previous: res.is_champion ? p.champion : null });
         this.phase.set('done');

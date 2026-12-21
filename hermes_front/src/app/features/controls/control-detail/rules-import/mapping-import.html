@@ -30,7 +30,7 @@
   @if (error() && phase() === 'idle') {
     <div class="panel-error small" role="alert">
       <p>{{ error()! | translate }}</p>
-      @if (diagnostics().length && storedName()) {
+      @if (formulaErrors() && storedName()) {
         <p class="muted">{{ 'CONTROLS.RULES_IMPORT.CORRECT_HINT' | translate }}</p>
       } @else if (diagnostics().length) {
         <ul class="diagnostics">
@@ -43,13 +43,31 @@
         }
       }
     </div>
-    @if (diagnostics().length && storedName(); as stored) {
+    @if (formulaErrors() && storedName(); as stored) {
       <app-mapping-correction-panel [controlId]="controlId()" [filename]="stored" [version]="champion()" (published)="onCorrected($event)" />
     }
   }
 
   @if (preview(); as p) {
     @if (phase() === 'preview' || phase() === 'saving') {
+      @if (p.source_outdated) {
+        <p class="panel-warn small outdated" role="status">
+          {{ 'CONTROLS.RULES_IMPORT.OUTDATED' | translate: { source: p.source_version, champion: p.champion ?? '—' } }}
+        </p>
+      }
+      <div class="mode">
+        <div class="segmented" role="group" [attr.aria-label]="'CONTROLS.RULES_IMPORT.MODE' | translate">
+          <button type="button" class="mode-replace" [class.active]="p.mode === 'replace'" [attr.aria-pressed]="p.mode === 'replace'" [disabled]="busy()" (click)="setMode('replace')">
+            {{ 'CONTROLS.RULES_IMPORT.MODE_REPLACE' | translate }}
+          </button>
+          <button type="button" class="mode-merge" [class.active]="p.mode === 'merge'" [attr.aria-pressed]="p.mode === 'merge'" [disabled]="busy()" (click)="setMode('merge')">
+            {{ 'CONTROLS.RULES_IMPORT.MODE_MERGE' | translate }}
+          </button>
+        </div>
+        <span class="muted small" aria-live="polite">
+          {{ (switching() ? 'CONTROLS.RULES_IMPORT.MODE_SWITCHING' : p.mode === 'merge' ? 'CONTROLS.RULES_IMPORT.MODE_MERGE_HINT' : 'CONTROLS.RULES_IMPORT.MODE_REPLACE_HINT') | translate }}
+        </span>
+      </div>
       <div class="summary">
         <p class="summary-line">
           <strong>{{ 'CONTROLS.RULES_IMPORT.SUMMARY' | translate: { name: fileName(), count: p.rule_count } }}</strong>
@@ -60,6 +78,9 @@
           <li class="chip chip-warn">{{ 'CONTROLS.RULES_IMPORT.CHANGED' | translate: { count: p.diff.changed.length } }}</li>
           <li class="chip chip-ko">{{ 'CONTROLS.RULES_IMPORT.REMOVED' | translate: { count: p.diff.removed.length } }}</li>
           <li class="chip">{{ 'CONTROLS.RULES_IMPORT.UNCHANGED' | translate: { count: p.diff.unchanged } }}</li>
+          @if (p.mode === 'merge') {
+            <li class="chip count-kept">{{ 'CONTROLS.RULES_IMPORT.KEPT' | translate: { count: p.diff.kept } }}</li>
+          }
         </ul>
       </div>
 
@@ -71,7 +92,7 @@
             <caption class="sr-only">{{ 'CONTROLS.RULES_IMPORT.DIFF' | translate }}</caption>
             <thead>
               <tr>
-                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.ROW' | translate }}</th>
+                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.RULE_NUMBER' | translate }}</th>
                 <th scope="col">{{ 'CONTROLS.RULES_IMPORT.CHANGE' | translate }}</th>
                 <th scope="col">{{ 'CONTROLS.RULES_IMPORT.BEFORE' | translate }}</th>
                 <th scope="col">{{ 'CONTROLS.RULES_IMPORT.AFTER' | translate }}</th>
@@ -102,6 +123,7 @@
                   <td [class.dim]="!d.after">
                     @if (d.after; as a) {
                       {{ a.macro_category }} › {{ a.submacro_category }}
+                      @if (!a.enabled) { <span class="muted small">({{ 'CONTROLS.RULES.INACTIVE' | translate }})</span> }
                     } @else {
                       —
                     }
@@ -119,7 +141,7 @@
       }
 
       <button type="button" class="link-btn small" [attr.aria-expanded]="showRules()" (click)="showRules.set(!showRules())">
-        {{ (showRules() ? 'CONTROLS.RULES_IMPORT.HIDE_RULES' : 'CONTROLS.RULES_IMPORT.SHOW_RULES') | translate: { count: p.rule_count } }}
+        {{ (showRules() ? 'CONTROLS.RULES_IMPORT.HIDE_RULES' : 'CONTROLS.RULES_IMPORT.SHOW_RULES') | translate: { count: p.result_count } }}
       </button>
       @if (showRules()) {
         <div class="table-wrap rules-list">
@@ -127,7 +149,7 @@
             <caption class="sr-only">{{ 'CONTROLS.RULES_IMPORT.RULES' | translate }}</caption>
             <thead>
               <tr>
-                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.ROW' | translate }}</th>
+                <th scope="col" class="num">{{ 'CONTROLS.RULES_IMPORT.RULE_NUMBER' | translate }}</th>
                 <th scope="col">{{ 'CONTROLS.RULES_IMPORT.MACRO' | translate }}</th>
                 <th scope="col">{{ 'CONTROLS.RULES_IMPORT.SUBMACRO' | translate }}</th>
                 <th scope="col">{{ 'CONTROLS.RULES_IMPORT.ASSIGNS' | translate }}</th>
@@ -157,8 +179,8 @@
       <div class="row actions">
         <span class="muted small">{{ 'CONTROLS.RULES_IMPORT.NOTHING_SAVED' | translate }}</span>
         <span class="spacer"></span>
-        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="reset()">{{ 'COMMON.CANCEL' | translate }}</button>
-        <button type="button" class="btn btn-sm btn-primary" [disabled]="busy() || unchangedAll()" (click)="confirming.set('save')">
+        <button type="button" class="btn btn-sm cancel-import" [disabled]="phase() === 'saving'" (click)="reset()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="button" class="btn btn-sm btn-primary save-import" [disabled]="busy() || unchangedAll()" (click)="confirming.set('save')">
           {{ 'CONTROLS.RULES_IMPORT.SAVE' | translate }}
         </button>
       </div>
@@ -192,7 +214,7 @@
     confirmLabel="CONTROLS.RULES_IMPORT.SAVE"
     [optionLabel]="canPromote() ? 'CONTROLS.RULES_IMPORT.PROMOTE' : null"
     [option]="canPromote()"
-    [params]="{ count: p.rule_count, version: p.champion ?? '—' }"
+    [params]="{ count: p.result_count, version: p.champion ?? '—' }"
     [busy]="busy()"
     (confirmed)="confirmSave($event)"
     (cancelled)="confirming.set(null)"

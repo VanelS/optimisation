@@ -11,6 +11,7 @@ import {
 import { FORMAT_PIPES } from '../format.pipes';
 import { IconComponent } from '../icon.component';
 import { SpinnerComponent } from '../spinner.component';
+import { RuleFilters, StatusFilter, filterRules, hasFilters, macroOptions, submacroOptions } from './rules-filter';
 
 /** hermes_back `CategorizationRuleActivityResponse` (fields read here). */
 export interface RuleActivityResponse {
@@ -65,7 +66,7 @@ function conditionsValidator(control: AbstractControl<string>): ValidationErrors
 let nextId = 0;
 
 /**
- * Review / enable / add / edit / delete categorization rules, with the back-end coverage preview.
+ * Review / filter / export / enable / add / edit / delete categorization rules, with the back-end coverage preview.
  * Presentational: the parent performs every API call and feeds results back through inputs.
  */
 @Component({
@@ -85,6 +86,8 @@ export class CategorizationRulesPanel {
   /** True while the parent saves a rule; the dialog closes when it ends without `saveError`. */
   readonly saving = input(false);
   readonly saveError = input<string | null>(null);
+  /** True while the parent downloads the export. */
+  readonly exporting = input(false);
 
   readonly toggled = output<{ ruleId: number; enabled: boolean }>();
   readonly saved = output<{ rule: CategorizationRule; isNew: boolean }>();
@@ -92,10 +95,15 @@ export class CategorizationRulesPanel {
   /** null = preview the champion rules; a list = preview this draft. */
   readonly previewRequested = output<CategorizationRule[] | null>();
   readonly columnsCheckRequested = output<void>();
+  /** Numbers of the rules shown (the filtered result), for the parent to export. */
+  readonly exportRequested = output<number[]>();
 
   protected readonly id = `cat-rules-${nextId++}`;
   protected readonly format = formatCondition;
   protected readonly query = signal('');
+  protected readonly macro = signal('');
+  protected readonly submacro = signal('');
+  protected readonly status = signal<StatusFilter>('all');
   protected readonly editing = signal<{ rule: CategorizationRule | null } | null>(null);
 
   protected readonly form = new FormGroup({
@@ -106,16 +114,16 @@ export class CategorizationRulesPanel {
     conditions: new FormControl('[]', { nonNullable: true, validators: [conditionsValidator] }),
   });
 
-  protected readonly filtered = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    const rules = [...this.rules()].sort((a, b) => a.rule_id - b.rule_id);
-    if (!q) return rules;
-    return rules.filter((r) =>
-      `${r.rule_id} ${r.macro_category} ${r.submacro_category} ${r.conditions.map(formatCondition).join(' ')}`
-        .toLowerCase()
-        .includes(q),
-    );
-  });
+  protected readonly filters = computed<RuleFilters>(() => ({
+    query: this.query(),
+    macro: this.macro(),
+    submacro: this.submacro(),
+    status: this.status(),
+  }));
+  protected readonly filtered = computed(() => filterRules(this.rules(), this.filters()));
+  protected readonly filtering = computed(() => hasFilters(this.filters()));
+  protected readonly macros = computed(() => macroOptions(this.rules()));
+  protected readonly submacros = computed(() => submacroOptions(this.rules(), this.macro()));
   protected readonly enabledCount = computed(() => this.rules().filter((r) => r.enabled !== false).length);
   protected readonly hits = computed(() => {
     const map = new Map<number, RuleHits>();
@@ -141,6 +149,34 @@ export class CategorizationRulesPanel {
       wasSaving = saving;
     });
     this.form.controls.conditions.valueChanges.subscribe(() => this.refreshPreview());
+    // A new version of the rules may no longer have the selected macro or sub-macro: an orphan filter would hide everything.
+    effect(() => {
+      const macros = this.macros();
+      untracked(() => {
+        if (this.macro() && !macros.includes(this.macro())) this.macro.set('');
+        this.dropOrphanSubmacro();
+      });
+    });
+  }
+
+  protected setMacro(value: string): void {
+    this.macro.set(value);
+    this.dropOrphanSubmacro();
+  }
+
+  protected resetFilters(): void {
+    this.query.set('');
+    this.macro.set('');
+    this.submacro.set('');
+    this.status.set('all');
+  }
+
+  protected exportShown(): void {
+    this.exportRequested.emit(this.filtered().map((r) => r.rule_id));
+  }
+
+  private dropOrphanSubmacro(): void {
+    if (this.submacro() && !this.submacros().includes(this.submacro())) this.submacro.set('');
   }
 
   protected add(): void {
