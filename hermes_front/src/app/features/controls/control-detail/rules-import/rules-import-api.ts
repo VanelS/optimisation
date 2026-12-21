@@ -141,10 +141,13 @@ export class RulesImportApi {
     });
   }
 
-  /** Workbook of the champion's rules (`ruleIds`, or all of them when null) that the import reads back. */
-  export(controlId: string, ruleIds: number[] | null): Observable<Blob> {
+  /**
+   * Workbook of the rules (`ruleIds`, or all of them when null) that the import reads back: the champion's, or
+   * those of `version` when another version is being worked on.
+   */
+  export(controlId: string, ruleIds: number[] | null, version: string | null = null): Observable<Blob> {
     return this.http
-      .post(this.url(controlId, 'export'), { rule_ids: ruleIds }, { responseType: 'blob' })
+      .post(this.url(controlId, 'export'), version ? { rule_ids: ruleIds, version } : { rule_ids: ruleIds }, { responseType: 'blob' })
       .pipe(catchError((e: HttpErrorResponse) => readableError(e)));
   }
 }
