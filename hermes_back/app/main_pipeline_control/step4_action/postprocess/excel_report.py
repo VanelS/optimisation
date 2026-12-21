@@ -17,6 +17,7 @@ import pandas as pd
 import xlsxwriter
 from app import config_control as cc
 from app.core.mem_debug import log_dataframe_mem, log_mem
+from app.main_pipeline_control.step4_action.postprocess.excel_labels import excel_labels
 from app.main_pipeline_control.step4_action.postprocess.xlsx_fast_rows import write_data_rows
 # — Couleurs (ARGB sans #) ──────────────────────────────────────────────────
 _KO_BG = "#F4CCCC"
@@ -176,6 +177,7 @@ def _write_donnees_sheet(
     des données car xlsxwriter en mode constant_memory ne permet pas de revenir
     en arrière.
     """
+    data = excel_labels(data)  # « hors bilan » : une seule écriture dans le classeur
     sheet = workbook.add_worksheet("Donnees")
     row_count, col_count = data.shape
     # — Formats ─────────────────────────────────────────────────────────────

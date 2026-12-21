@@ -26,6 +26,7 @@ from app.core import database
 from app.core.utils_io import confine, forbid_write_to_code, validate_identifier
 from app.domain.audit_queries import AuditQueryBudgetError, AuditQueryIntegrityError, AuditQueryTimeoutError
 from app.domain.categorization_evaluations import EvaluationValidationError, effective_categories, merge_ccc
+from app.main_pipeline_control.step4_action.postprocess.excel_labels import excel_label
 from app.services import audit_queries
 from app.services import categorization_evaluation_processed_rows as processed_rows
 from app.services import categorization_evaluations as evaluations
@@ -151,6 +152,10 @@ def _cell_value(value: Any) -> Any:
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     return _text(str(value))
+def _result_cell(value: Any) -> Any:
+    """``_cell_value`` of a result cell, "hors bilan" written one way. Result columns are informative and ignored at
+    import; the exchange columns keep their exact value, which the import compares with the snapshot and the taxonomy."""
+    return excel_label(_cell_value(value))
 def _result_headers(parquet_columns: list[str]) -> list[str]:
     """Result column names, prefixed with ``result.`` while they collide (case-insensitively) with an earlier column."""
     taken = {name.lower() for name in COLUMNS}
@@ -288,7 +293,7 @@ def export_excel(
         for row in population
     ]
     table = [
-        [*(row[field] for field in COLUMNS), *(_cell_value(value) for value in results[source["row_uid"]])]
+        [*(row[field] for field in COLUMNS), *(_result_cell(value) for value in results[source["row_uid"]])]
         for row, source in zip(rows, population, strict=True)
     ]
     document = _document("export", run_id, reference, author, rows=rows, headers=headers, filters=filters, response_bytes=byte_budget)

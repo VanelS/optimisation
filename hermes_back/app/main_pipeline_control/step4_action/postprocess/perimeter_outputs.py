@@ -32,6 +32,7 @@ import xlsxwriter
 from loguru import logger
 from xlsxwriter.exceptions import XlsxWriterException
 from app.core.utils_io import clean_filename, output_name
+from app.main_pipeline_control.step4_action.postprocess.excel_labels import excel_labels
 from app.main_pipeline_control.step4_action.postprocess.xlsx_fast_rows import write_data_rows
 ENTITY: Final = "Entity"
 LOCATION: Final = "Location"
@@ -367,6 +368,7 @@ def _write_cell(sheet: xlsxwriter.worksheet.Worksheet, row: int, column: int, va
     else:
         sheet.write_string(row, column, str(value))
 def _write_sheet(workbook: xlsxwriter.Workbook, data: pd.DataFrame, name: str) -> None:
+    data = excel_labels(data)  # « hors bilan » : une seule écriture dans le classeur
     sheet = workbook.add_worksheet(name)
     header = workbook.add_format(_HEADER_FORMAT)
     sheet.set_column(0, max(len(data.columns) - 1, 0), _COLUMN_WIDTH)
