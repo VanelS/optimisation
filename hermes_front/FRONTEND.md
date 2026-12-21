@@ -120,7 +120,7 @@ Key architectural traits (all verified in code):
 | Lint / format | ESLint 9 flat config; Prettier settings in `package.json`; `.editorconfig` (UTF-8, 2 spaces, single quotes in TS) | `eslint.config.js`, `.editorconfig` |
 | Git hooks | `.githooks/pre-commit` runs `validate.mjs --fast --staged`; `pre-push` runs `validate.mjs --full --range`; installed by the `prepare` script | `.githooks/*`, `scripts/install-hooks.mjs` |
 | CI | `Jenkinsfile` (MyCompany shared library): checkout, Sonar, Checkmarx SAST/SCA, OpenShift image build | `Jenkinsfile` |
-| Fonts | Google Fonts `@import`: Schibsted Grotesk, Hanken Grotesk, IBM Plex Mono | `src/styles.scss:9` |
+| Fonts | Self-hosted `@font-face` (no external host): Schibsted Grotesk, Hanken Grotesk, IBM Plex Mono | `src/styles/_fonts.scss`, files in `src/styles/fonts/` |
 
 ### 2.4 Notes on `README.md`
 
@@ -830,7 +830,7 @@ Dashboard pill and segmented-bar colors: the "todo" segment is `#bdbdbd` (`featu
 | Display / brand font | `'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif` (`$font-display`, `--font-brand`) | `_charte.scss`, `styles.scss` |
 | Body font | `'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif` (`$font-body`, `--font-body`; also set on `body`) | same |
 | Mono font | `'IBM Plex Mono', ui-monospace, monospace` (`$font-mono`, `--font-mono`); `--mono` adds `"SF Mono", Menlo, Consolas` | same |
-| Loading | Google Fonts `@import` for weights 400-800 / 400-700 / 400-600 | `styles.scss:9` |
+| Loading | Self-hosted woff2 (latin, latin-ext) for weights 400-800 / 400-700 / 400-600 | `src/styles/_fonts.scss` |
 
 Scale (SCSS): `$t-h1 28px`, `$t-h2 24px`, `$t-title 22px`, `$t-lg 18px`, `$t-base 15px`, `$t-sm 13px`, `$t-xs 12px`, `$t-mono 11px`. CSS: `--text-xs 12px`, `--text-sm 13px`, `--text-base 15px`, `--text-lg 18px`, `--text-xl 22px`, `--text-2xl 28px`, `--text-3xl 32px`. Table headers use 12 px, weight 700, uppercase, letter-spacing `0.06em`. Global `h2` is 18 px; `h3` is 13 px uppercase with letter-spacing `0.4px`.
 
