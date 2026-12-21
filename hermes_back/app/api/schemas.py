@@ -228,17 +228,32 @@ class ImportCategorizationMappingRequest(Body):
     """Import : empreinte rendue par l'aperçu ; 409 si le fichier compile autrement depuis."""
     make_champion: bool = False
     """Import : promouvoir la nouvelle version (manager ou admin)."""
+    mode: Literal["replace", "merge"] = "replace"
+    """`replace` : les règles du fichier remplacent celles de la champion (défaut, comportement d'origine).
+    `merge` : elles s'y ajoutent ou les mettent à jour ; aucune règle de la champion n'est supprimée."""
+class ExportCategorizationRulesRequest(Body):
+    """Corps de `POST /api/controls/{id}/categorization-rules/export` : les règles à exporter (toutes si absent)."""
+    rule_ids: list[int] | None = None
 class CategorizationImportPreview(Body):
-    """Règles compilées depuis le fichier, et leur écart avec la champion. Rien n'est enregistré."""
+    """Règles après import, et leur écart avec la champion. Rien n'est enregistré."""
     filename: str
     champion: str | None
     rule_count: int
+    """Nombre de règles lues dans le fichier."""
     rules_digest: str
     rules: list[dict[str, Any]]
+    """Les règles telles qu'elles seront enregistrées (en fusion : celles de la champion comprises)."""
     diff: dict[str, Any]
-    """`added`, `changed`, `removed` (rule_id), `unchanged` (nombre), `details` (avant / après par règle)."""
+    """`added`, `changed`, `removed` (rule_id), `unchanged` et `kept` (nombres), `details` (avant / après par règle)."""
     macro_categories: list[str] = Field(default_factory=list)
     criteria_columns: list[dict[str, Any]] = Field(default_factory=list)
+    mode: Literal["replace", "merge"] = "replace"
+    result_count: int = 0
+    """Nombre de règles de la version qui serait enregistrée."""
+    source_version: str | None = None
+    """Version d'où vient le fichier, quand il a été exporté depuis l'application."""
+    source_outdated: bool = False
+    """Le fichier a été exporté d'une autre version que la champion actuelle : ses règles ont pu changer depuis."""
 class RerunSourceChoice(Body):
     """One explicit selection; filename is an upload reference, never a historical override."""
     action: Literal["reuse", "replace", "remove"]
