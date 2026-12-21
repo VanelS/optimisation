@@ -1,5 +1,7 @@
 /* Hermes — global styles and design tokens (single token system). */
 
+@use 'src/styles/fonts';
+
 :root {
   /* Brand */
   --violet-900: #2b0f4d;
