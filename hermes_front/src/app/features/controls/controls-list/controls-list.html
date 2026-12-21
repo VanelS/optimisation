@@ -33,8 +33,14 @@
     <app-spinner [overlay]="true" />
   } @else if (controls()!.length === 0) {
     <section class="card">
-      <hermes-empty-state icon="shield" title="CONTROLS.LIST.EMPTY_TITLE" message="CONTROLS.LIST.EMPTY_MESSAGE">
-        <a class="btn btn-primary" routerLink="/parametres">{{ 'CONTROLS.LIST.CREATE' | translate }}</a>
+      <hermes-empty-state
+        icon="shield"
+        title="CONTROLS.LIST.EMPTY_TITLE"
+        [message]="auth.isSuperUser() ? 'CONTROLS.LIST.EMPTY_MESSAGE' : 'CONTROLS.LIST.EMPTY_MESSAGE_READONLY'"
+      >
+        @if (auth.isSuperUser()) {
+          <a class="btn btn-primary" routerLink="/parametres">{{ 'CONTROLS.LIST.CREATE' | translate }}</a>
+        }
       </hermes-empty-state>
     </section>
   } @else if (filtered().length === 0) {

@@ -62,11 +62,13 @@ export const routes: Routes = [
       },
       {
         path: 'charger-donnees',
+        canActivate: [mlAdminGuard],
         title: 'PAGE_TITLES.LOADER',
         loadComponent: () => import('./loader/loader-page/loader-page.component').then((m) => m.LoaderPageComponent),
       },
       {
         path: 'parametres',
+        canActivate: [mlAdminGuard],
         title: 'PAGE_TITLES.CREATE_CONTROL',
         loadComponent: () =>
           import('./controle-creation/controle-creation.component').then((m) => m.ControleCreationComponent),

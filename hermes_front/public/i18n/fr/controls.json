@@ -10,6 +10,7 @@
       "LOAD_ERROR": "Impossible de charger les contrôles.",
       "EMPTY_TITLE": "Aucun contrôle pour l’instant",
       "EMPTY_MESSAGE": "Créez un premier contrôle dans Paramètres pour lancer des vérifications.",
+      "EMPTY_MESSAGE_READONLY": "Un administrateur doit créer le premier contrôle.",
       "CREATE": "Créer un contrôle",
       "NO_MATCH_TITLE": "Aucun contrôle correspondant",
       "NO_MATCH_MESSAGE": "Aucun contrôle ne correspond à votre recherche.",

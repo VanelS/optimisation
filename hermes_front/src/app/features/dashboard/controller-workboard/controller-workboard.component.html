@@ -4,7 +4,7 @@
       <h1>{{ 'DASHBOARD.HELLO' | translate: { name: firstName() } }}</h1>
       <p class="sub">{{ 'DASHBOARD.WELCOME' | translate }}</p>
     </div>
-    <a class="btn btn-primary" routerLink="/parametres">
+    <a *hasRole="['admin']" class="btn btn-primary" routerLink="/parametres">
       <hermes-icon name="plus" [size]="15" [stroke]="2.2" />
       {{ 'DASHBOARD.NEW_CONTROL' | translate }}
     </a>

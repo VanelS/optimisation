@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Api } from '../../../core/api';
 import { ControlSummary } from '../../../core/models';
+import { AuthService } from '../../../services/auth.service';
 import { UrlStateService } from '../../../services/url-state.service';
 import { EmptyStateComponent } from '../../../shared/empty-state.component';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
@@ -28,6 +29,7 @@ export class ControlsList {
   private readonly router = inject(Router);
   private readonly urlState = inject(UrlStateService);
   protected readonly search = inject(ControlsSearchService);
+  protected readonly auth = inject(AuthService);
 
   protected readonly sortKeys: { key: SortKey; label: string }[] = [
     { key: 'last_execution', label: 'CONTROLS.LIST.SORT_LAST_EXECUTION' },
