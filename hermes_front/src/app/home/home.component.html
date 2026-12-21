@@ -20,10 +20,10 @@
 
     <nav class="nav">
       @for (group of groups; track group.title) {
-        <div class="group">
-          <p class="group-title">{{ group.title | translate }}</p>
-          @for (item of group.items; track item.label) {
-            @if (!item.adminOnly || auth.isSuperUser()) {
+        @if (!group.adminOnly || auth.isSuperUser()) {
+          <div class="group">
+            <p class="group-title">{{ group.title | translate }}</p>
+            @for (item of group.items; track item.label) {
               <a
                 class="nav-item"
                 [routerLink]="item.route"
@@ -36,8 +36,8 @@
                 <span class="label">{{ item.label | translate }}</span>
               </a>
             }
-          }
-        </div>
+          </div>
+        }
       }
       @if (auth.hasRole(['manager', 'admin'])) {
         <div class="group">
