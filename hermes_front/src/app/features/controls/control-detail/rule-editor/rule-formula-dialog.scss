@@ -1,0 +1,175 @@
+.modal {
+  width: min(880px, calc(100vw - 32px));
+}
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 64px);
+}
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.top {
+  display: flex;
+  align-items: end;
+  gap: var(--space-4);
+}
+.number {
+  width: 120px;
+  flex: none;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.intro {
+  margin: 0;
+  align-self: center;
+}
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.editor {
+  position: relative;
+}
+/* `.input` sets the whole `font`: the formula needs the monospace family back, to count and align characters. */
+.editor textarea {
+  width: 100%;
+  min-height: 84px;
+  font: 12.5px / 1.55 var(--font-mono);
+  resize: vertical;
+}
+.formula.invalid textarea {
+  border-color: var(--ko);
+}
+/* Under the field rather than at the caret: a textarea does not say where its caret is drawn. */
+.suggestions {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  min-width: 320px;
+  max-width: 100%;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.suggestions li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.suggestions li.active,
+.suggestions li:hover {
+  background: var(--violet-50);
+}
+.suggestions code {
+  font: 12px / 1.5 var(--font-mono);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.messages:empty {
+  display: none;
+}
+.messages .field-error {
+  margin: 0;
+}
+.messages .field-error.stale {
+  opacity: 0.5;
+}
+.excerpt,
+.suggested {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--violet-50);
+  font: 12px / 1.5 var(--font-mono);
+  color: var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.excerpt mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--ko-bg);
+  color: var(--ko);
+  font-weight: 600;
+}
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.ai p {
+  margin: 0;
+}
+.warn {
+  color: var(--warn);
+}
+.meaning {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.6);
+}
+.meaning h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.meaning p {
+  margin: 0;
+}
+/* While the compiler answers, the sentence shown is about the previous text. */
+.meaning.stale .sentence,
+.meaning.stale .chips {
+  opacity: 0.5;
+}
+.sentence {
+  color: var(--ink);
+}
+.chips {
+  flex-wrap: wrap;
+}
+.dialog-preview {
+  font-size: var(--text-sm);
+}
+.dialog-preview:empty {
+  display: none;
+}
+.save-note {
+  margin: 0;
+}
+.promote {
+  height: auto;
+}

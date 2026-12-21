@@ -1,7 +1,8 @@
 import { ControlSummary, Disposition, EvidenceFile, ExecutionSummary, Json } from '../models';
 import { MOCK_ANOMALY_ORIGINS, MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
 import { finalCounts, simulate } from './mock-executions';
-import { MockContext, MockRoute, fail, reply } from './mock-types';
+import { mockAssistFormula, mockCheckFormulas, mockOpenRule } from './mock-rule-formulas';
+import { MockContext, MockReply, MockRoute, fail, reply } from './mock-types';
 
 /** Mock routes owned by the controls area. Shared data: ./fixtures.ts. */
 
@@ -296,6 +297,10 @@ function saveVersion(c: ControlSummary, doc: Json, makeChampion: boolean) {
 }
 
 const championDoc = (c: ControlSummary): Json | null => (c.champion ? docOf(c, c.champion) : null);
+/** The version whose categorization rules are read or changed: the champion unless another one is being worked on. */
+const rulesDoc = (c: ControlSummary, version: unknown): Json | null => (typeof version === 'string' && version ? docOf(c, version) : championDoc(c));
+const canPromoteRules = (): boolean => ['manager', 'admin'].includes(String(MOCK_USER.role));
+const PROMOTION_RESERVED = 'Seul un manager ou un administrateur peut passer des règles en champion.';
 const judgeRulesOf = (doc: Json): Json[] => ((doc['process_control'] as Json | undefined)?.['rules'] as Json[]) ?? [];
 const catRulesOf = (doc: Json): Json[] =>
   (((doc['data_transformation'] as Json | undefined)?.['params'] as Json | undefined)?.['categorization_rules'] as Json[]) ?? [];
@@ -1048,7 +1053,63 @@ export const controlsMocks: MockRoute[] = [
   {
     method: 'GET',
     path: /^\/controls\/([^/]+)\/categorization-rules$/,
-    handle: withControl((c) => catRulesOf(championDoc(c) ?? {})),
+    handle: withControl((c, { query }) => {
+      const doc = rulesDoc(c, query.get('version'));
+      return doc ? catRulesOf(doc) : fail(404, `Version '${query.get('version')}' not found`);
+    }),
+  },
+  // ---- Rule editor: a rule written as the two formulas of a mapping row ----
+  {
+    method: 'GET',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/formula\/columns$/,
+    handle: withControl((c, { query }) => {
+      const rules = catRulesOf(rulesDoc(c, query.get('version')) ?? {});
+      const run = MOCK_EXECUTIONS.find((e) => e.control_id === c.control_id && e.status === 'succeeded');
+      const data = run ? [...OD_COLUMNS].sort() : [];
+      return {
+        columns: [...new Set([...conditionColumns(rules), ...data, 'Macro_Category', 'Submacro_Category'])].sort(),
+        data_columns: data,
+        run_id: run?.run_id ?? null,
+      };
+    }),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/formula\/check$/,
+    handle: withControl((_, { body }) => mockCheckFormulas(body['macro_formula'], body['submacro_formula'], Number(body['rule_id'] ?? 1))),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/formula\/assist$/,
+    handle: withControl((_, { body }) => mockAssistFormula(body['dimension'] === 'submacro' ? 'submacro' : 'macro', String(body['formula'] ?? ''))),
+  },
+  {
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/formula$/,
+    handle: withControl((c, { body }) => {
+      if (body['make_champion'] && !canPromoteRules()) return fail(403, PROMOTION_RESERVED);
+      const doc = rulesDoc(c, body['base_version']);
+      if (!doc) return fail(404, `Version '${String(body['base_version'])}' not found`);
+      const rules = catRulesOf(doc);
+      const create = !!body['create'];
+      const ruleId = Number(body['rule_id'] ?? Math.max(0, ...rules.map((r) => Number(r['rule_id']))) + 1);
+      const checked = mockCheckFormulas(body['macro_formula'], body['submacro_formula'], ruleId, body['enabled'] !== false);
+      if (!checked['valid']) return fail(422, { message: 'Les formules de la règle ne sont pas valides.', diagnostics: checked['diagnostics'] });
+      const place = rules.findIndex((r) => Number(r['rule_id']) === ruleId);
+      if (create && place >= 0) return fail(409, `Le numéro ${ruleId} est déjà celui d'une autre règle.`);
+      if (!create && place < 0) return fail(404, `Règle de catégorisation ${ruleId} introuvable.`);
+      const next = create ? [...rules, checked['rule'] as Json] : rules.map((r, i) => (i === place ? (checked['rule'] as Json) : r));
+      const saved = saveVersion(c, withCatRules(doc, next), !!body['make_champion']) as MockReply;
+      return reply(201, { ...(saved.body as Json), rule_id: ruleId });
+    }),
+  },
+  {
+    method: 'GET',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/(\d+)\/formula$/,
+    handle: withControl((c, { params: [, ruleId], query }) => {
+      const rule = catRulesOf(rulesDoc(c, query.get('version')) ?? {}).find((r) => Number(r['rule_id']) === Number(ruleId));
+      return rule ? mockOpenRule(rule) : fail(404, `Règle de catégorisation ${ruleId} introuvable.`);
+    }),
   },
   {
     method: 'POST',
@@ -1101,7 +1162,7 @@ export const controlsMocks: MockRoute[] = [
     path: /^\/controls\/([^/]+)\/categorization-rules\/export$/,
     handle: withControl((c, { body }) => {
       if (c.control_id !== CATEGORIZATION) return fail(422, 'Seul le contrôle de catégorisation exporte ses règles.');
-      const rules = catRulesOf(championDoc(c) ?? {});
+      const rules = catRulesOf(rulesDoc(c, body['version']) ?? {});
       const wanted = Array.isArray(body['rule_ids']) ? new Set((body['rule_ids'] as unknown[]).map(Number)) : null;
       const unknown = wanted ? [...wanted].filter((id) => !rules.some((r) => Number(r['rule_id']) === id)) : [];
       if (unknown.length) return fail(422, `Règle(s) absente(s) de la version championne : ${unknown.join(', ')}. Rechargez la page.`);
@@ -1134,7 +1195,8 @@ export const controlsMocks: MockRoute[] = [
     method: 'POST',
     path: /^\/controls\/([^/]+)\/toggle-categorization-rules$/,
     handle: withControl((c, { body }) => {
-      const doc = championDoc(c);
+      if (body['make_champion'] && !canPromoteRules()) return fail(403, PROMOTION_RESERVED);
+      const doc = rulesDoc(c, body['base_version']);
       if (!doc) return fail(409, 'The control has no champion version');
       const enabled = new Set((body['enabled_rule_ids'] as number[]) ?? []);
       const rules = catRulesOf(doc).map((r) => ({ ...r, enabled: enabled.has(Number(r['rule_id'])) }));
@@ -1160,7 +1222,8 @@ export const controlsMocks: MockRoute[] = [
     method: 'DELETE',
     path: /^\/controls\/([^/]+)\/categorization-rules\/(\d+)$/,
     handle: withControl((c, { params: [, ruleId], query }) => {
-      const doc = championDoc(c);
+      if (query.get('make_champion') === 'true' && !canPromoteRules()) return fail(403, PROMOTION_RESERVED);
+      const doc = rulesDoc(c, query.get('base_version'));
       if (!doc) return fail(409, 'The control has no champion version');
       const rules = catRulesOf(doc);
       if (!rules.some((r) => r['rule_id'] === Number(ruleId))) return fail(404, `Rule ${ruleId} not found`);
@@ -1170,8 +1233,8 @@ export const controlsMocks: MockRoute[] = [
   {
     method: 'POST',
     path: /^\/controls\/([^/]+)\/validate-categorization-rules$/,
-    handle: withControl((c) => {
-      const rules = catRulesOf(championDoc(c) ?? {}).filter((r) => r['enabled'] !== false);
+    handle: withControl((c, { query }) => {
+      const rules = catRulesOf(rulesDoc(c, query.get('version')) ?? {}).filter((r) => r['enabled'] !== false);
       const rule_columns = conditionColumns(rules);
       const sample = 500;
       const matched = Math.min(sample, rules.length * 61);
