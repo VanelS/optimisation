@@ -392,6 +392,18 @@
       "DETAIL": "Detail",
       "EMPTY_TITLE": "No activity",
       "EMPTY_MESSAGE": "No action has been logged yet."
+    },
+    "PROMOTION": {
+      "TITLE": "Making a version the champion",
+      "HINT": "Roles that make a version the champion, from the rules page, the import and the Versions tab. Without this right a saved version waits to be promoted. Administrators always keep it.",
+      "ROLE": {
+        "controller": "Controller",
+        "manager": "Manager",
+        "admin": "Administrator"
+      },
+      "LAST_CHANGE": "Last changed by {{by}}, on {{at}}.",
+      "NEVER_CHANGED": "Never changed: every role promotes.",
+      "SAVED": "Roles that promote saved"
     }
   }
 }

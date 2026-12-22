@@ -5,7 +5,6 @@ import { Subscription, switchMap, tap } from 'rxjs';
 import { Api } from '../../../../core/api';
 import { PublishedMapping } from '../../../../core/mapping-correction';
 import { ControlVersionResponse } from '../../../../core/models';
-import { AuthService } from '../../../../services/auth.service';
 import { FORMAT_PIPES } from '../../../../shared/format.pipes';
 import { IconComponent } from '../../../../shared/icon.component';
 import { MappingCorrectionPanel } from '../../../../shared/mapping-correction-panel/mapping-correction-panel';
@@ -36,7 +35,6 @@ type Phase = 'idle' | 'uploading' | 'compiling' | 'preview' | 'saving' | 'done';
 export class MappingImport {
   private readonly api = inject(Api);
   private readonly importApi = inject(RulesImportApi);
-  private readonly auth = inject(AuthService);
 
   readonly controlId = input.required<string>();
   readonly champion = input<string | null>(null);
@@ -63,8 +61,8 @@ export class MappingImport {
   protected readonly confirming = signal<'save' | 'restore' | null>(null);
   protected readonly result = signal<{ version: string; champion: boolean; previous: string | null } | null>(null);
 
-  /** Promoting imported rules, and restoring the previous champion, is for managers and administrators. */
-  protected readonly canPromote = computed(() => this.auth.hasRole(['manager', 'admin']));
+  /** Promoting imported rules, and restoring the previous champion, follows the roles of the administration console. */
+  readonly canPromote = input(true);
   protected readonly busy = computed(() => this.switching() || ['uploading', 'compiling', 'saving'].includes(this.phase()));
   protected readonly diffRows = computed(() => {
     const details = this.preview()?.diff.details ?? [];

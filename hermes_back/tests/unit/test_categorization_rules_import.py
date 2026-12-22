@@ -25,6 +25,7 @@ from app.core.migrations.runner import run_migrations
 from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
 from app.services import categorization_rules_export as rules_export
 from app.services import categorization_rules_import as rules_import
+from app.services import promotion_rights
 from app.services.auth.security import CurrentUser, Role
 from app.services.execution_manifest import prepare_execution_params
 
@@ -163,7 +164,8 @@ def test_the_import_saves_a_new_version_without_promoting_it_by_default(ctx):
     assert events == [("categorization_rules_imported", "v002")]
 
 
-def test_a_manager_can_promote_the_imported_rules_a_controller_cannot(ctx):
+def test_promoting_the_imported_rules_follows_the_roles_of_the_administration_console(ctx):
+    promotion_rights.set_roles(["manager", "admin"], MANAGER, ctx.controls_root.parent)
     preview = controls.preview_categorization_import(CONTROL, _request(ctx, [FEES]), ctx)
     with pytest.raises(HTTPException) as denied:
         controls.import_categorization_rules(
@@ -175,6 +177,19 @@ def test_a_manager_can_promote_the_imported_rules_a_controller_cannot(ctx):
         CONTROL, _request(ctx, [FEES], rules_digest=preview.rules_digest, make_champion=True), ctx, MANAGER
     )
     assert (created.version, created.is_champion) == ("v002", True)
+
+
+def test_by_default_a_controller_promotes_the_imported_rules(ctx):
+    preview = controls.preview_categorization_import(CONTROL, _request(ctx, [FEES]), ctx)
+    created = controls.import_categorization_rules(
+        CONTROL, _request(ctx, [FEES], rules_digest=preview.rules_digest, make_champion=True), ctx, CONTROLLER
+    )
+    assert (created.version, created.is_champion) == ("v002", True)
+    with sqlite3.connect(ctx.db_path) as conn:
+        events = conn.execute(
+            "SELECT action_type, author_label FROM history_events WHERE control_id = ? ORDER BY rowid", (CONTROL,)
+        ).fetchall()
+    assert events == [("categorization_rules_imported", "Controller"), ("champion_changed", "Controller")]
 
 
 def test_a_file_changed_since_the_preview_is_refused(ctx):

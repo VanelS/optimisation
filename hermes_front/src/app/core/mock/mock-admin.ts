@@ -1,7 +1,7 @@
 import { emptyDefinition } from '../../controle-creation/models/controle.model';
 import { HttpParams } from '@angular/common/http';
 import { UserProfileRecord } from '../models';
-import { AdminOverview } from '../../features/admin/admin-console.service';
+import { AdminOverview, PromotionRole } from '../../features/admin/admin-console.service';
 import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_PEOPLE, MOCK_USER } from './fixtures';
 import { MockRoute, fail, reply } from './mock-types';
 
@@ -656,6 +656,7 @@ const consoleState: AdminOverview = {
     updated_by: MOCK_PEOPLE[0],
   })),
   admins: [MOCK_PEOPLE[0], MOCK_PEOPLE[3]],
+  promotion: { roles: ['controller', 'manager', 'admin'], changes: [] },
   logs: ['StartExecution', 'CreateControlVersion', 'Login', 'ExportExcel'].map((action, i) => ({
     email: MOCK_PEOPLE[i % MOCK_PEOPLE.length],
     action,
@@ -699,6 +700,17 @@ const consoleRoutes: MockRoute[] = [
     },
   },
   { method: 'GET', path: /^\/admin\/overview$/, handle: () => consoleState },
+  {
+    method: 'PUT',
+    path: /^\/admin\/promotion-roles$/,
+    handle: ({ body }) => {
+      const roles = ((body ?? {}) as { roles?: PromotionRole[] }).roles ?? [];
+      if (!roles.includes('admin')) return fail(422, 'Un administrateur garde toujours le droit de promouvoir.');
+      const change = { at: new Date().toISOString(), by: MOCK_PEOPLE[0], roles };
+      consoleState.promotion = { roles, changes: [...(consoleState.promotion?.changes ?? []), change].slice(-20) };
+      return consoleState.promotion;
+    },
+  },
   {
     method: 'GET',
     path: /^\/admin\/models\/available$/,

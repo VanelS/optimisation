@@ -93,6 +93,7 @@
     <hermes-mapping-import
       [controlId]="store.controlId()"
       [champion]="store.champion()"
+      [canPromote]="store.canPromote()"
       (imported)="afterNewVersion($event)"
       (restored)="afterRestore($event)"
     />
@@ -105,21 +106,68 @@
     } @else if (catRules() === null) {
       <app-spinner [overlay]="true" />
     } @else {
+      @if (draft(); as d) {
+        @let s = summary();
+        <div class="draft-bar" [class.outdated]="outdated()" role="region" [attr.aria-label]="'CONTROLS.RULES_DRAFT.LABEL' | translate">
+          <div class="draft-text">
+            <strong>{{ 'CONTROLS.RULES_DRAFT.TITLE' | translate: { count: draftCount() } }}</strong>
+            <span class="draft-parts">
+              @if (s.added.length) {
+                <span class="chip chip-info">{{ 'CONTROLS.RULES_DRAFT.ADDED' | translate: { count: s.added.length } }}</span>
+              }
+              @if (s.changed.length) {
+                <span class="chip chip-warn">{{ 'CONTROLS.RULES_DRAFT.CHANGED' | translate: { count: s.changed.length } }}</span>
+              }
+              @if (s.enabled.length) {
+                <span class="chip chip-ok">{{ 'CONTROLS.RULES_DRAFT.ENABLED' | translate: { count: s.enabled.length } }}</span>
+              }
+              @if (s.disabled.length) {
+                <span class="chip">{{ 'CONTROLS.RULES_DRAFT.DISABLED' | translate: { count: s.disabled.length } }}</span>
+              }
+              @if (s.removed.length) {
+                <span class="chip chip-ko">{{ 'CONTROLS.RULES_DRAFT.REMOVED' | translate: { count: s.removed.length } }}</span>
+              }
+            </span>
+            <span class="muted small">
+              @if (outdated()) {
+                {{ 'CONTROLS.RULES_DRAFT.OUTDATED' | translate: { base: d.base, champion: store.champion() } }}
+              } @else {
+                {{ (store.canPromote() ? 'CONTROLS.RULES_DRAFT.HINT' : 'CONTROLS.RULES_DRAFT.HINT_WAITING') | translate }}
+              }
+            </span>
+          </div>
+          @if (s.removed.length) {
+            <button type="button" class="btn btn-sm btn-ghost restore-removed" (click)="restoreRemoved()">
+              {{ 'CONTROLS.RULES_DRAFT.RESTORE' | translate: { count: s.removed.length } }}
+            </button>
+          }
+          <button type="button" class="btn btn-sm discard-draft" [disabled]="savingDraft()" (click)="draftQuestion.set('discard')">
+            {{ 'CONTROLS.RULES_DRAFT.DISCARD' | translate }}
+          </button>
+          <button type="button" class="btn btn-primary btn-sm save-draft" [disabled]="savingDraft()" (click)="draftQuestion.set('save')">
+            {{ (store.canPromote() ? 'CONTROLS.RULES_DRAFT.SAVE_PROMOTE' : 'CONTROLS.RULES_DRAFT.SAVE') | translate }}
+          </button>
+        </div>
+      }
       <hermes-categorization-rules-panel
-        [rules]="catRules()!"
+        [rules]="shownRules()"
+        [changes]="changes()"
         [activity]="activity()"
         [previewState]="previewState()"
         [previewError]="previewError()"
         [columnsCheck]="columnsCheck()"
         [checkingColumns]="checkingColumns()"
-        [saving]="saving()"
-        [saveError]="saveError()"
+        [suggestions]="suggestions()"
+        [runs]="runs()"
         [exporting]="exporting()"
-        (toggled)="pending.set({ kind: 'cat-toggle', ruleId: $event.ruleId, enable: $event.enabled })"
-        (saved)="saveRule($event)"
-        (removed)="pending.set({ kind: 'cat-delete', rule: $event })"
+        [draftActive]="draft() !== null"
+        [storageKey]="store.controlId()"
+        (toggled)="setStatus($event)"
+        (saved)="keepRule($event)"
+        (removed)="removeRules($event)"
         (previewRequested)="preview($event)"
         (columnsCheckRequested)="checkColumns()"
+        (suggestionsRequested)="loadSuggestions()"
         (exportRequested)="exportRules($event)"
       />
     }
@@ -132,35 +180,47 @@
       <hermes-confirm-dialog
         [title]="p.enable ? 'CONTROLS.RULES.ENABLE_TITLE' : 'CONTROLS.RULES.DISABLE_TITLE'"
         message="CONTROLS.RULES.TOGGLE_MESSAGE"
-        optionLabel="CONTROLS.RULES.MAKE_CHAMPION"
-        [params]="{ rule: $any(p).rule.name, version: store.champion() }"
+        [optionLabel]="store.canPromote() ? 'CONTROLS.RULES.MAKE_CHAMPION' : null"
+        [params]="{ rule: p.rule.name, version: store.champion() }"
         [busy]="busy()"
         (confirmed)="confirm(p, $event)"
         (cancelled)="pending.set(null)"
       />
     }
-    @case ('cat-toggle') {
-      <hermes-confirm-dialog
-        [title]="p.enable ? 'CONTROLS.RULES.ENABLE_TITLE' : 'CONTROLS.RULES.DISABLE_TITLE'"
-        message="CONTROLS.RULES.TOGGLE_MESSAGE"
-        optionLabel="CONTROLS.RULES.MAKE_CHAMPION"
-        [params]="{ rule: '#' + $any(p).ruleId, version: store.champion() }"
-        [busy]="busy()"
-        (confirmed)="confirm(p, $event)"
-        (cancelled)="pending.set(null)"
-      />
-    }
-    @case ('cat-delete') {
-      <hermes-confirm-dialog
-        title="CONTROLS.CATEGORIZATION_RULES.DELETE_TITLE"
-        message="CONTROLS.CATEGORIZATION_RULES.DELETE_MESSAGE"
-        confirmLabel="COMMON.DELETE"
-        [params]="{ id: $any(p).rule.rule_id, version: store.champion() }"
-        [danger]="true"
-        [busy]="busy()"
-        (confirmed)="confirm(p, true)"
-        (cancelled)="pending.set(null)"
-      />
-    }
+  }
+}
+
+@if (draftQuestion(); as q) {
+  @if (q === 'save') {
+    <hermes-confirm-dialog
+      title="CONTROLS.RULES_DRAFT.SAVE_TITLE"
+      [message]="store.canPromote() ? 'CONTROLS.RULES_DRAFT.SAVE_MESSAGE' : 'CONTROLS.RULES_DRAFT.SAVE_MESSAGE_WAITING'"
+      [confirmLabel]="store.canPromote() ? 'CONTROLS.RULES_DRAFT.SAVE_PROMOTE' : 'CONTROLS.RULES_DRAFT.SAVE'"
+      [params]="{ count: draftCount(), version: store.champion() }"
+      [busy]="savingDraft()"
+      (confirmed)="answerDraft(q)"
+      (cancelled)="draftQuestion.set(null)"
+    />
+  } @else if (q === 'discard') {
+    <hermes-confirm-dialog
+      title="CONTROLS.RULES_DRAFT.DISCARD_TITLE"
+      message="CONTROLS.RULES_DRAFT.DISCARD_MESSAGE"
+      confirmLabel="CONTROLS.RULES_DRAFT.DISCARD"
+      [params]="{ count: draftCount() }"
+      [danger]="true"
+      (confirmed)="answerDraft(q)"
+      (cancelled)="draftQuestion.set(null)"
+    />
+  } @else {
+    <hermes-confirm-dialog
+      title="CONTROLS.RULES_DRAFT.CONFLICT_TITLE"
+      message="CONTROLS.RULES_DRAFT.CONFLICT_MESSAGE"
+      confirmLabel="CONTROLS.RULES_DRAFT.SAVE_ANYWAY"
+      [params]="{ champion: q.champion, count: draftCount() }"
+      [danger]="true"
+      [busy]="savingDraft()"
+      (confirmed)="answerDraft(q)"
+      (cancelled)="draftQuestion.set(null)"
+    />
   }
 }

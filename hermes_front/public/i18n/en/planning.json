@@ -114,7 +114,8 @@
         "source_downloaded": "Source downloaded",
         "perimeters_regenerated": "Perimeter workbook regenerated",
         "assistant_execution_submitted": "Assistant execution",
-        "reference_tables_updated": "Settings changed"
+        "reference_tables_updated": "Settings changed",
+        "categorization_rules_saved": "Categorization rules saved"
       },
       "RESULTS": {
         "succeeded": "Succeeded",
