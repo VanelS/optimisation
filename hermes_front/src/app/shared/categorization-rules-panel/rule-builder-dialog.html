@@ -1,0 +1,159 @@
+@let state = previewState();
+@let issue = attempted() ? problem() : jsonError();
+<!-- Native modal dialog: in the top layer, so the glass card around the rules neither clips nor offsets it. -->
+<dialog #dialog class="modal builder" [attr.aria-labelledby]="id + '-title'" (cancel)="$event.preventDefault(); closed.emit()" (click)="$event.target === dialog && closed.emit()">
+  <div class="modal-form">
+    <div class="modal-head">
+      <h2 [id]="id + '-title'">{{ (isNew() ? 'CONTROLS.RULE_BUILDER.TITLE_NEW' : 'CONTROLS.RULE_BUILDER.TITLE_EDIT') | translate: { id: ruleId() } }}</h2>
+      <label class="check">
+        <input type="checkbox" class="enabled" [checked]="enabled()" (change)="setEnabled($any($event.target).checked)" />{{ 'CONTROLS.CATEGORIZATION_RULES.ENABLED' | translate }}
+      </label>
+    </div>
+    <div class="modal-body">
+      @if (locked()) {
+        <div class="panel-warn" role="note">{{ 'CONTROLS.RULE_BUILDER.ADVANCED_RULE' | translate }}</div>
+      }
+
+      <datalist [id]="id + '-columns'">
+        @for (c of columns(); track c) {
+          <option [value]="c"></option>
+        }
+      </datalist>
+      <hermes-rule-group-editor
+        [group]="tree()"
+        [idPrefix]="id"
+        [columnsListId]="id + '-columns'"
+        [samples]="samples()"
+        [showProblems]="attempted()"
+        [disabled]="locked()"
+        (changed)="setTree($event)"
+      />
+      @if (locked() && (ownConditions().macro || ownConditions().submacro)) {
+        <div class="own">
+          @if (ownConditions().macro) {
+            <span><span class="muted">{{ 'CONTROLS.RULE_BUILDER.OWN_MACRO' | translate }}</span> <code class="mono">{{ ownConditions().macro }}</code></span>
+          }
+          @if (ownConditions().submacro) {
+            <span><span class="muted">{{ 'CONTROLS.RULE_BUILDER.OWN_SUBMACRO' | translate }}</span> <code class="mono">{{ ownConditions().submacro }}</code></span>
+          }
+        </div>
+      }
+
+      <div class="result">
+        <span class="lead">{{ 'CONTROLS.RULE_BUILDER.THEN' | translate }}</span>
+        <div class="field">
+          <label [for]="id + '-macro'">{{ 'CONTROLS.CATEGORIZATION_RULES.MACRO' | translate }}</label>
+          <input
+            [id]="id + '-macro'"
+            class="input macro"
+            type="text"
+            autocomplete="off"
+            [class.invalid]="attempted() && !macro().trim()"
+            [disabled]="locked()"
+            [attr.list]="id + '-macros'"
+            [value]="macro()"
+            (input)="setMacro($any($event.target).value)"
+          />
+          <datalist [id]="id + '-macros'">
+            @for (m of macros(); track m) {
+              <option [value]="m"></option>
+            }
+          </datalist>
+        </div>
+        <div class="field">
+          <label [for]="id + '-sub'">{{ 'CONTROLS.CATEGORIZATION_RULES.SUBMACRO' | translate }} <span class="muted optional">{{ 'CONTROLS.RULE_BUILDER.OPTIONAL' | translate }}</span></label>
+          <input
+            [id]="id + '-sub'"
+            class="input submacro"
+            type="text"
+            autocomplete="off"
+            [disabled]="locked()"
+            [attr.list]="id + '-subs'"
+            [attr.aria-describedby]="id + '-sub-help'"
+            [value]="submacro()"
+            (input)="setSubmacro($any($event.target).value)"
+          />
+          <datalist [id]="id + '-subs'">
+            @for (s of submacros(); track s) {
+              <option [value]="s"></option>
+            }
+          </datalist>
+        </div>
+      </div>
+      <span class="muted small" [id]="id + '-sub-help'">
+        @if (!submacro().trim()) {
+          <span class="chip chip-info">{{ 'CONTROLS.RULE_BUILDER.SECOND_PASS' | translate }}</span>
+        }
+        {{ 'CONTROLS.RULE_BUILDER.SECOND_PASS_HELP' | translate }}
+      </span>
+
+      @if (!locked()) {
+        <div class="sentence" aria-live="polite">
+          <span class="eyebrow">{{ 'CONTROLS.RULE_BUILDER.IN_WORDS' | translate }}</span>
+          <p>{{ sentence() }}</p>
+        </div>
+      }
+
+      <div class="advanced" [class.open]="advancedOpen()">
+        <button type="button" class="advanced-head" [attr.aria-expanded]="advancedOpen()" [attr.aria-controls]="id + '-advanced'" (click)="advancedOpen.set(!advancedOpen())">
+          <hermes-icon [name]="advancedOpen() ? 'chevron-down' : 'chevron-right'" [size]="14" />
+          <span class="advanced-title">{{ 'CONTROLS.RULE_BUILDER.ADVANCED' | translate }}</span>
+          <span class="muted small">{{ 'CONTROLS.RULE_BUILDER.ADVANCED_HINT' | translate }}</span>
+        </button>
+        @if (advancedOpen()) {
+          <div class="advanced-body" [id]="id + '-advanced'">
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" class="tab" [class.active]="tab() === 'expression'" [attr.aria-selected]="tab() === 'expression'" (click)="tab.set('expression')">
+                {{ 'CONTROLS.RULE_BUILDER.TAB_EXPRESSION' | translate }}
+              </button>
+              <button type="button" role="tab" class="tab" [class.active]="tab() === 'json'" [attr.aria-selected]="tab() === 'json'" (click)="tab.set('json')">
+                {{ 'CONTROLS.RULE_BUILDER.TAB_JSON' | translate }}
+              </button>
+            </div>
+            @if (tab() === 'expression') {
+              <pre class="expression mono" role="tabpanel">{{ expression() || ('CONTROLS.RULE_BUILDER.EXPRESSION_EMPTY' | translate) }}</pre>
+              <span class="muted small">{{ 'CONTROLS.RULE_BUILDER.EXPRESSION_HELP' | translate }}</span>
+            } @else {
+              <textarea
+                class="input mono json"
+                rows="10"
+                spellcheck="false"
+                role="tabpanel"
+                [class.invalid]="jsonError()"
+                [attr.aria-label]="'CONTROLS.RULE_BUILDER.TAB_JSON' | translate"
+                [value]="json()"
+                (input)="setJson($any($event.target).value)"
+              ></textarea>
+              <span class="muted small">{{ 'CONTROLS.RULE_BUILDER.JSON_HELP' | translate }}</span>
+            }
+          </div>
+        }
+      </div>
+
+      @if (issue) {
+        <div class="panel-error" role="alert">{{ issue | translate }}</div>
+      }
+
+      <div class="dialog-preview" aria-live="polite">
+        @if (state === 'loading') {
+          <app-spinner label="CONTROLS.CATEGORIZATION_RULES.PREVIEW_LOADING" />
+        } @else if (state === 'unavailable') {
+          <span class="muted">{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_UNAVAILABLE' | translate }}</span>
+        } @else if (state === 'error') {
+          <span class="text-ko">{{ previewError() ?? ('CONTROLS.CATEGORIZATION_RULES.PREVIEW_ERROR' | translate) }}</span>
+        } @else if (previewHits() !== null) {
+          <span>{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_RULE' | translate: { hits: (previewHits() | hNumber), pct: (coverage() | hNumber) } }}</span>
+        }
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost preview-rule" [disabled]="state === 'loading'" (click)="preview()">
+        <hermes-icon name="eye" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW_DRAFT' | translate }}
+      </button>
+      <span class="spacer"></span>
+      <span class="muted small draft-note">{{ 'CONTROLS.RULE_BUILDER.DRAFT_NOTE' | translate }}</span>
+      <button type="button" class="btn cancel" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+      <button type="button" class="btn btn-primary validate" (click)="submit()">{{ 'CONTROLS.RULE_BUILDER.VALIDATE' | translate }}</button>
+    </div>
+  </div>
+</dialog>

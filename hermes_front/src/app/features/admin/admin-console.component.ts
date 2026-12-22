@@ -16,6 +16,7 @@ import {
   AvailableModels,
   GatewayHealth,
   ModelsState,
+  PromotionRole,
 } from './admin-console.service';
 
 type Tab = 'controls' | 'models' | 'platform' | 'activity';
@@ -126,6 +127,28 @@ export class AdminConsoleComponent {
           this.health.set({ mode: 'gateway', ok: false, detail: 'request_failed', latency_ms: 0 });
           this.checkingHealth.set(false);
         },
+      });
+  }
+
+  protected readonly promotionRoles: readonly PromotionRole[] = ['controller', 'manager', 'admin'];
+  /** Last change of the roles that promote, for the line under the boxes. */
+  protected readonly lastPromotionChange = computed(() => this.data()?.promotion?.changes.at(-1) ?? null);
+
+  /** Checks or unchecks a role that may make a version the champion; administrators always may. */
+  protected togglePromotionRole(role: PromotionRole): void {
+    const current = this.data()?.promotion;
+    if (!current || role === 'admin') return;
+    const roles = this.promotionRoles.filter((r) => (r === role ? !current.roles.includes(r) : current.roles.includes(r)));
+    this.saving.set('promotion');
+    this.api
+      .setPromotionRoles(roles)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (promotion) => {
+          this.patch((d) => ({ ...d, promotion }));
+          this.toast.show('CONSOLE.PROMOTION.SAVED', true);
+        },
+        error: () => this.failed(),
       });
   }
 

@@ -54,26 +54,23 @@
   height: 32px;
   padding-left: 30px;
 }
-.filter .input {
-  height: 32px;
-  max-width: 210px;
-  padding-block: 0;
-}
 /* Export and Add stay side by side: when the row is too narrow they move to the next line together. */
 .toolbar-actions {
   display: flex;
   gap: var(--space-2);
   margin-left: auto;
 }
+/* A block inside the cell, never the cell itself: a cell laid out as a column stops short of its row. */
 .conds {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  min-width: 200px;
   max-width: 460px;
-}
-.cond {
-  display: block;
-  font: 11px / 1.5 var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.45;
   color: var(--body);
 }
 tr.disabled td {
@@ -87,38 +84,193 @@ tr.disabled td {
   text-align: right;
   white-space: nowrap;
 }
-.modal.edit {
-  width: min(720px, calc(100vw - 32px));
+/* Number, macro, sub-macro, hits and status sit at the top of a row with several conditions: read as one line. */
+.rules-table td {
+  vertical-align: top;
 }
-.modal-form {
+.rules-table .select {
+  width: 36px;
+  padding-right: 0;
+}
+.rules-table .select input,
+.column-list input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--violet-600);
+}
+.rules-table td.num {
+  white-space: nowrap;
+}
+.rules-table td.num .chip {
+  margin-right: 6px;
+}
+.batch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--violet-50);
+  font-size: var(--text-sm);
+}
+.batch-count {
+  font-weight: 600;
+  color: var(--ink);
+}
+.run-select {
+  height: 32px;
+  max-width: 260px;
+  padding-block: 0;
+}
+.column-menu {
+  position: relative;
+}
+.column-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+.column-menu summary::-webkit-details-marker {
+  display: none;
+}
+.column-list {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 4px);
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  max-height: calc(100vh - 64px);
+  gap: 6px;
+  min-width: 200px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: var(--shadow);
 }
 .check {
   display: flex;
   align-items: center;
   gap: 8px;
-  align-self: end;
-  height: 38px;
   font-size: var(--text-sm);
 }
-.json {
-  min-height: 180px;
-  font-size: 12px;
-}
-.dialog-preview {
-  font-size: var(--text-sm);
-}
-.dialog-preview:empty {
-  display: none;
-}
-.cond-preview {
+
+/* ---- filters of the columns: the look of the results table (rows-explorer.scss) ---- */
+.th {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
+}
+th.num .th {
+  justify-content: flex-end;
+}
+/* Always in sight, unlike in the results table: filtering is the first thing done on this list. */
+.funnel {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.55;
+  transition:
+    opacity var(--d-fast),
+    background var(--d-fast),
+    color var(--d-fast);
+}
+th:hover .funnel,
+.funnel:focus-visible {
+  opacity: 1;
+}
+.funnel:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 1px;
+}
+.funnel:hover {
+  background: var(--violet-100);
+  color: var(--violet-800);
+}
+.funnel.on {
+  opacity: 1;
+  background: var(--violet-700);
+  color: #fff;
+}
+.active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fchip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 380px;
+  height: 28px;
+  border-radius: var(--radius-full);
   background: var(--violet-50);
+  border: 1px solid var(--violet-100);
+  color: var(--violet-800);
+  font-size: var(--text-xs);
+}
+.fchip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: none;
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fchip-body strong {
+  flex: none;
+  font-weight: 600;
+}
+.fchip-body .truncate {
+  color: var(--text);
+}
+.fchip-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  border: none;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+  background: none;
+  color: var(--violet-700);
+  cursor: pointer;
+}
+.fchip-body:hover,
+.fchip-x:hover {
+  background: var(--violet-100);
+}
+.fchip-body:focus-visible,
+.fchip-x:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: -2px;
+}
+.pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  border: 1px solid var(--glass-brd);
+  border-radius: var(--radius-lg);
+  background: var(--glass-strong);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px var(--border-soft);
+  color: var(--text);
+}
+.pop::backdrop {
+  background: transparent;
 }

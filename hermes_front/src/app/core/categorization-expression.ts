@@ -46,7 +46,8 @@ export interface CategorizationRule {
 /** Front-end recursion guard (the back end caps depth at 64 and node count at 4096). */
 export const MAX_EXPRESSION_DEPTH = 100;
 
-export const LEGACY_OPERATORS = ['eq', 'in', 'not_in', 'contains', 'starts_with'] as const;
+/** Same list as `_evaluate_condition` of the back end. */
+export const LEGACY_OPERATORS = ['eq', 'neq', 'in', 'not_in', 'contains', 'starts_with'] as const;
 
 const PRECEDENCE: Record<string, number> = {
   or: 10,

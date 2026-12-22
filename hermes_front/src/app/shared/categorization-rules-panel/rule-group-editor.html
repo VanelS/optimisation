@@ -1,0 +1,163 @@
+@let g = group();
+@let locked = disabled();
+<div class="group" [class.nested]="depth() > 0" role="group" [attr.aria-label]="'CONTROLS.RULE_BUILDER.GROUP_LABEL' | translate: { mode: ('CONTROLS.RULE_BUILDER.MODE.' + g.mode | translate) }">
+  <div class="group-head">
+    @if (depth() === 0) {
+      <span class="lead">{{ 'CONTROLS.RULE_BUILDER.IF' | translate }}</span>
+    }
+    <select class="input mode" [disabled]="locked" [attr.aria-label]="'CONTROLS.RULE_BUILDER.MODE_LABEL' | translate" (change)="setMode($any($event.target).value)">
+      @for (m of modes; track m) {
+        <option [value]="m" [selected]="m === g.mode">{{ 'CONTROLS.RULE_BUILDER.MODE.' + m | translate }}</option>
+      }
+    </select>
+    <span class="suffix">{{ 'CONTROLS.RULE_BUILDER.MODE_SUFFIX.' + g.mode | translate }}</span>
+    @if (depth() > 0 && !locked) {
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm btn-icon btn-ghost" (click)="removed.emit()" [attr.aria-label]="'CONTROLS.RULE_BUILDER.REMOVE_GROUP' | translate" [title]="'CONTROLS.RULE_BUILDER.REMOVE_GROUP' | translate">
+        <hermes-icon name="x" [size]="14" />
+      </button>
+    }
+  </div>
+
+  @for (child of g.children; track $index) {
+    @if (child.kind === 'condition') {
+      @let issue = problem(child);
+      <div class="line" [class.invalid]="issue">
+        @if (child.transform !== 'none' || opened().has($index)) {
+          <select class="input transform" [disabled]="locked" [attr.aria-label]="'CONTROLS.RULE_BUILDER.TRANSFORM_LABEL' | translate" (change)="setTransform($index, $any($event.target).value)">
+            @for (tr of transforms; track tr) {
+              <option [value]="tr" [selected]="tr === child.transform">{{ 'CONTROLS.RULE_BUILDER.TRANSFORM.' + tr | translate }}</option>
+            }
+          </select>
+          @if (child.transform === 'left' || child.transform === 'right') {
+            <input
+              class="input count"
+              type="number"
+              min="0"
+              step="1"
+              [disabled]="locked"
+              [value]="child.transformArg"
+              [attr.aria-label]="'CONTROLS.RULE_BUILDER.COUNT_LABEL' | translate"
+              [placeholder]="'CONTROLS.RULE_BUILDER.COUNT_PLACEHOLDER' | translate"
+              (input)="patch($index, { transformArg: $any($event.target).value })"
+            />
+          } @else if (child.transform === 'find') {
+            <input
+              class="input find"
+              type="text"
+              [disabled]="locked"
+              [value]="child.transformArg"
+              [attr.aria-label]="'CONTROLS.RULE_BUILDER.FIND_LABEL' | translate"
+              [placeholder]="'CONTROLS.RULE_BUILDER.FIND_PLACEHOLDER' | translate"
+              (input)="patch($index, { transformArg: $any($event.target).value })"
+            />
+          }
+        }
+        <input
+          class="input column"
+          type="text"
+          autocomplete="off"
+          [disabled]="locked"
+          [attr.list]="columnsListId()"
+          [value]="child.column"
+          [attr.aria-label]="'CONTROLS.RULE_BUILDER.COLUMN' | translate"
+          [placeholder]="'CONTROLS.RULE_BUILDER.COLUMN' | translate"
+          (input)="patch($index, { column: $any($event.target).value })"
+        />
+        <select class="input operator" [disabled]="locked" [attr.aria-label]="'CONTROLS.RULE_BUILDER.OPERATOR_LABEL' | translate" (change)="setOperator($index, $any($event.target).value)">
+          @for (op of operators(child); track op) {
+            <option [value]="op" [selected]="op === child.operator">{{ 'CONTROLS.RULE_BUILDER.OPERATOR.' + op | translate }}</option>
+          }
+        </select>
+        @if (isList(child.operator)) {
+          <input
+            class="input value"
+            type="text"
+            autocomplete="off"
+            [disabled]="locked"
+            [value]="child.values.join(' ; ')"
+            [attr.aria-label]="'CONTROLS.RULE_BUILDER.VALUES' | translate"
+            [placeholder]="'CONTROLS.RULE_BUILDER.VALUES_PLACEHOLDER' | translate"
+            (change)="setValues($index, $any($event.target).value)"
+          />
+        } @else if (needsValue(child.operator)) {
+          <input
+            class="input value"
+            autocomplete="off"
+            [type]="isNumber(child.transform) ? 'number' : 'text'"
+            [disabled]="locked"
+            [attr.list]="idPrefix() + '-values-' + $index"
+            [value]="child.value"
+            [attr.aria-label]="'CONTROLS.RULE_BUILDER.VALUE' | translate"
+            [placeholder]="'CONTROLS.RULE_BUILDER.VALUE' | translate"
+            (input)="patch($index, { value: $any($event.target).value })"
+          />
+          <datalist [id]="idPrefix() + '-values-' + $index">
+            @for (v of suggestions(child); track v) {
+              <option [value]="v"></option>
+            }
+          </datalist>
+        } @else {
+          <span class="value"></span>
+        }
+        @if (!locked) {
+          <button
+            type="button"
+            class="btn btn-sm btn-icon btn-ghost fx"
+            [class.on]="child.transform !== 'none'"
+            [attr.aria-pressed]="child.transform !== 'none' || opened().has($index)"
+            [attr.aria-label]="'CONTROLS.RULE_BUILDER.TRANSFORM_TOGGLE' | translate"
+            [title]="'CONTROLS.RULE_BUILDER.TRANSFORM_TOGGLE' | translate"
+            (click)="toggleTransform($index)"
+          >
+            <span aria-hidden="true">ƒ</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-icon btn-ghost" (click)="remove($index)" [attr.aria-label]="'CONTROLS.RULE_BUILDER.REMOVE_CONDITION' | translate" [title]="'CONTROLS.RULE_BUILDER.REMOVE_CONDITION' | translate">
+            <hermes-icon name="x" [size]="14" />
+          </button>
+        }
+      </div>
+      @if (issue) {
+        <span class="field-error" role="alert">{{ issue | translate }}</span>
+      }
+    } @else if (child.kind === 'group') {
+      @if (depth() < maxDepth) {
+        <hermes-rule-group-editor
+          [group]="child"
+          [depth]="depth() + 1"
+          [idPrefix]="idPrefix() + '-' + $index"
+          [columnsListId]="columnsListId()"
+          [samples]="samples()"
+          [showProblems]="showProblems()"
+          [disabled]="locked"
+          (changed)="replace($index, $event)"
+          (removed)="remove($index)"
+        />
+      }
+    } @else {
+      <div class="line raw">
+        <code class="mono truncate" [title]="format(child.condition)">{{ format(child.condition) }}</code>
+        <span class="muted small">{{ 'CONTROLS.RULE_BUILDER.RAW_HINT' | translate }}</span>
+        @if (!locked) {
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm btn-icon btn-ghost" (click)="remove($index)" [attr.aria-label]="'CONTROLS.RULE_BUILDER.REMOVE_CONDITION' | translate" [title]="'CONTROLS.RULE_BUILDER.REMOVE_CONDITION' | translate">
+            <hermes-icon name="x" [size]="14" />
+          </button>
+        }
+      </div>
+    }
+  }
+
+  @if (!locked) {
+    <div class="group-actions">
+      <button type="button" class="btn btn-sm add-condition" (click)="addCondition()">
+        <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.RULE_BUILDER.ADD_CONDITION' | translate }}
+      </button>
+      @if (depth() < maxDepth) {
+        <button type="button" class="btn btn-sm add-group" (click)="addGroup()">
+          <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.RULE_BUILDER.ADD_GROUP' | translate }}
+        </button>
+      }
+    </div>
+  }
+</div>

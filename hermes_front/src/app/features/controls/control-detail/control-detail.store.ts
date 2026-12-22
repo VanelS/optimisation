@@ -44,6 +44,8 @@ export class ControlDetailStore {
   readonly selectedVersion = signal<string | null>(null);
 
   readonly champion = computed(() => this.control()?.champion ?? null);
+  /** False when the administration console reserves the promotion to other roles than the reader's. */
+  readonly canPromote = computed(() => this.control()?.can_promote ?? true);
   readonly versions = computed(() => this.control()?.versions ?? []);
   readonly lastRun = computed(() => this.control()?.last_execution ?? null);
   readonly lastRunId = computed(() => this.lastRun()?.run_id ?? null);

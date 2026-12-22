@@ -1131,6 +1131,23 @@ export const controlsMocks: MockRoute[] = [
     }),
   },
   {
+    // The draft of the rules page as ONE version; 409 when the champion moved since the draft began.
+    method: 'POST',
+    path: /^\/controls\/([^/]+)\/categorization-rules\/save$/,
+    handle: withControl((c, { body }) => {
+      const doc = championDoc(c);
+      if (!doc) return fail(409, 'The control has no champion version');
+      const base = body['base_version'];
+      if (typeof base === 'string' && base !== c.champion) {
+        return fail(409, { message: `La version ${c.champion} est devenue champion depuis le début du brouillon (commencé sur ${base}).`, champion: c.champion });
+      }
+      const rules = Array.isArray(body['rules']) ? (body['rules'] as Json[]) : [];
+      if (JSON.stringify(rules) === JSON.stringify(catRulesOf(doc))) return fail(422, 'Aucune modification à enregistrer.');
+      if (new Set(rules.map((r) => r['rule_id'])).size !== rules.length) return fail(422, 'Les rule_id doivent etre uniques.');
+      return saveVersion(c, withCatRules(doc, structuredClone(rules)), !!body['make_champion']);
+    }),
+  },
+  {
     method: 'POST',
     path: /^\/controls\/([^/]+)\/toggle-categorization-rules$/,
     handle: withControl((c, { body }) => {
@@ -1189,7 +1206,13 @@ export const controlsMocks: MockRoute[] = [
           coverage_pct: Math.round((matched / sample) * 1000) / 10,
           by_macro: rules.reduce<Record<string, number>>((acc, r) => ({ ...acc, [String(r['macro_category'])]: (acc[String(r['macro_category'])] ?? 0) + 61 }), {}),
         },
-        sample_rows: [],
+        // A few rows of the data: the values the rule builder offers for the columns the rules use.
+        sample_rows: [
+          { account: '706100', journal: 'ACCR', label: 'FEES Q4', counterparty: 'CP-NX01', user_department: 'CCC' },
+          { account: '706200', journal: 'REVAL', label: 'FX REVAL EUR/USD', counterparty: 'CP-NX02', user_department: 'DATR' },
+          { account: '681000', journal: 'ACCR', label: 'PROVISION RECLASS', counterparty: 'CP-NX01', user_department: 'CCC' },
+          { account: '512000', journal: 'POOL', label: 'CASH POOLING', counterparty: 'CP-NX03', user_department: 'CCC' },
+        ],
       };
     }),
   },
