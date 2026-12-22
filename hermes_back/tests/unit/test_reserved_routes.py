@@ -192,3 +192,48 @@ def test_an_unknown_occurrence_is_still_not_found(app, client):
 
     assert client.get("/api/occurrences/999").status_code == 404
     assert client.post("/api/occurrences/999/close").status_code == 404
+
+
+# --- a control cannot be created through the route of its versions ----------------------------------------------------
+
+
+def _valid_definition() -> dict:
+    from tests.unit.test_categorization_rules_import import _definition
+
+    return _definition([])
+
+
+@pytest.mark.parametrize("role", [Role.controller, Role.manager])
+def test_the_first_version_of_an_unknown_control_is_a_creation_and_is_refused_to_a_non_administrator(app, client, ctx, role):
+    from app.core import control_store
+
+    app.state.user = _user(role)
+
+    answer = client.post("/api/controls/brand_new_control/versions", json={"definition": _valid_definition(), "make_champion": True})
+
+    assert answer.status_code == 403
+    assert answer.json()["detail"] == {"code": "ADMIN_REQUIRED"}
+    assert control_store.list_versions(ctx.controls_root, "brand_new_control") == []
+
+
+def test_an_administrator_may_still_create_a_control_through_its_first_version(app, client, ctx):
+    from app.core import control_store
+
+    app.state.user = _user(Role.admin)
+
+    answer = client.post("/api/controls/brand_new_control/versions", json={"definition": _valid_definition(), "make_champion": True})
+
+    assert answer.status_code == 201
+    assert control_store.list_versions(ctx.controls_root, "brand_new_control") == ["v001"]
+
+
+def test_a_controller_still_adds_a_version_to_an_existing_control(app, client, ctx):
+    from app.core import control_store
+
+    control_store.save_version(ctx.controls_root, "existing_control", _valid_definition())
+    app.state.user = _user(Role.controller)
+
+    answer = client.post("/api/controls/existing_control/versions", json={"definition": _valid_definition(), "make_champion": False})
+
+    assert answer.status_code == 201
+    assert control_store.list_versions(ctx.controls_root, "existing_control") == ["v001", "v002"]

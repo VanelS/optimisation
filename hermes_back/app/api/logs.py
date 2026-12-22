@@ -34,16 +34,22 @@ _API_KEY: str = settings.nxixb_gp_api_key
 _api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
+# Valeur de NXIXB_GP_API_KEY dans .env.example : connue de tous, elle ne vaut pas une clé.
+_PLACEHOLDER_KEY = "[TO_CHANGE]"
+
+
 def _require_api_key(api_key: str = Security(_api_key_header)) -> None:
     """Vérifie la clé API. Sans clé configurée, le journal reste fermé hors mode développement."""
-    if not _API_KEY:
+    if not _API_KEY or _API_KEY.strip() == _PLACEHOLDER_KEY:
         if settings.is_dev_mode:
             return
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Journal d'activité indisponible : NXIXB_GP_API_KEY n'est pas configurée.",
         )
-    if not api_key or not secrets.compare_digest(api_key, _API_KEY):
+    # Comparaison sur des octets : compare_digest refuse les chaînes qui sortent de l'ASCII. Un en-tête HTTP est lu en
+    # latin-1 : le réencoder rend les octets reçus, comparés à la clé configurée telle qu'un client l'envoie (UTF-8).
+    if not api_key or not secrets.compare_digest(api_key.encode("latin-1", "replace"), _API_KEY.encode("utf-8")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="API key invalide ou absente")
 
 

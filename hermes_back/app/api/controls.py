@@ -365,6 +365,10 @@ def create_version(
     `v002` pouvait être réécrit après coup, ce numéro ne désignerait plus rien de
     stable.
     """
+    # Un contrôle sans aucune version n'existe pas encore : sa première version est une création, réservée aux
+    # administrateurs comme POST /api/controls.
+    if not control_store.list_versions(ctx.controls_root, control_id) and getattr(user, "role", None) != Role.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "ADMIN_REQUIRED"})
     _settings_admin_only(ctx, control_id, user, payload.definition.get("reference_tables"))
     if payload.make_champion:
         _rules_promotion_reserved(ctx, control_id, user, payload.definition)
