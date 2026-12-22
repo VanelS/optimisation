@@ -13,6 +13,7 @@ from loguru import logger
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 
+from app.api import session_cookies
 from app.config import VERSION, settings
 from app.core.database import SessionLocal
 from app.infrastructure.activity_logger import LogAction, log_service
@@ -38,22 +39,18 @@ _APP_NAME = settings.app_name
 _APP_VERSION = VERSION
 
 
-# En haut de auth.py — ajouter après les imports
-_is_local = IS_DEV_MODE or "localhost" in (APP_ORIGINS or "") or "127.0.0.1" in (APP_ORIGINS or "")
-
-_COOKIE_DOMAIN = settings.session_cookie_domain or (None if _is_local else ".mycaas.intraMyCompany.fr")
-_COOKIE_CONFIG = {
-    "secure": not _is_local,
-    "samesite": "lax" if _is_local else "none",
-    "domain": _COOKIE_DOMAIN,
-}
+# Portée des cookies : app/api/session_cookies.py. _COOKIE_CONFIG est celle du jeton CSRF, que le front doit lire ;
+# le cookie de session, lui, est posé et retiré par session_cookies (propre à l'hôte de l'API par défaut).
+_is_local = session_cookies.is_local()
+_COOKIE_CONFIG = session_cookies.csrf_cookie_options()
 
 logger.info(
-    "Cookie config — local={} secure={} samesite={} domain={}",
+    "Cookie config — local={} secure={} samesite={} csrf_domain={} session_domain={}",
     _is_local,
     _COOKIE_CONFIG["secure"],
     _COOKIE_CONFIG["samesite"],
     _COOKIE_CONFIG["domain"],
+    session_cookies.session_cookie_options()["domain"],
 )
 
 
@@ -99,14 +96,7 @@ async def login(request: Request):
                 path="/",
                 **_COOKIE_CONFIG,
             )
-            response.set_cookie(
-                key=settings.session_cookie_name,
-                value=raw_session,
-                httponly=True,
-                max_age=settings.session_absolute_timeout_seconds,
-                path="/",
-                **_COOKIE_CONFIG,
-            )
+            session_cookies.set_session_cookie(response, raw_session)
             return response
 
         return await oauth.MyCompany.authorize_redirect(request, REDIRECT_URI)
@@ -175,14 +165,7 @@ async def auth(
         response = RedirectResponse(url=f"{APP_ORIGINS}/sso")
         csrf = __import__("secrets").token_urlsafe(32)
         response.set_cookie(key=settings.csrf_cookie_name, value=csrf, httponly=False, path="/", **_COOKIE_CONFIG)
-        response.set_cookie(
-            key=settings.session_cookie_name,
-            value=raw_session,
-            httponly=True,
-            max_age=settings.session_absolute_timeout_seconds,
-            path="/",
-            **_COOKIE_CONFIG,
-        )
+        session_cookies.set_session_cookie(response, raw_session)
         logger.info("Cookie set for user: {}", email)
         return response
 
@@ -260,15 +243,7 @@ async def logout(
 
         redirect_url = f"{APP_ORIGINS}/login"
         response = RedirectResponse(url=redirect_url)
-        # Dans /logout — remplacer delete_cookie :
-        response.delete_cookie(
-            key=settings.session_cookie_name,
-            path="/",
-            domain=_COOKIE_CONFIG["domain"],
-            secure=_COOKIE_CONFIG["secure"],
-            httponly=True,
-            samesite=_COOKIE_CONFIG["samesite"],
-        )
+        session_cookies.clear_session_cookie(response)
         response.delete_cookie(
             key=settings.csrf_cookie_name,
             path="/",

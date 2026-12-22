@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
 
+from app.api import session_cookies
 from app.config import settings
 from app.core.database import SessionLocal
 from app.models.encrypted_draft import EncryptedDraft
@@ -107,14 +108,7 @@ def lock(request: Request):
         with SessionLocal() as db:
             SessionService().lock(db, raw)
     response = JSONResponse({"status": "locked"})
-    response.delete_cookie(
-        key=settings.session_cookie_name,
-        path="/",
-        domain=settings.session_cookie_domain or (None if settings.is_dev_mode else ".mycaas.intraMyCompany.fr"),
-        secure=not settings.is_dev_mode,
-        httponly=True,
-        samesite="lax" if settings.is_dev_mode else "none",
-    )
+    session_cookies.clear_session_cookie(response)
     return _no_store(response)
 
 
