@@ -34,8 +34,7 @@ const KINDS: Record<string, string> = {
   settings: 'reference_tables_updated',
   decisions: 'disposition_created,disposition_revoked',
   versions:
-    'version_created,version_deleted,champion_changed,rules_updated,control_created,planning_updated,' +
-    'categorization_rules_imported,categorization_rule_saved,categorization_rules_toggled,categorization_rule_deleted',
+    'version_created,version_deleted,champion_changed,rules_updated,control_created,planning_updated,categorization_rules_saved,categorization_rules_imported',
 };
 const CHANGES_SHOWN = 30;
 
