@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # En mode développement, seuls les clients locaux sont servis (app/api/dev_mode_guard.py). Adresses ou plages
     # ouvertes en plus, séparées par des virgules : ces clients deviennent administrateurs sans connexion.
     dev_mode_trusted_clients: str = ""
+    # Noms d'hôte sous lesquels l'API reste servie en mode développement à travers un relais (route, proxy inverse),
+    # séparés par des virgules. Tout appelant qui passe par ce nom devient administrateur sans connexion.
+    dev_mode_trusted_hosts: str = ""
     secret_key: str = "change-me-in-production"
     draft_encryption_key: str = ""
     draft_encryption_key_version: str = "v1"
@@ -241,6 +244,13 @@ class Settings(BaseSettings):
             raise ValueError("SESSION_COOKIE_SAMESITE doit valoir lax, strict ou none.")
         return samesite
     @model_validator(mode="after")
+    def _validate_debug_pages(self) -> "Settings":
+        """DEBUG=true fait répondre à une erreur non gérée par une page qui montre la trace et les variables locales."""
+        if self.debug and not self.is_dev_mode:
+            raise ValueError("DEBUG=true est réservé au mode développement : la page d'erreur détaillée exposerait le code et ses données.")
+        return self
+
+    @model_validator(mode="after")
     def _validate_secret_key(self) -> "Settings":
         """Refuse le secret par défaut en dehors du mode développement."""
         if not self.is_dev_mode and self.secret_key == "change-me-in-production":
@@ -330,6 +340,11 @@ class Settings(BaseSettings):
     def dev_mode_trusted_networks(self) -> tuple[Network, ...]:
         """Plages de DEV_MODE_TRUSTED_CLIENTS, déjà validées au démarrage."""
         return parse_trusted_clients(self.dev_mode_trusted_clients)
+
+    @property
+    def dev_mode_trusted_host_names(self) -> tuple[str, ...]:
+        """Noms de DEV_MODE_TRUSTED_HOSTS, en minuscules."""
+        return tuple(name.strip().lower() for name in self.dev_mode_trusted_hosts.split(",") if name.strip())
 
     @computed_field  # type: ignore[prop-decorator]
     @property

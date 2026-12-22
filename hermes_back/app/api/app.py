@@ -300,7 +300,17 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
     )
     if settings.is_dev_mode:
         # Tout client est administrateur dans ce mode : seuls les clients locaux sont servis, où que le serveur écoute.
-        application.add_middleware(DevModeLocalOnlyMiddleware, trusted=settings.dev_mode_trusted_networks)
+        application.add_middleware(
+            DevModeLocalOnlyMiddleware,
+            trusted=settings.dev_mode_trusted_networks,
+            trusted_hosts=settings.dev_mode_trusted_host_names,
+        )
+        if settings.dev_mode_trusted_networks or settings.dev_mode_trusted_host_names:
+            logger.warning(
+                "MODE DÉVELOPPEMENT ouvert au-delà de la machine : clients {} — hôtes {}. Chacun est administrateur sans connexion.",
+                [str(network) for network in settings.dev_mode_trusted_networks],
+                list(settings.dev_mode_trusted_host_names),
+            )
     # Outermost: the refusals of the middlewares above carry the headers too. The interactive documentation loads its
     # own scripts, so it is left out of the content policy (it only exists in development mode).
     application.add_middleware(SecurityHeadersMiddleware, hsts=not settings.is_dev_mode, csp_exempt_paths=("/docs", "/redoc"))
@@ -316,6 +326,10 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
         backend qui répond « ok » alors que MLflow n'écrit nulle part est exactement
         le mode d'échec que la façade de suivi rend bruyant.
         """
+        warnings = list(tracking.warnings)
+        if warnings and not settings.is_dev_mode:
+            # Route publique : le détail d'un avertissement (adresses, chemins) reste dans les journaux du serveur.
+            warnings = ["Suivi MLflow en avertissement : détail dans les journaux du serveur."]
         return HealthResponse(
             name=config.NAME,
             version=config.VERSION,
@@ -323,7 +337,7 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
             mlflow_traces=config.get_mlflow_traces_active(),
             # Route publique : hors mode développement, elle ne dit pas où MLflow range ses données.
             mlflow_tracking_uri=config.get_mlflow_tracking_uri() if settings.is_dev_mode else "",
-            warnings=list(tracking.warnings),
+            warnings=warnings,
         )
 
     # ---------------------------------------------------------------------------

@@ -415,7 +415,7 @@ Every response is `Cache-Control: no-store`. Schemas: `app/schemas/session.py`.
 | GET | `/api/controls/{control_id}/history` | `:170 get_history` | `limit` (1-50, default 50), `cursor` | `HistoryResponse`; 404, 422 | Cursor-paginated business history |
 | GET | `/api/controls/{control_id}/versions/{version}` | `:220 get_version` | path | raw JSON dict; 404 | Raw version document |
 | POST | `/api/controls` | `:229 create_control` | `ControlCreateRequest` | `ControlVersionResponse` 201; 403 (admin only), 409, 422 | Create control as v001 (champion) |
-| POST | `/api/controls/{control_id}/versions` | `:238 create_version` | `ControlVersionRequest` | 201; 422 | New immutable version |
+| POST | `/api/controls/{control_id}/versions` | `:238 create_version` | `ControlVersionRequest` | 201; 403 (the first version of an unknown control is a creation: admin only), 422 | New immutable version |
 | PUT | `/api/controls/{control_id}/champion` | `:276 set_champion` | `SetChampionRequest{version}` | 200; 403, 404, 422 | Promote a version (403 for a controller when its categorization rules differ from the champion's) |
 | PUT | `/api/controls/{control_id}/planning` | `:300 update_planning` | `UpdatePlanningRequest{risk_level, planning, make_champion=true}` | 200 | Planning/risk -> new version |
 | DELETE | `/api/controls/{control_id}/versions/{version}` | `:321 delete_version_endpoint` | path | 204; 404, 409 (champion) | Delete a non-champion version |
@@ -633,7 +633,7 @@ Router-wide: Session, `Cache-Control: no-store`, structured errors `ErrorDetail{
 | DELETE | `/api/logs` | `:97` | API key | `from_date`, `to_date` | `LogsDeleteResponse` | Delete by date range |
 | DELETE | `/api/logs/purge` | `:105` | API key | `ttl_days` (1-3650, default 90) | `LogsDeleteResponse` | TTL purge |
 
-**API key behavior (`logs.py`).** The `X-API-Key` header is compared with `NXIXB_GP_API_KEY` using `secrets.compare_digest`. The key is read **once at import time**. If it is empty, all five routes answer **503** outside dev mode, whatever header the caller sends; in dev mode they stay open (local clients only). There is no `get_current_user`, CSRF or role check on these routes: whoever holds the key can read and delete the journal.
+**API key behavior (`logs.py`).** The `X-API-Key` header is compared with `NXIXB_GP_API_KEY` using `secrets.compare_digest`. The key is read **once at import time**. If it is empty or still the `[TO_CHANGE]` placeholder of `.env.example`, all five routes answer **503** outside dev mode, whatever header the caller sends; in dev mode they stay open (local clients only). There is no `get_current_user`, CSRF or role check on these routes: whoever holds the key can read and delete the journal.
 
 ### 5.13 Categorization ML administration (`/api/admin/categorization-ml`)
 
@@ -1042,7 +1042,7 @@ sequenceDiagram
 
 - Client: Authlib, registered **only when not in dev mode** (`app/services/auth/oauth_client.py`), `token_endpoint_auth_method=client_secret_post`, scopes from `SCOPES` (default `openid profile email`). **PKCE: Not found in the code.**
 - ID token: `AuthService.parse_and_validate_id_token` (`app/services/auth/auth_service.py`) fetches the JWKS with `requests.get(JWKS_URI, timeout=10, verify=True)`, caches keys by `kid`, accepts `RS256` and `RS512`, checks `audience = CLIENT_ID` and `issuer = ISSUER`.
-- **Dev mode** (`IS_DEV_MODE=true`): `/api/login` skips OAuth, creates a session for a fake user and redirects to `{APP_ORIGINS}/sso`; `get_current_user` returns a fake admin (`sub` `dev-user-001`). Never enable in production. In this mode `DevModeLocalOnlyMiddleware` answers 403 to every client that is not the machine itself (loopback) or listed in `DEV_MODE_TRUSTED_CLIENTS`, wherever the server listens.
+- **Dev mode** (`IS_DEV_MODE=true`): `/api/login` skips OAuth, creates a session for a fake user and redirects to `{APP_ORIGINS}/sso`; `get_current_user` returns a fake admin (`sub` `dev-user-001`). Never enable in production. In this mode `DevModeLocalOnlyMiddleware` answers 403 unless the connection comes from the machine itself (loopback) or an address of `DEV_MODE_TRUSTED_CLIENTS`, carries no relay header (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`) and, for a loopback connection, asks for a local host name. `DEV_MODE_TRUSTED_HOSTS` lifts the last two conditions for the hosts it lists. Limit: a relay on the machine that rewrites `Host` to `localhost` and adds no header is not detected.
 
 ### 8.2 Sessions, cookies and tokens
 
@@ -1097,15 +1097,15 @@ Password hashing (passlib, bcrypt, etc.): **Not found in the code**; there is no
 | Origin check | `OriginValidationMiddleware` on non-safe methods under `/api/` |
 | CSRF | Double-submit (cookie `hermes_csrf` vs header `X-CSRF-Token`, `secrets.compare_digest`) enforced on `/api/logout`, `/api/session/*` writes, assistant writes and ML admin writes. **Not enforced** on the other mutating routes (controls, executions, inputs, evaluations, `/api/ai/chat*`, `/api/ai/sql-gen`, workbooks, databases, datasets, `/api/admin/user-profiles`, closing, dispositions, evidence). Those rely on the Origin check (a write that carries the session cookie must send an allowed `Origin`, outside dev mode) and on the session cookie, which is `SameSite=Lax` by default |
 | Rate limiting | **Not found in the code** (LLM spending is capped by a per-run and per-day budget instead) |
-| Security headers | `SecurityHeadersMiddleware` (`app/api/security_headers.py`) on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a `Content-Security-Policy` without scripts or framing, and `Strict-Transport-Security` outside dev mode. `/docs`, `/redoc` and `/openapi.json` exist in dev mode only |
+| Security headers | `SecurityHeadersMiddleware` (`app/api/security_headers.py`) on every response the application produces (an unhandled exception is answered by the server layer, outside every middleware, as a bare `500` without them): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a `Content-Security-Policy` without scripts or framing, and `Strict-Transport-Security` outside dev mode. `/docs`, `/redoc` and `/openapi.json` exist in dev mode only |
 | Input validation | Pydantic with `extra="forbid"`; identifier regexes; path confinement (`utils_io.confine`); upload size and type limits; SQL on uploaded databases limited to a single `SELECT`/`WITH` with timeout and row cap; template uploads checked for extension, zip size, DOCTYPE and Jinja AST; Jinja rendering in a sandbox; regex rules capped at 200 characters; DuckDB transforms run with external access disabled |
-| API key | `X-API-Key` on `/api/logs*`; with an empty `NXIXB_GP_API_KEY` the routes answer 503 outside dev mode |
+| API key | `X-API-Key` on `/api/logs*`; with an empty or placeholder `NXIXB_GP_API_KEY` the routes answer 503 outside dev mode |
 | CSV export | Cells starting with `= + - @` are prefixed with `'` (`logs.py`) |
 
 ### 8.5 Secrets and sensitive configuration
 
 - All secrets come from environment variables or `.env` through `Settings` (`app/config.py`); no secret is hard-coded in the code that was read.
-- Startup validators (`Settings` model validators) **refuse to start** when: `IS_DEV_MODE` is on with a non-loopback `API_HOST` (`0.0.0.0` included); `DEV_MODE_TRUSTED_CLIENTS` is unreadable or covers every address; `SECRET_KEY` is still `change-me-in-production` outside dev; `SESSION_PEPPER`, `DRAFT_ENCRYPTION_KEY` or `TOKEN_ENCRYPTION_KEY` are empty outside dev; one of these four secrets is still the `[TO_CHANGE]` placeholder outside dev; `SESSION_COOKIE_SAMESITE` is not `lax`, `strict` or `none`; `USE_OPENAI_COMPATIBLE=true` outside dev with an `OPENAI_BASE_URL` host that is neither loopback nor in `OPENAI_ALLOWED_HOSTS`; `HERMES_LLM_ENABLED=true` with missing gateway variables; invalid chat model keys or protocols.
+- Startup validators (`Settings` model validators) **refuse to start** when: `IS_DEV_MODE` is on with a non-loopback `API_HOST` (`0.0.0.0` included); `DEV_MODE_TRUSTED_CLIENTS` is unreadable or holds a range wider than /8; `DEBUG=true` outside dev; `SECRET_KEY` is still `change-me-in-production` outside dev; `SESSION_PEPPER`, `DRAFT_ENCRYPTION_KEY` or `TOKEN_ENCRYPTION_KEY` are empty outside dev; one of these four secrets is still the `[TO_CHANGE]` placeholder outside dev; `SESSION_COOKIE_SAMESITE` is not `lax`, `strict` or `none`; `USE_OPENAI_COMPATIBLE=true` outside dev with an `OPENAI_BASE_URL` host that is neither loopback nor in `OPENAI_ALLOWED_HOSTS`; `HERMES_LLM_ENABLED=true` with missing gateway variables; invalid chat model keys or protocols.
 - Key rotation: `DRAFT_ENCRYPTION_KEY_VERSION` with `PREVIOUS_DRAFT_ENCRYPTION_KEYS`, and `TOKEN_ENCRYPTION_KEY_VERSION` with `PREVIOUS_TOKEN_ENCRYPTION_KEYS`.
 - Logged personal data: activity-log e-mails and names are base64-encoded when read (encoding, not encryption).
 - Dependency pins reference CVE fixes (comments in `requirements.txt`).
@@ -1132,7 +1132,8 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 | `APP_NAME` | Application name | no | `HERMES` |
 | `APP_ORIGINS` | CORS origins (comma separated) | no | `http://localhost:4200` |
 | `IS_DEV_MODE` | Bypass SSO, inject fake admin; local clients only | no | `false` |
-| `DEV_MODE_TRUSTED_CLIENTS` | Addresses or ranges served in dev mode besides the machine itself (comma-separated) | no | empty |
+| `DEV_MODE_TRUSTED_CLIENTS` | Addresses or ranges (/8 at most) served in dev mode besides the machine itself (comma-separated) | no | empty |
+| `DEV_MODE_TRUSTED_HOSTS` | Host names under which the API stays served in dev mode through a relay (comma-separated) | no | empty |
 | `SECRET_KEY` | Starlette session middleware key | yes outside dev | `change-me-in-production` (refused) |
 | `SESSION_PEPPER` | HMAC key for session ids | yes outside dev | empty |
 | `DRAFT_ENCRYPTION_KEY` | Draft encryption key | yes outside dev | empty |

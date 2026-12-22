@@ -137,3 +137,34 @@ def test_the_example_file_no_longer_starts_in_development_mode():
 
     assert "IS_DEV_MODE=False" in lines
     assert "IS_DEV_MODE=True" not in lines
+
+
+# --- found by the independent review of 2026-12-22 ---------------------------------------------------------------------
+
+
+def test_no_host_is_trusted_in_development_mode_by_default():
+    assert _development().dev_mode_trusted_host_names == ()
+
+
+def test_trusted_hosts_are_read_without_case_or_spaces():
+    settings = _development(dev_mode_trusted_hosts=" Hermes-Dev.apps.example ,other.example,, ")
+
+    assert settings.dev_mode_trusted_host_names == ("hermes-dev.apps.example", "other.example")
+
+
+def test_outside_development_mode_the_debug_pages_stop_the_start():
+    """With ``DEBUG=true`` an unhandled error answers a page with the stack trace and the local variables."""
+    with pytest.raises(ValidationError, match="DEBUG"):
+        _deployed(debug=True)
+
+
+def test_development_mode_may_use_the_debug_pages():
+    assert _development(debug=True).debug is True
+
+
+@pytest.mark.parametrize(
+    "host", ["evil-llm.intranet.example", "sub.llm.intranet.example", "llm.intranet.example.evil.test", "intranet.example"]
+)
+def test_only_the_exact_listed_host_is_accepted_not_a_name_that_ends_or_starts_like_it(host):
+    with pytest.raises(ValidationError, match="OPENAI_ALLOWED_HOSTS"):
+        _deployed(use_openai_compatible="true", openai_base_url=f"https://{host}/v1", openai_allowed_hosts="llm.intranet.example")

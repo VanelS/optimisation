@@ -121,11 +121,11 @@ def test_the_placeholder_of_the_example_file_is_not_a_key(monkeypatch, client, j
 def test_a_key_with_characters_outside_ascii_is_refused_not_an_error(monkeypatch, client):
     _configure(monkeypatch, key="expected-key", dev_mode=False)
 
-    assert client.get("/api/logs", headers={"X-API-Key": "clé".encode("utf-8")}).status_code == 403
+    assert client.get("/api/logs", headers={"X-API-Key": "clé".encode()}).status_code == 403
 
 
 def test_a_configured_key_outside_ascii_is_compared_as_any_other(monkeypatch, client):
     _configure(monkeypatch, key="clé-attendue", dev_mode=False)
 
-    assert client.get("/api/logs", headers={"X-API-Key": "clé-attendue".encode("utf-8")}).status_code == 200
+    assert client.get("/api/logs", headers={"X-API-Key": "clé-attendue".encode()}).status_code == 200
     assert client.get("/api/logs", headers={"X-API-Key": "cle-attendue"}).status_code == 403

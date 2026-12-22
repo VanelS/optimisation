@@ -178,6 +178,19 @@ def test_an_occurrence_without_owner_stays_out_of_reach_of_a_controller(app, cli
     assert client.post(f"/api/occurrences/{orphan}/close").status_code == 404
 
 
+def test_an_empty_name_or_identifier_never_matches_an_occurrence_without_owner(app, client, ctx):
+    """A session without name, an occurrence without owner name: two empty texts are not the same person."""
+    app.state.user = _user(Role.controller, sub="u-1", name="")
+    unnamed = _occurrence(ctx, owner_sub="u-2", owner_name="")
+    app.state.user = _user(Role.controller, sub="", name="")
+    orphan = _occurrence(ctx, owner_sub="", owner_name="", step_owner="")
+
+    assert client.get(f"/api/occurrences/{orphan}").status_code == 404
+    app.state.user = _user(Role.controller, sub="u-1", name="")
+    assert client.get(f"/api/occurrences/{unnamed}").status_code == 404
+    assert client.post(f"/api/occurrences/{unnamed}/close").status_code == 404
+
+
 @pytest.mark.parametrize("role", [Role.manager, Role.admin])
 def test_a_manager_or_an_administrator_reaches_every_occurrence(app, client, ctx, role):
     app.state.user = _user(role, sub="boss")

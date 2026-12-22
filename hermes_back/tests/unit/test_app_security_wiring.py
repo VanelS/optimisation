@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient
 from app.api import auth
 from app.api.app import create_app
 from app.config import settings
+from app.core import tracking
 from app.services.auth.setup import get_auth_service
 
 BASE = os.environ["PROBE_BASE_URL"]
@@ -62,6 +63,7 @@ def answer(response):
 
 
 app = create_app()
+tracking.warnings.append("amorçage MLflow impossible (sqlite:////srv/hermes/private/mlflow.db) : [Errno 2]")
 if not settings.is_dev_mode:
     async def exchanged(_request):
         return {"id_token": "signed", "access_token": "access", "refresh_token": "refresh"}
@@ -81,6 +83,16 @@ with TestClient(app, base_url=BASE, follow_redirects=False) as local:
     out["security_of_the_documentation"] = security(local.get("/docs"))
     out["remote"] = {"health": remote.get("/api/health").status_code, "controls": remote.get("/api/controls").status_code}
     out["trusted"] = {"health": trusted.get("/api/health").status_code}
+    loopback = ("127.0.0.1", 5555)
+    by_name = TestClient(app, base_url="http://localhost:8000", follow_redirects=False, client=loopback)
+    by_another_name = TestClient(app, base_url="http://attacker.example:8000", follow_redirects=False, client=loopback)
+    by_trusted_name = TestClient(app, base_url="http://hermes-dev.apps.example", follow_redirects=False, client=loopback)
+    out["loopback"] = {
+        "local_name": by_name.get("/api/health").status_code,
+        "relayed": by_name.get("/api/health", headers={"X-Forwarded-For": "203.0.113.9"}).status_code,
+        "another_name": by_another_name.get("/api/controls").status_code,
+        "trusted_name_relayed": by_trusted_name.get("/api/health", headers={"X-Forwarded-For": "203.0.113.9"}).status_code,
+    }
     out["logs"] = {
         "without_key": local.get("/api/logs").status_code,
         "purge_with_key_and_no_origin": local.delete("/api/logs/purge", headers={"X-API-Key": "probe-key"}).status_code,
@@ -131,6 +143,8 @@ def _probe(directory: Path, **overrides: str) -> dict:
         "USE_OPENAI_COMPATIBLE": "false",
         "HERMES_DEV_ROLE": "",
         "DEV_MODE_TRUSTED_CLIENTS": "",
+        "DEV_MODE_TRUSTED_HOSTS": "",
+        "DEBUG": "false",
         "LOG_LEVEL": "WARNING",
         "PROBE_BASE_URL": API,
         **overrides,
@@ -156,6 +170,7 @@ def development(tmp_path_factory) -> dict:
         APP_ORIGINS="http://localhost:4200",
         PROBE_BASE_URL="http://localhost:8000",
         DEV_MODE_TRUSTED_CLIENTS="198.51.100.0/24",
+        DEV_MODE_TRUSTED_HOSTS="hermes-dev.apps.example",
     )
 
 
@@ -181,6 +196,11 @@ def test_deployed_the_health_route_no_longer_tells_where_mlflow_stores_its_data(
     assert set(health["body"]) == {"name", "version", "mlflow_tracking", "mlflow_traces", "mlflow_tracking_uri", "warnings"}
     assert health["body"]["mlflow_tracking_uri"] == ""
     assert "private" not in json.dumps(health["body"])
+
+
+def test_deployed_the_health_route_says_that_tracking_warns_without_the_detail(deployed):
+    """The warning held the MLflow address: outside development mode it stays in the server logs."""
+    assert deployed["health"]["body"]["warnings"] == ["Suivi MLflow en avertissement : détail dans les journaux du serveur."]
 
 
 def test_deployed_every_answer_carries_the_security_headers(deployed):
@@ -282,6 +302,19 @@ def test_development_serves_the_machine_itself_and_refuses_the_network(developme
 
 def test_development_serves_a_client_declared_as_trusted(development):
     assert development["trusted"] == {"health": 200}
+
+
+def test_development_refuses_a_local_connection_that_is_relayed_or_asks_for_another_host(development):
+    assert development["loopback"] == {"local_name": 200, "relayed": 403, "another_name": 403, "trusted_name_relayed": 200}
+
+
+def test_development_keeps_the_detail_of_the_tracking_warnings(development):
+    assert any("private/mlflow.db" in warning for warning in development["health"]["body"]["warnings"])
+
+
+def test_deployed_there_is_no_such_restriction_on_hosts_or_relays(deployed):
+    """Outside development mode the application is behind its route: every request is relayed, under its public name."""
+    assert deployed["loopback"] == {"local_name": 200, "relayed": 200, "another_name": 401, "trusted_name_relayed": 200}
 
 
 def test_development_sign_in_sets_plain_local_cookies(development):
