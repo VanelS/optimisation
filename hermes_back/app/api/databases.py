@@ -8,6 +8,7 @@ opérations bloquerait l'event loop sans lever d'erreur (piège n°7).
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.api.user_profiles import admin
 from app.config import settings
 from app.core.database import get_db
 from app.models.database import DatabaseFile
@@ -17,11 +18,11 @@ from app.schemas.workbooks import (
     UploadedDatabaseRead,
     UploadedQueryResultRead,
 )
-from app.services.auth.security import get_current_user
 from app.services.readers.sqlite_reader import SqliteLimits, SqliteReadError
 from app.services.stores import database_store
 
-router = APIRouter(prefix="/databases", tags=["bases"], dependencies=[Depends(get_current_user)])
+# Écran « Chargement de données », réservé aux administrateurs dans le front.
+router = APIRouter(prefix="/databases", tags=["bases"], dependencies=[Depends(admin)])
 
 EXTENSIONS_ACCEPTEES = (".sqlite", ".sqlite3", ".db")
 

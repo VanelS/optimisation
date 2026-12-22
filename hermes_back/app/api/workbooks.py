@@ -6,6 +6,7 @@ FastAPI les exécute dans un threadpool.
 """
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
+from app.api.user_profiles import admin
 from app.config import settings
 from app.core.database import get_db
 from app.models.workbook import WorkbookFile
@@ -16,14 +17,14 @@ from app.schemas.workbooks import (
     UploadedWorkbookRead,
     WorkbookSummaryRead,
 )
-from app.services.auth.security import get_current_user
 from app.services.readers import excel_reader
 from app.services.readers.excel_reader import ExcelLimits, ExcelReadError
 from app.services.stores import workbook_store
 router = APIRouter(
     prefix="/workbooks",
     tags=["classeurs"],
-    dependencies=[Depends(get_current_user)],
+    # Écran « Chargement de données », réservé aux administrateurs dans le front.
+    dependencies=[Depends(admin)],
 )
 EXTENSIONS_ACCEPTEES = (".xlsx", ".xlsm")
 def _limits() -> ExcelLimits:

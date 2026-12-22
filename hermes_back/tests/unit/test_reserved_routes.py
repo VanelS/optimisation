@@ -1,0 +1,194 @@
+"""What the front reserves to administrators, the back end refuses to the other roles.
+
+The data-loading screens (workbooks, SQLite databases, dataset descriptors), the control-creation wizard and its SQL
+generation are admin-only in the front (``mlAdminGuard``). Before this guard, the matching routes only asked for a
+session. A controller also reaches only the occurrences he owns, as in the occurrence list.
+"""
+
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api import ai_sql, controls, databases, datasets, deps, occurrences, workbooks
+from app.core import database
+from app.core.database import get_db
+from app.core.migrations.runner import run_migrations
+from app.services.auth.security import CurrentUser, Role, get_current_user
+
+RESERVED_PREFIXES = ("/api/workbooks", "/api/databases", "/api/datasets", "/api/ai/sql-gen")
+CONTROL_CREATION = ("POST", "/api/controls")
+
+
+def _user(role: Role, sub: str = "u-1", name: str = "Alice Martin") -> CurrentUser:
+    return CurrentUser(sub=sub, name=name, email=f"{sub}@example.com", role=role)
+
+
+@pytest.fixture
+def ctx(tmp_path):
+    run_migrations(tmp_path / "hermes.db")
+    for folder in ("controls", "inputs", "untracked"):
+        (tmp_path / folder).mkdir()
+    return SimpleNamespace(
+        controls_root=tmp_path / "controls",
+        db_path=tmp_path / "hermes.db",
+        inputs_root=tmp_path / "inputs",
+        untracked_dir=tmp_path / "untracked",
+    )
+
+
+@pytest.fixture
+def app(ctx):
+    app = FastAPI()
+    for router in (workbooks.router, databases.router, datasets.router, ai_sql.router):
+        app.include_router(router, prefix="/api")
+    app.include_router(controls.router)
+    app.include_router(occurrences.router)
+    app.state.user = _user(Role.controller)
+    app.dependency_overrides[get_current_user] = lambda: app.state.user
+    app.dependency_overrides[deps.context] = lambda: ctx
+    app.dependency_overrides[get_db] = lambda: None
+    return app
+
+
+@pytest.fixture
+def client(app):
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def _reserved(app) -> list[tuple[str, str]]:
+    """Read from the OpenAPI description, which lists the routes of the included routers whatever FastAPI's internals."""
+    found = []
+    for path, operations in app.openapi()["paths"].items():
+        for method in sorted(operation.upper() for operation in operations):
+            if path.startswith(RESERVED_PREFIXES) or (method, path) == CONTROL_CREATION:
+                found.append((method, path))
+    return found
+
+
+def _url(path: str) -> str:
+    return path.replace("{workbook_id}", "1").replace("{database_id}", "1").replace("{descriptor_id}", "1").replace("{record_id}", "1")
+
+
+def test_the_reserved_routes_are_the_ones_the_admin_screens_call(app):
+    reserved = _reserved(app)
+
+    assert CONTROL_CREATION in reserved
+    assert ("POST", "/api/workbooks/batch") in reserved
+    assert ("POST", "/api/databases/{database_id}/query") in reserved
+    assert ("DELETE", "/api/datasets/{descriptor_id}") in reserved
+    assert ("POST", "/api/ai/sql-gen") in reserved
+    assert ("DELETE", "/api/ai/sql-gen/{record_id}") in reserved
+    assert len(reserved) >= 20
+
+
+@pytest.mark.parametrize("role", [Role.controller, Role.manager])
+def test_every_reserved_route_refuses_a_user_who_is_not_an_administrator(app, client, role):
+    app.state.user = _user(role)
+
+    answers = {(method, path): client.request(method, _url(path)) for method, path in _reserved(app)}
+
+    refused = {route: answer.status_code for route, answer in answers.items()}
+    assert set(refused.values()) == {403}, {route: code for route, code in refused.items() if code != 403}
+    assert all(answer.json()["detail"] == {"code": "ADMIN_REQUIRED"} for answer in answers.values())
+
+
+def test_an_administrator_gets_through_to_the_routes(app, client):
+    app.state.user = _user(Role.admin)
+
+    codes = {(method, path): client.request(method, _url(path)).status_code for method, path in _reserved(app)}
+
+    assert 403 not in codes.values(), {route: code for route, code in codes.items() if code == 403}
+
+
+def test_the_other_control_and_chat_routes_stay_open_to_a_controller(app, client):
+    """The guard is on the reserved routes only: the catalogue and the chat models are not admin screens."""
+    assert client.get("/api/controls").status_code == 200
+    assert client.get("/api/ai/chat/models").status_code == 200
+
+
+# --- occurrences -------------------------------------------------------------------------------------------------------
+
+
+def _occurrence(ctx, *, owner_sub: str | None, owner_name: str | None = None, step_owner: str | None = None) -> int:
+    with database.transaction(ctx.db_path) as conn:
+        period = conn.execute("SELECT count(*) FROM control_occurrences").fetchone()[0] + 1
+        cursor = conn.execute(
+            """
+            INSERT INTO control_occurrences (control_id, period_key, period_start, period_end, due_at, owner_sub, owner_name, created_at)
+            VALUES ('ctrl', ?, '2026-11-01', '2026-11-30', '2026-12-05', ?, ?, '2026-11-01T08:00:00')
+            """,
+            (f"2026-{period:02d}", owner_sub, owner_name),
+        )
+        occurrence_id = int(cursor.lastrowid)
+        if step_owner:
+            conn.execute(
+                "INSERT INTO occurrence_steps (occurrence_id, name, owner_sub, sort_order) VALUES (?, 'Revue', ?, 1)",
+                (occurrence_id, step_owner),
+            )
+    return occurrence_id
+
+
+def _status(ctx, occurrence_id: int) -> str:
+    return database.fetch_one(ctx.db_path, "SELECT status FROM control_occurrences WHERE id = ?", (occurrence_id,))["status"]
+
+
+@pytest.fixture(autouse=True)
+def _silent_journal(monkeypatch):
+    from app.services import occurrence_service
+
+    monkeypatch.setattr(occurrence_service.log_service, "add_log", lambda **_fields: None)
+
+
+def test_a_controller_reads_and_closes_the_occurrence_he_owns(app, client, ctx):
+    app.state.user = _user(Role.controller, sub="U-1")
+    mine = _occurrence(ctx, owner_sub="u-1")
+
+    assert client.get(f"/api/occurrences/{mine}").status_code == 200
+    assert client.post(f"/api/occurrences/{mine}/close").json()["status"] == "done"
+
+
+def test_a_controller_reads_and_closes_an_occurrence_owned_under_his_name_or_through_a_step(app, client, ctx):
+    app.state.user = _user(Role.controller, sub="u-1", name="Alice Martin")
+    by_name = _occurrence(ctx, owner_sub=None, owner_name="alice martin")
+    by_step = _occurrence(ctx, owner_sub="someone-else", step_owner="U-1")
+
+    assert client.get(f"/api/occurrences/{by_name}").status_code == 200
+    assert client.post(f"/api/occurrences/{by_step}/close").status_code == 200
+
+
+def test_a_controller_neither_reads_nor_closes_the_occurrence_of_someone_else(app, client, ctx):
+    app.state.user = _user(Role.controller, sub="u-1")
+    theirs = _occurrence(ctx, owner_sub="u-2", owner_name="Bob Durand")
+
+    read = client.get(f"/api/occurrences/{theirs}")
+    closed = client.post(f"/api/occurrences/{theirs}/close")
+
+    assert (read.status_code, closed.status_code) == (404, 404)
+    assert read.json()["detail"] == "Occurrence introuvable"
+    assert _status(ctx, theirs) == "planned"
+
+
+def test_an_occurrence_without_owner_stays_out_of_reach_of_a_controller(app, client, ctx):
+    app.state.user = _user(Role.controller, sub="u-1")
+    orphan = _occurrence(ctx, owner_sub=None)
+
+    assert client.get(f"/api/occurrences/{orphan}").status_code == 404
+    assert client.post(f"/api/occurrences/{orphan}/close").status_code == 404
+
+
+@pytest.mark.parametrize("role", [Role.manager, Role.admin])
+def test_a_manager_or_an_administrator_reaches_every_occurrence(app, client, ctx, role):
+    app.state.user = _user(role, sub="boss")
+    theirs = _occurrence(ctx, owner_sub="u-2")
+
+    assert client.get(f"/api/occurrences/{theirs}").status_code == 200
+    assert client.post(f"/api/occurrences/{theirs}/close").json()["status"] == "done"
+
+
+def test_an_unknown_occurrence_is_still_not_found(app, client):
+    app.state.user = _user(Role.admin)
+
+    assert client.get("/api/occurrences/999").status_code == 404
+    assert client.post("/api/occurrences/999/close").status_code == 404

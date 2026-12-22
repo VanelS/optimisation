@@ -68,6 +68,7 @@ from app.api.schemas import (
     ValidateSourceRequest,
     ValidateSourceResponse,
 )
+from app.api.user_profiles import admin
 from app.config import VERSION, resolve_manual_entries_reevaluation, settings
 from app.core import admin_settings, control_store, repository
 from app.core.budget import BudgetExceededError
@@ -342,7 +343,8 @@ def get_version(control_id: str, version: str, ctx: Context) -> dict[str, Any]:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
 
 
-@router.post("", response_model=ControlVersionResponse, status_code=status.HTTP_201_CREATED)
+# Écran « Nouveau contrôle », réservé aux administrateurs dans le front.
+@router.post("", response_model=ControlVersionResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(admin)])
 def create_control(payload: ControlCreateRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]) -> ControlVersionResponse:
     """Création → `v001`. Refuse si le contrôle existe déjà."""
     if control_store.list_versions(ctx.controls_root, payload.control_id):

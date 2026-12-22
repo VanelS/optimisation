@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.deps import AppContext, context
+from app.api.user_profiles import admin
 from app.config import settings
 from app.core import admin_settings
 from app.core.database import get_db
@@ -341,6 +342,8 @@ def _audit_chat_answer(ctx: AppContext, conv: ChatConversation, scope: Scope, bo
 
 # ---------------------------------------------------------------------------
 # POST /api/ai/sql-gen — générer + persister
+#
+# Les quatre routes /sql-gen servent l'assistant de création de contrôle, réservé aux administrateurs dans le front.
 # ---------------------------------------------------------------------------
 
 
@@ -410,6 +413,7 @@ router.add_api_route(
     "/sql-gen",
     generate_sql,
     methods=["POST"],
+    dependencies=[Depends(admin)],
     response_model=SqlGenResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Générer une requête SQL à partir d'une spec métier",
@@ -427,6 +431,7 @@ router.add_api_route(
 
 @router.get(
     "/sql-gen",
+    dependencies=[Depends(admin)],
     response_model=GeneratedSqlListSchema,
     status_code=status.HTTP_200_OK,
     summary="Lister les requêtes SQL générées",
@@ -458,6 +463,7 @@ def list_generated_sql(
 
 @router.get(
     "/sql-gen/{record_id}",
+    dependencies=[Depends(admin)],
     response_model=GeneratedSqlRead,
     status_code=status.HTTP_200_OK,
     summary="Récupérer une requête SQL générée par son identifiant",
@@ -483,6 +489,7 @@ def get_generated_sql(
 
 @router.delete(
     "/sql-gen/{record_id}",
+    dependencies=[Depends(admin)],
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["intelligence artificielle"],
     summary="Supprimer une requête SQL générée",

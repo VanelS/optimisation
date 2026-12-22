@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.user_profiles import admin
 from app.core.database import get_db
 from app.schemas.datasets import (
     DatasetApplyRun,
@@ -12,11 +13,11 @@ from app.schemas.datasets import (
     DatasetDescriptorUpdate,
     DatasetExtractionRead,
 )
-from app.services.auth.security import get_current_user
 from app.services.stores import dataset_descriptors as descripteurs
 from app.services.stores.dataset_descriptors import DescriptorError
 
-router = APIRouter(prefix="/datasets", tags=["jeux de données"], dependencies=[Depends(get_current_user)])
+# Écran « Chargement de données », réservé aux administrateurs dans le front.
+router = APIRouter(prefix="/datasets", tags=["jeux de données"], dependencies=[Depends(admin)])
 
 _INTROUVABLE = "Descripteur introuvable."
 
