@@ -1,6 +1,7 @@
 """Routes de consultation des logs d'activité.
 
-Protégées par API Key (X-API-Key) si NXIXB_GP_API_KEY est définie.
+Protégées par API Key (X-API-Key). Sans NXIXB_GP_API_KEY configurée, elles répondent 503,
+sauf en mode développement.
 Quatre routes :
   GET    /api/logs          → liste paginée, filtrable
   GET    /api/logs/stats    → statistiques par action et par jour
@@ -34,8 +35,15 @@ _api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def _require_api_key(api_key: str = Security(_api_key_header)) -> None:
-    """Vérifie la clé API si NXIXB_GP_API_KEY est définie dans l'environnement."""
-    if _API_KEY and (not api_key or not secrets.compare_digest(api_key, _API_KEY)):
+    """Vérifie la clé API. Sans clé configurée, le journal reste fermé hors mode développement."""
+    if not _API_KEY:
+        if settings.is_dev_mode:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Journal d'activité indisponible : NXIXB_GP_API_KEY n'est pas configurée.",
+        )
+    if not api_key or not secrets.compare_digest(api_key, _API_KEY):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="API key invalide ou absente")
 
 
