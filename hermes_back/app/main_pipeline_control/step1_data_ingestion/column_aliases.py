@@ -225,9 +225,8 @@ def normalize_columns(df: pd.DataFrame, source_hint: str = "") -> pd.DataFrame:
     """Renomme les colonnes FR vers leurs équivalents EN canoniques.
 
     1. Applique la table fixe COLUMN_ALIASES_FR_TO_EN.
-    2. Pour les colonnes non trouvées dans la table, tente un fuzzy match
-       contre les valeurs cibles EN (seuil FUZZY_SCORE_CUTOFF).
-    3. Toute colonne sans correspondance est conservée sans modification.
+    2. Toute colonne sans correspondance est conservée sans modification
+       (pas de fuzzy match sur les colonnes : voir l'en-tête du module).
 
     Args:
         df:          DataFrame dont on veut normaliser les colonnes.
@@ -282,25 +281,3 @@ def normalize_sheet_name(sheet: str) -> str:
     except ImportError:
         pass
     return sheet
-def _fuzzy_match_column(col: str, source_hint: str) -> str | None:
-    """Tente un fuzzy match de `col` contre les noms EN canoniques.
-
-    Retourne le nom EN si le score dépasse FUZZY_SCORE_CUTOFF, sinon None.
-    """
-    try:
-        from rapidfuzz import process as fuzz_process
-    except ImportError:
-        return None
-    # Pool : valeurs EN de la table + noms EN déjà connus
-    pool = list(_EN_COLUMN_NAMES)
-    match = fuzz_process.extractOne(col, pool, score_cutoff=FUZZY_SCORE_CUTOFF)
-    if match:
-        logger.warning(
-            "[normalize_columns] %s : fuzzy match '%s' → '%s' (score=%.0f%%)",
-            source_hint,
-            col,
-            match[0],
-            match[1],
-        )
-        return match[0]
-    return None

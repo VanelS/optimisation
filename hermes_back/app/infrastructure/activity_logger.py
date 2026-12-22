@@ -100,20 +100,6 @@ def parse_usage_metadata(metadata: Any | None) -> dict[str, Any]:
     return result
 
 
-# def parse_agent_usage(usage: Optional[Any]) -> Dict[str, Any]:
-#     """Parse usage from an agent/chain response object into a plain dict."""
-#     if usage is None:
-#         return {}
-#     if isinstance(usage, dict):
-#         return usage
-#     result: Dict[str, Any] = {}
-#     for attr in ("input_tokens", "output_tokens", "total_tokens"):
-#         val = getattr(usage, attr, None)
-#         if val is not None:
-#             result[attr] = val
-#     return result
-
-
 def merge_llm_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
     """Merge a list of usage dicts into a single aggregated dict."""
     merged: dict[str, Any] = {}
@@ -134,29 +120,6 @@ class LogService:
         conn = sqlite3.connect(self._db_path)
         conn.row_factory = sqlite3.Row
         return conn
-
-    def _ensure_table(self) -> None:
-        """Ensure the logs table exists (used when db_path differs from global _DB_PATH)."""
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self._db_path)
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                email TEXT NOT NULL,
-                full_name TEXT,
-                action TEXT NOT NULL,
-                action_start_time TEXT NOT NULL,
-                action_end_time TEXT,
-                version TEXT,
-                description TEXT
-            )
-        """)
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_logs_email ON logs(email)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_logs_action ON logs(action)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_logs_start_time ON logs(action_start_time)")
-        conn.commit()
-        conn.close()
 
     def add_log(
         self,

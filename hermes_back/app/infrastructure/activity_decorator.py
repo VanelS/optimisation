@@ -1,21 +1,10 @@
 # app/infrastructure/activity_decorator.py
 import functools
 import inspect
-import os
 from collections.abc import Callable
 from typing import Any
 
 from app.infrastructure.activity_logger import _APP_NAME, _APP_VERSION, LogAction, log_service
-
-
-def _get_app_name() -> str:
-    """Résolu à chaque appel — jamais figé à l'import."""
-    return os.getenv("APP_NAME", "HERMES")
-
-
-def _get_app_version() -> str:
-    """Résolu à chaque appel — jamais figé à l'import."""
-    return os.getenv("VERSION", "0.1.0")
 
 
 def _enrich_description(desc: dict) -> dict:

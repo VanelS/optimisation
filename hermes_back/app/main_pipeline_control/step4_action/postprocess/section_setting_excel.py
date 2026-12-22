@@ -84,37 +84,6 @@ def _add_status_conditional_formatting(ws, df: pd.DataFrame, col_name: str) -> N
 # ═══════════════════════════════════════════════════════════════════════════
 # Colonnes de sortie (mapping transformation → format EasyMorph)
 # ═══════════════════════════════════════════════════════════════════════════
-# Colonnes eMatch brutes à conserver dans tous les onglets
-_EMATCH_BASE_COLS = [
-    "Reference source",
-    "Section",
-    "Sub-section",
-    "Section label",
-    "Section type",
-    "Service",
-    "Operationnal responsibility",
-    "Unit manager",
-    "Section manager",
-    "Financing",
-    "Financing business",
-    "Business unit 3",
-    "Business unit 4",
-    "Bu 5 - domain",
-    "Bu 6 - perimeter",
-    "Bu 7 - sub-perimeter",
-    "Accounting entity",
-    "Area",
-    "Entity",
-    "Localization",
-    "Book localization",
-    "Accounting closing",
-    "Published madonne",
-    "Domain name",
-    "Perimeter name",
-    "Sub-perimeter name",
-    "Desactivated",
-    "Comment",
-]
 # Les utilisateurs de l'ancien écran cherchent encore `cs_check_service_entity` : chaque vue
 # garde, pour ses colonnes renommées, le nom technique d'origine (colonne du parquet).
 _SOURCES_ATTR = "sources"
@@ -139,9 +108,6 @@ def _is_not_ok(series: pd.Series) -> pd.Series:
         return ~series.fillna(False).astype(bool)
     # Classic bool fallback
     return ~series.astype(bool)
-def _has_section_status(processed: pd.DataFrame) -> bool:
-    """Vérifie si le DataFrame contient les colonnes tri-état (nouveau run)."""
-    return "section_status" in processed.columns
 def _status_col_or_fallback(processed: pd.DataFrame, status_col: str, ok_col: str) -> pd.Series:
     """Retourne la colonne de statut si présente, sinon reconstruit OK/KO depuis le booléen."""
     if status_col in processed.columns:
@@ -150,33 +116,6 @@ def _status_col_or_fallback(processed: pd.DataFrame, status_col: str, ok_col: st
     if ok_col in processed.columns:
         return processed[ok_col].apply(lambda v: "OK" if v else "KO")
     return pd.Series("OK", index=processed.index)
-def _build_ematch_base(processed: pd.DataFrame, perimeters: pd.DataFrame) -> pd.DataFrame:
-    """Reconstruit les colonnes eMatch brutes à partir des données originales.
-
-    On fait un join section_code → Section dans perimeters (au niveau section=sub-section)
-    pour récupérer toutes les colonnes eMatch originales.
-    """
-    # Filtre au niveau section dans perimeters
-    sections = perimeters[perimeters["Section"] == perimeters["Sub-section"]].copy()
-    sections = sections.drop_duplicates(subset=["Section"], keep="first")
-    # Joindre les résultats du contrôle avec les données originales
-    merged = processed.merge(
-        sections[_EMATCH_BASE_COLS].rename(columns={"Section": "_merge_section"}),
-        left_on="section_code",
-        right_on=sections["Section"],
-        how="left",
-        suffixes=("_ctrl", "_raw"),
-    )
-    # Prendre les colonnes eMatch originales
-    result = pd.DataFrame()
-    for col in _EMATCH_BASE_COLS:
-        if col + "_raw" in merged.columns:
-            result[col] = merged[col + "_raw"]
-        elif col in merged.columns:
-            result[col] = merged[col]
-        else:
-            result[col] = ""
-    return result, merged
 # ═══════════════════════════════════════════════════════════════════════════
 # Onglets de contrôle
 # ═══════════════════════════════════════════════════════════════════════════

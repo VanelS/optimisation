@@ -924,10 +924,6 @@ def validate_source_route(
     return _validate_source(control_id, payload, ctx, user)
 
 
-def validate_source(control_id: str, payload: ValidateSourceRequest, ctx: Context) -> ValidateSourceResponse:
-    return _validate_source(control_id, payload, ctx, {"full_name": "System"}, record_history=False)
-
-
 def _validate_source(
     control_id: str, payload: ValidateSourceRequest, ctx: Context, user: dict, *, record_history: bool = True
 ) -> ValidateSourceResponse:
