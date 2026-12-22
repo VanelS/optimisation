@@ -52,7 +52,8 @@ class CurrentUser:
         return val
 def resolve_role(claims: dict) -> Role:
     """Résout le rôle utilisateur avec priorité admin > manager > controller, sinon default."""
-    if settings.hermes_dev_role:
+    # HERMES_DEV_ROLE ne vaut qu'en mode développement : oubliée dans un environnement déployé, elle ne donne aucun rôle.
+    if settings.is_dev_mode and settings.hermes_dev_role:
         dev_role_str = str(settings.hermes_dev_role).strip().lower()
         if dev_role_str in Role._value2member_map_:
             return Role(dev_role_str)
@@ -80,8 +81,9 @@ def resolve_role(claims: dict) -> Role:
         g_str = str(g).strip()
         if g_str in role_map:
             mapped_roles.add(str(role_map[g_str]).lower())
-        # Accepter aussi les correspondances exactes directes avec les rôles applicatifs ou rôles MyCompany configurés
-        elif g_str.lower() in ("admin", "manager", "controller"):
+        # Accepter aussi les correspondances exactes directes avec les rôles applicatifs ou rôles MyCompany configurés.
+        # Les noms génériques ne valent qu'en mode développement : ailleurs, seuls les groupes configurés donnent un rôle.
+        elif settings.is_dev_mode and g_str.lower() in ("admin", "manager", "controller"):
             mapped_roles.add(g_str.lower())
         elif g_str == settings.role_admin:
             mapped_roles.add("admin")
@@ -103,7 +105,7 @@ def resolve_role(claims: dict) -> Role:
 ADMINS_FILE = Path(__file__).resolve().parents[3] / "data" / "admins.json"
 _admins_cache: tuple[float, frozenset[str]] | None = None
 def _admin_emails() -> frozenset[str] | None:
-    """Emails admin du fichier (minuscules), relus quand le fichier change ; None si absent ou invalide."""
+    """Emails admin du fichier (minuscules), relus quand le fichier change ; None si absent, vide si illisible."""
     global _admins_cache
     try:
         mtime = ADMINS_FILE.stat().st_mtime
@@ -114,12 +116,16 @@ def _admin_emails() -> frozenset[str] | None:
     except FileNotFoundError:
         return None
     except Exception:  # noqa: BLE001 - un fichier illisible ne doit jamais bloquer l'authentification
-        logger.warning("Liste des administrateurs illisible : roles issus du SSO conserves")
-        return None
+        # Fichier présent mais illisible : la liste est voulue, elle ne peut pas être lue. Personne n'est administrateur.
+        logger.warning("Liste des administrateurs illisible : aucun administrateur tant qu'elle n'est pas corrigee")
+        return frozenset()
     _admins_cache = (mtime, emails)
     return emails
 def apply_admin_allowlist(role: Role, email: str | None) -> Role:
-    """Seuls les emails listés sont admin ; un admin non listé devient manager. Sans fichier valide, rôle inchangé."""
+    """Seuls les emails listés sont admin ; un admin non listé devient manager.
+
+    Sans fichier, rôle inchangé. Avec un fichier illisible, personne n'est admin.
+    """
     admins = _admin_emails()
     if admins is None:
         return role
