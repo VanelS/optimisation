@@ -135,3 +135,14 @@ def test_a_file_repaired_afterwards_is_read_again(admins_file):
     admins_file.write_text(json.dumps({"admins": ["alice@example.com"]}), encoding="utf-8")
 
     assert apply_admin_allowlist(Role.admin, "alice@example.com") is Role.admin
+
+
+def test_a_file_that_is_a_link_to_nothing_makes_nobody_an_administrator(admins_file, tmp_path):
+    """The list is wanted (the link is there) and cannot be read: same as an unreadable file."""
+    try:
+        admins_file.symlink_to(tmp_path / "moved-away.json")
+    except OSError:
+        pytest.skip("this platform does not let the test create a symbolic link")
+
+    assert apply_admin_allowlist(Role.admin, "alice@example.com") is Role.manager
+    assert apply_admin_allowlist(Role.controller, "alice@example.com") is Role.controller

@@ -113,15 +113,50 @@ def test_signing_out_removes_the_host_only_cookie_and_the_one_of_the_parent_doma
     assert current["name"] == legacy["name"] == session_cookies.settings.session_cookie_name
 
 
-def test_with_a_configured_domain_only_that_cookie_is_written(deployment):
+def test_with_another_configured_domain_the_cookie_of_the_parent_domain_is_retired_too(deployment):
     deployment(domain=".hermes.intranet.example")
     signed_in, signed_out = Response(), Response()
 
     session_cookies.set_session_cookie(signed_in, "opaque-token")
     session_cookies.clear_session_cookie(signed_out)
 
-    assert [_attributes(cookie)["domain"] for cookie in _cookies(signed_in)] == [".hermes.intranet.example"]
-    assert [_attributes(cookie)["domain"] for cookie in _cookies(signed_out)] == [".hermes.intranet.example"]
+    for response in (signed_in, signed_out):
+        current, legacy = (_attributes(cookie) for cookie in _cookies(response))
+        assert current["domain"] == ".hermes.intranet.example"
+        assert (legacy["domain"], legacy["value"], legacy["max-age"]) == (LEGACY_PARENT_DOMAIN, "", "0")
+
+
+def test_with_the_parent_domain_configured_on_purpose_there_is_only_that_cookie(deployment):
+    """The operator chose the former scope: nothing to retire, the cookie is the same one."""
+    deployment(domain=LEGACY_PARENT_DOMAIN)
+    signed_in, signed_out = Response(), Response()
+
+    session_cookies.set_session_cookie(signed_in, "opaque-token")
+    session_cookies.clear_session_cookie(signed_out)
+
+    assert [_attributes(cookie)["domain"] for cookie in _cookies(signed_in)] == [LEGACY_PARENT_DOMAIN]
+    assert [_attributes(cookie)["domain"] for cookie in _cookies(signed_out)] == [LEGACY_PARENT_DOMAIN]
+    assert _attributes(_cookies(signed_in)[0])["value"] == "opaque-token"
+
+
+@pytest.mark.parametrize(
+    "origins",
+    ["https://hermes-front.intranet.example,http://localhost:4200", "http://127.0.0.1:4200, https://hermes-front.intranet.example"],
+)
+def test_a_deployed_environment_that_also_lists_a_local_front_keeps_secure_cookies(deployment, origins):
+    """One local origin among the others must not turn the cookies of everyone into plain local cookies."""
+    deployment(origins=origins)
+
+    assert session_cookies.is_local() is False
+    assert session_cookies.session_cookie_options() == {"secure": True, "samesite": "lax", "domain": None}
+    assert session_cookies.csrf_cookie_options()["secure"] is True
+
+
+@pytest.mark.parametrize("origins", ["https://localhost.attacker.example", "https://hermes.example/?next=http://localhost:4200", ""])
+def test_an_origin_that_only_mentions_localhost_is_not_local(deployment, origins):
+    deployment(origins=origins)
+
+    assert session_cookies.is_local() is False
 
 
 def test_on_a_developer_machine_nothing_of_the_parent_domain_is_touched(deployment):

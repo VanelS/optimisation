@@ -114,6 +114,10 @@ def _admin_emails() -> frozenset[str] | None:
         data = json.loads(ADMINS_FILE.read_text(encoding="utf-8"))
         emails = frozenset(str(item).strip().lower() for item in data["admins"] if str(item).strip())
     except FileNotFoundError:
+        if ADMINS_FILE.is_symlink():
+            # Le lien est là, sa cible a disparu : la liste est voulue, elle ne peut pas être lue.
+            logger.warning("Liste des administrateurs introuvable derriere son lien : aucun administrateur")
+            return frozenset()
         return None
     except Exception:  # noqa: BLE001 - un fichier illisible ne doit jamais bloquer l'authentification
         # Fichier présent mais illisible : la liste est voulue, elle ne peut pas être lue. Personne n'est administrateur.

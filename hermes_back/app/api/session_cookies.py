@@ -9,19 +9,27 @@ Ce n'est pas un secret d'authentification, seulement la moitié d'une vérificat
 """
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from starlette.responses import Response
 
 from app.config import settings
+from app.core.local_clients import is_loopback_host
 
 # Domaine parent sur lequel les deux cookies étaient posés avant le 22/12/2026.
 LEGACY_PARENT_DOMAIN = ".mycaas.intraMyCompany.fr"
 
 
 def is_local() -> bool:
-    """Poste de développement : mode développement, ou front servi depuis la machine elle-même."""
-    origins = settings.app_origins or ""
-    return settings.is_dev_mode or "localhost" in origins or "127.0.0.1" in origins
+    """Poste de développement : mode développement, ou front servi seulement depuis la machine elle-même.
+
+    Une origine locale parmi d'autres ne suffit pas : un environnement déployé qui liste aussi
+    ``http://localhost:4200`` garde ses cookies ``Secure``.
+    """
+    if settings.is_dev_mode:
+        return True
+    origins = settings.cors_origins
+    return bool(origins) and all(is_loopback_host(urlsplit(origin).hostname) for origin in origins)
 
 
 def _shared_options() -> dict[str, Any]:
@@ -46,7 +54,7 @@ def _retire_parent_domain_cookie(response: Response) -> None:
     Sans cela, un navigateur garderait jusqu'à son expiration une session lisible par les autres applications du
     domaine, et encore valide après une déconnexion.
     """
-    if settings.session_cookie_domain or is_local():
+    if is_local() or settings.session_cookie_domain == LEGACY_PARENT_DOMAIN:
         return
     response.delete_cookie(
         key=settings.session_cookie_name,
