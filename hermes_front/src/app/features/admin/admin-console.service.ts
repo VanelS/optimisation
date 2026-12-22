@@ -56,9 +56,16 @@ export interface AdminLog {
   duration_ms: number | null;
   description: string | null;
 }
+export type PromotionRole = 'controller' | 'manager' | 'admin';
+/** Roles that may make a version the champion, and the last changes of that setting (oldest first). */
+export interface PromotionRights {
+  roles: PromotionRole[];
+  changes: { at: string; by: string; roles: PromotionRole[] }[];
+}
 export type LlmMode = 'disabled' | 'gateway' | 'openai_compatible';
 export interface AdminOverview extends ModelsState {
   controls: AdminControl[];
+  promotion?: PromotionRights | null;
   /** Read-only: set by the server environment at start-up. */
   switches: Record<string, boolean>;
   llm_mode: LlmMode;
@@ -97,6 +104,10 @@ export class AdminConsoleApi {
   }
   setControlEnabled(controlId: string, enabled: boolean): Observable<AdminControl> {
     return this.http.put<AdminControl>(`${this.base}/controls/${encodeURIComponent(controlId)}`, { enabled });
+  }
+  /** `admin` must stay in the list: the server refuses (422) a setting that would lock administrators out. */
+  setPromotionRoles(roles: PromotionRole[]): Observable<PromotionRights> {
+    return this.http.put<PromotionRights>(`${this.base}/promotion-roles`, { roles });
   }
   setModels(enabled: string[], defaultModel: string): Observable<ModelsState> {
     return this.http.put<ModelsState>(`${this.base}/models`, { enabled, default_model: defaultModel });

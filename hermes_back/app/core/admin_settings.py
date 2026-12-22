@@ -1,4 +1,4 @@
-"""Reglages poses par l'administrateur : controles desactives, catalogue des modeles de chat.
+"""Reglages poses par l'administrateur : controles desactives, catalogue des modeles de chat, roles qui promeuvent.
 
 Un fichier JSON a cote des controles (`<data>/admin_settings.json`), comme `data/admins.json` :
 les controles vivent deja sur ce disque, et une table demanderait une migration.
@@ -38,6 +38,13 @@ def load(data_dir: Path | None = None) -> dict[str, Any]:
         "default_model": raw.get("default_model"),
         # Modeles ajoutes dans la console : {"key", "label", "model_id"} ; l'ID gateway ne sort jamais vers les utilisateurs.
         "custom_models": [{name: str(item[name]) for name in ("key", "label", "model_id")} for item in raw.get("custom_models", [])],
+        # Roles qui passent une version en champion (None : jamais regle, tous les roles) et les derniers changements
+        # {"at", "by", "roles"} ; lus par `app/services/promotion_rights.py`.
+        "promotion_roles": None if raw.get("promotion_roles") is None else [str(item) for item in raw["promotion_roles"]],
+        "promotion_roles_changes": [
+            {"at": str(item.get("at", "")), "by": str(item.get("by", "")), "roles": [str(role) for role in item.get("roles", [])]}
+            for item in raw.get("promotion_roles_changes", [])
+        ],
     }
 
 

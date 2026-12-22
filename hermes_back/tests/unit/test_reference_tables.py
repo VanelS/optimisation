@@ -162,7 +162,7 @@ def test_saving_creates_a_new_version_and_the_champion_reads_it(ctx):
 
 @pytest.mark.parametrize("role", [Role.controller, Role.manager])
 def test_a_non_admin_cannot_carry_other_settings_into_a_version_by_the_rule_routes(ctx, role):
-    """Toggling rules and saving categorization rules start from any version, not only from the champion.
+    """Toggling rules starts from any version, and the categorization-rule routes save the document they are given.
 
     v001 has no stored tables: a version built on it, promoted or not, would not carry the settings an administrator
     stored. Only an administrator may do that, whatever the route (found by the independent review of 2026-12-22).
@@ -176,26 +176,8 @@ def test_a_non_admin_cannot_carry_other_settings_into_a_version_by_the_rule_rout
     for attempt in (
         lambda: controls.toggle_rules("section_setting", "v001", ToggleRulesRequest(enabled_rules=[], make_champion=True), ctx, user),
         lambda: controls.toggle_rules("section_setting", "v001", ToggleRulesRequest(enabled_rules=[]), ctx, user),
-        lambda: controls._save_rules(
-            ctx,
-            "section_setting",
-            without_tables,
-            make_champion=True,
-            user=user,
-            action="categorization_rule_saved",
-            description="x",
-            metadata={},
-        ),
-        lambda: controls._save_rules(
-            ctx,
-            "section_setting",
-            without_tables,
-            make_champion=False,
-            user=user,
-            action="categorization_rule_saved",
-            description="x",
-            metadata={},
-        ),
+        lambda: controls._save_categorization_rules(ctx, "section_setting", without_tables, make_champion=True, user=user),
+        lambda: controls._save_categorization_rules(ctx, "section_setting", without_tables, make_champion=False, user=user),
     ):
         with pytest.raises(HTTPException) as denied:
             attempt()
@@ -207,6 +189,28 @@ def test_a_non_admin_cannot_carry_other_settings_into_a_version_by_the_rule_rout
     kept = controls.toggle_rules("section_setting", "v002", ToggleRulesRequest(enabled_rules=[]), ctx, user)
     by_admin = controls.toggle_rules("section_setting", "v001", ToggleRulesRequest(enabled_rules=[]), ctx, ADMIN)
     assert (kept.version, by_admin.version) == ("v003", "v004")
+
+
+@pytest.mark.parametrize("role", [Role.controller, Role.manager])
+def test_a_non_admin_cannot_carry_other_settings_into_a_version_by_resolving_ranges(ctx, tmp_path, monkeypatch, role):
+    """`POST /resolve` saves a version from the version asked for: refused before any paid call to the model."""
+    from app.api.schemas import ResolveRequest
+    from app.main_pipeline_control.step1_data_ingestion import resolution
+
+    def paid_call(*_args, **_options):
+        raise AssertionError("the model was called before the settings were checked")
+
+    monkeypatch.setattr(resolution, "resolve_source", paid_call)
+    user = CurrentUser(sub="u9", name="Someone", email="someone@hermes.local", role=role)
+    controls.save_reference_tables("section_setting", ReferenceTablesSaveRequest(tables=_tables(), base_version="v001"), ctx, ADMIN)
+    ctx = SimpleNamespace(**vars(ctx), inputs_root=tmp_path / "inputs", untracked_dir=tmp_path / "untracked")
+    request = ResolveRequest(sources={"perimeters": "perimeters.csv"}, version="v001")
+
+    with pytest.raises(HTTPException) as denied:
+        controls.resolve_ranges("section_setting", request, ctx, user)
+
+    assert denied.value.status_code == 403
+    assert control_store.list_versions(ctx.controls_root, "section_setting") == ["v001", "v002"]
 
 
 def test_row_operations_are_refused_until_a_workbook_has_been_stored(ctx):

@@ -392,6 +392,18 @@
       "DETAIL": "Détail",
       "EMPTY_TITLE": "Aucune activité",
       "EMPTY_MESSAGE": "Aucune action n'a encore été journalisée."
+    },
+    "PROMOTION": {
+      "TITLE": "Passage en champion",
+      "HINT": "Rôles qui passent une version en champion, depuis l'écran des règles, l'import et l'onglet Versions. Sans ce droit, une version enregistrée attend sa promotion. Un administrateur garde toujours ce droit.",
+      "ROLE": {
+        "controller": "Contrôleur",
+        "manager": "Manager",
+        "admin": "Administrateur"
+      },
+      "LAST_CHANGE": "Dernier changement par {{by}}, le {{at}}.",
+      "NEVER_CHANGED": "Jamais modifié : tous les rôles promeuvent.",
+      "SAVED": "Rôles qui promeuvent enregistrés"
     }
   }
 }

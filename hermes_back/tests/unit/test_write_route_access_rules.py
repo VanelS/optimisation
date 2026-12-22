@@ -7,6 +7,9 @@ until it is filed under a rule: the choice is made on purpose, and it is read in
 The table describes the code, it does not decide for it: the last rule keeps the routes that only ask for a session
 and whose business rule is still to be confirmed.
 
+Making a version the champion is not tied to a role in the code: it follows the roles an administrator sets in the
+administration console, every role by default. The probe checks both states, through the route that sets them.
+
 ``app.api.app`` configures logging and builds the application when it is imported: as in
 ``test_app_security_wiring.py``, the factory is run in a child process, outside development mode.
 """
@@ -19,8 +22,6 @@ from pathlib import Path
 
 import pytest
 
-from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION
-
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 FRONT = "https://hermes-front.mycaas.intraMyCompany.fr"
 API = "https://hermes-back.mycaas.intraMyCompany.fr"
@@ -31,7 +32,7 @@ MANAGER = "manager ou admin"
 SCOPE = "périmètre ou propriétaire"
 API_KEY = "clé d'API"
 PUBLIC = "publique par nature"
-PARTLY_RESERVED = "tout utilisateur connecté ; création, paramétrage ou passage en champion réservés"
+PARTLY_RESERVED = "tout utilisateur connecté ; création et paramétrage réservés, passage en champion selon le réglage par rôle"
 ANY_USER = "tout utilisateur connecté — règle métier à confirmer"
 
 BY_RULE: dict[str, tuple[str, ...]] = {
@@ -49,6 +50,7 @@ BY_RULE: dict[str, tuple[str, ...]] = {
         "POST /api/admin/models",
         "PUT /api/admin/models",
         "DELETE /api/admin/models/{key}",
+        "PUT /api/admin/promotion-roles",
         "PUT /api/admin/user-profiles",
         "DELETE /api/admin/user-profiles/{profile_id}",
         "POST /api/ai/sql-gen",
@@ -126,38 +128,37 @@ BY_RULE: dict[str, tuple[str, ...]] = {
         "POST /api/logout",
         "POST /api/session/lock",
     ),
-    # Any signed-in user saves a version; RESERVED says which part of each route asks for a role.
+    # Any signed-in user saves a version; RESERVED says which part of a route asks for a role, PROMOTES which routes
+    # can make a version the champion.
     PARTLY_RESERVED: (
         "DELETE /api/controls/{control_id}/categorization-rules/{rule_id}",
-        "POST /api/controls/{control_id}/categorization-rules/formula",
         "POST /api/controls/{control_id}/categorization-rules/import",
+        "POST /api/controls/{control_id}/categorization-rules/save",
         "PUT /api/controls/{control_id}/champion",
+        "PUT /api/controls/{control_id}/description",
+        "PUT /api/controls/{control_id}/planning",
+        "POST /api/controls/{control_id}/resolve",
         "POST /api/controls/{control_id}/toggle-categorization-rules",
         "POST /api/controls/{control_id}/upsert-categorization-rule",
         "POST /api/controls/{control_id}/versions",
+        "POST /api/controls/{control_id}/versions/{version}/toggle-rules",
     ),
     # A session is all the code asks for. Whether a role or a perimeter should be asked as well is a business decision.
     ANY_USER: (
         "POST /api/ai/chat",
         "POST /api/ai/chat/conversations",
         "POST /api/controls/{control_id}/categorization-rules/export",
-        "POST /api/controls/{control_id}/categorization-rules/formula/assist",
-        "POST /api/controls/{control_id}/categorization-rules/formula/check",
         "POST /api/controls/{control_id}/categorization-rules/import/preview",
-        "PUT /api/controls/{control_id}/description",
         "POST /api/controls/{control_id}/dry-run",
         "POST /api/controls/{control_id}/evidence",
         "DELETE /api/controls/{control_id}/evidence/{filename}",
         "POST /api/controls/{control_id}/executions",
-        "PUT /api/controls/{control_id}/planning",
         "POST /api/controls/{control_id}/preview-source",
         "POST /api/controls/{control_id}/reference-tables/preview",
-        "POST /api/controls/{control_id}/resolve",
         "POST /api/controls/{control_id}/suggest-rules",
         "POST /api/controls/{control_id}/validate-categorization-rules",
         "POST /api/controls/{control_id}/validate-source",
         "DELETE /api/controls/{control_id}/versions/{version}",
-        "POST /api/controls/{control_id}/versions/{version}/toggle-rules",
         "POST /api/inputs",
         "POST /api/inputs/upload/init",
         "POST /api/inputs/upload/{upload_id}/chunk",
@@ -181,23 +182,30 @@ LISTED_ADMINS_ONLY = {"PUT /api/admin/user-profiles", "DELETE /api/admin/user-pr
 
 _RULE = {"rule_id": 1, "macro_category": "Macro", "submacro_category": "Sous-macro", "conditions": []}
 _PROMOTE = {"make_champion": True}
-# The reserved part of a route open to any signed-in user: the call that reaches it, and the rule it then follows.
+# The part of a route open to any signed-in user that asks for a role: the call that reaches it, and the rule it follows.
 RESERVED = [
     # The first version of a control creates it.
     ("POST /api/controls/{control_id}/versions", {"json": {"definition": {}}}, ADMIN),
-    # Rules become the champion's.
-    ("DELETE /api/controls/{control_id}/categorization-rules/{rule_id}", {"query": {"make_champion": "true"}}, MANAGER),
-    (
-        "POST /api/controls/{control_id}/categorization-rules/formula",
-        {"path": {"control_id": CATEGORIZATION}, "json": _PROMOTE},
-        MANAGER,
-    ),
-    ("POST /api/controls/{control_id}/categorization-rules/import", {"json": {"filename": "mapping.xlsx", **_PROMOTE}}, MANAGER),
-    ("POST /api/controls/{control_id}/toggle-categorization-rules", {"json": {"enabled_rule_ids": [], **_PROMOTE}}, MANAGER),
-    ("POST /api/controls/{control_id}/upsert-categorization-rule", {"json": {"rule": _RULE, **_PROMOTE}}, MANAGER),
 ]
-# What this route reserves depends on the version it promotes: test_categorization_rule_editor.py covers it.
-RESERVED_ELSEWHERE = {"PUT /api/controls/{control_id}/champion"}
+# Routes that make a version the champion, with the call that asks for it. They check the right to promote before
+# they read the control, so the probe reaches the check on an application that has no control.
+PROMOTES = [
+    ("DELETE /api/controls/{control_id}/categorization-rules/{rule_id}", {"query": {"make_champion": "true"}}),
+    ("POST /api/controls/{control_id}/categorization-rules/import", {"json": {"filename": "mapping.xlsx", **_PROMOTE}}),
+    ("POST /api/controls/{control_id}/categorization-rules/save", {"json": {"rules": [_RULE], **_PROMOTE}}),
+    ("PUT /api/controls/{control_id}/champion", {"json": {"version": "v001"}}),
+    ("POST /api/controls/{control_id}/toggle-categorization-rules", {"json": {"enabled_rule_ids": [], **_PROMOTE}}),
+    ("POST /api/controls/{control_id}/upsert-categorization-rule", {"json": {"rule": _RULE, **_PROMOTE}}),
+    ("POST /api/controls/{control_id}/versions/{version}/toggle-rules", {"json": {"enabled_rules": [], **_PROMOTE}}),
+]
+# These read the control before they check the right to promote, and the probe has no control: test_promotion_rights.py,
+# test_reserved_routes.py and test_reference_tables.py cover them on a real one (POST /versions too, filed above).
+PROMOTES_ELSEWHERE = {
+    "PUT /api/controls/{control_id}/description",
+    "PUT /api/controls/{control_id}/planning",
+    "POST /api/controls/{control_id}/resolve",
+}
+RESERVED_TO = ["manager", "admin"]
 
 PROBE = r"""
 import json
@@ -241,7 +249,15 @@ def call(client, route, shape=None, headers=None):
     return [response.status_code, detail if isinstance(detail, (str, dict)) else None]
 
 
-out = {"routes": routes, "answers": {route: {} for route in routes}, "with_key": {}, "reserved": []}
+def by_role(client, route, shape):
+    answers = {}
+    for profile in ("controller", "manager", "admin"):
+        sign_in(profile)
+        answers[profile] = call(client, route, shape)
+    return answers
+
+
+out = {"routes": routes, "answers": {route: {} for route in routes}, "with_key": {}, "reserved": [], "promotes": {}}
 with TestClient(app, base_url=asked["base_url"], raise_server_exceptions=False) as client:
     for profile in ("anonymous", "controller", "manager", "admin"):
         sign_in(None if profile == "anonymous" else profile)
@@ -251,11 +267,12 @@ with TestClient(app, base_url=asked["base_url"], raise_server_exceptions=False) 
     for route in asked["with_key"]:
         out["with_key"][route] = call(client, route, headers={"X-API-Key": asked["key"]})
     for route, shape in asked["reserved"]:
-        answers = {}
-        for profile in ("controller", "manager", "admin"):
-            sign_in(profile)
-            answers[profile] = call(client, route, shape)
-        out["reserved"].append(answers)
+        out["reserved"].append(by_role(client, route, shape))
+    # Last, since it changes a setting: who promotes, before and after an administrator reserves the promotion.
+    out["promotes"]["open"] = [by_role(client, route, shape) for route, shape in asked["promotes"]]
+    sign_in("admin")
+    out["promotes"]["setting"] = client.put("/api/admin/promotion-roles", json={"roles": asked["reserved_to"]}).status_code
+    out["promotes"]["reserved"] = [by_role(client, route, shape) for route, shape in asked["promotes"]]
 
 print("PROBE-RESULT " + json.dumps(out))
 """
@@ -272,6 +289,8 @@ def probed(tmp_path_factory) -> dict:
         "key": KEY,
         "with_key": list(BY_RULE[API_KEY]),
         "reserved": [[route, shape] for route, shape, _ in RESERVED],
+        "promotes": [list(entry) for entry in PROMOTES],
+        "reserved_to": RESERVED_TO,
     }
     env = {
         **os.environ,
@@ -380,7 +399,9 @@ def test_the_journal_routes_open_with_the_key_and_stay_closed_to_a_session_alone
 
 
 def test_every_partly_reserved_route_says_how_its_reserved_part_is_reached():
-    assert {route for route, _, _ in RESERVED} | RESERVED_ELSEWHERE == set(BY_RULE[PARTLY_RESERVED])
+    said = {route for route, _, _ in RESERVED} | {route for route, _ in PROMOTES} | PROMOTES_ELSEWHERE
+
+    assert said == set(BY_RULE[PARTLY_RESERVED])
 
 
 @pytest.mark.parametrize("index", range(len(RESERVED)), ids=[route for route, _, _ in RESERVED])
@@ -391,3 +412,16 @@ def test_the_reserved_part_of_an_open_route_follows_its_own_rule(probed, index):
     assert _status(answers["controller"]) == 403
     assert answers["admin"] != answers["controller"]
     assert (answers["manager"] == answers["controller"]) == (rule == ADMIN)
+
+
+@pytest.mark.parametrize("index", range(len(PROMOTES)), ids=[route for route, _ in PROMOTES])
+def test_promoting_is_open_to_every_role_until_an_administrator_reserves_it(probed, index):
+    assert probed["promotes"]["setting"] == 200
+    before, after = probed["promotes"]["open"][index], probed["promotes"]["reserved"][index]
+
+    # Nothing reserved: no role is refused, and every role gets the same answer.
+    assert _status(before["controller"]) != 403
+    assert before["controller"] == before["manager"] == before["admin"]
+    # Reserved to managers and administrators: the controller alone is refused.
+    assert _status(after["controller"]) == 403
+    assert after["manager"] == after["admin"] != after["controller"]

@@ -1,26 +1,27 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { Api } from '../../../../core/api';
 import { CategorizationRule } from '../../../../core/categorization-expression';
 import { ToastService } from '../../../../core/toast.service';
-import { AuthService } from '../../../../services/auth.service';
 import { ControlDetailStore } from '../control-detail.store';
-import { RuleEditorApi, RuleToSave } from '../rule-editor/rule-editor-api';
 import { MappingImport } from '../rules-import/mapping-import';
 import { RulesImportApi } from '../rules-import/rules-import-api';
 import { RulesTab } from './rules-tab';
 import { SettingsPane } from './settings-pane';
+import { stubNativeDialog } from '../../../../shared/categorization-rules-panel/native-dialog.testing';
+
+stubNativeDialog();
 
 const CONTROL = 'manual_entries_categorization';
-const MACRO = "if([PCI] = '601000', 'Fees', [Macro_Category])";
 const rule = (id: number, enabled = true): CategorizationRule => ({
   rule_id: id,
   enabled,
   macro_category: 'Fees',
-  submacro_category: 'Missing',
+  submacro_category: 'Brokerage',
   conditions: [{ column: 'PCI', op: 'eq', value: String(600000 + id) }],
 });
 
@@ -28,67 +29,32 @@ const rule = (id: number, enabled = true): CategorizationRule => ({
 class MappingImportStub {
   readonly controlId = input<string>();
   readonly champion = input<string | null>();
+  readonly canPromote = input(true);
   readonly imported = output<unknown>();
   readonly restored = output<unknown>();
 }
 @Component({ selector: 'hermes-control-settings-pane', template: '' })
 class SettingsPaneStub {}
 
-/**
- * The back end of the rules page, in memory: every change creates a version from the version it is given.
- * What matters here is which version each call names.
- */
-class FakeRules {
-  versions = new Map<string, CategorizationRule[]>([['v004', [rule(2), rule(5)]]]);
-  champion = 'v004';
-  calls: unknown[][] = [];
+type Save = [rules: CategorizationRule[], baseVersion: string | null, makeChampion: boolean];
 
-  private create(base: string | null, rules: CategorizationRule[], makeChampion: boolean) {
-    const version = `v${String(this.versions.size + 4).padStart(3, '0')}`;
-    this.versions.set(version, rules);
-    if (makeChampion) this.champion = version;
-    return of({ control_id: CONTROL, version, is_champion: makeChampion });
-  }
-  private at(version: string | null) {
-    return this.versions.get(version ?? this.champion)!;
-  }
-  rules(_: string, version: string | null) {
-    this.calls.push(['rules', version]);
-    return of(this.at(version));
-  }
-  columns() {
-    return of({ columns: ['PCI'], data_columns: ['PCI'], run_id: null });
-  }
-  check() {
-    return of({ valid: true, diagnostics: [], rule: rule(1), description: 'x', macro_category: 'Fees', submacro_category: null, submacro_computed: false, columns: [] });
-  }
-  save(_: string, toSave: RuleToSave, base: string | null) {
-    this.calls.push(['save', toSave.ruleId, base, toSave.makeChampion]);
-    return this.create(base, [...this.at(base), rule(toSave.ruleId!)], toSave.makeChampion);
-  }
-  toggle(_: string, ids: number[], makeChampion: boolean, base: string | null) {
-    this.calls.push(['toggle', ids, base, makeChampion]);
-    return this.create(base, this.at(base).map((r) => ({ ...r, enabled: ids.includes(r.rule_id) })), makeChampion);
-  }
-  remove(_: string, ruleId: number, makeChampion: boolean, base: string | null) {
-    this.calls.push(['remove', ruleId, base, makeChampion]);
-    return this.create(base, this.at(base).filter((r) => r.rule_id !== ruleId), makeChampion);
-  }
-}
-
-describe('RulesTab — the version being worked on', () => {
+describe('RulesTab — the draft of the rules', () => {
   let fixture: ComponentFixture<RulesTab>;
   let el: HTMLElement;
-  let back: FakeRules;
-  let promoted: string[];
-  let manager: boolean;
-  const champion = signal<string | null>('v004');
-  const versions = signal<string[]>(['v004']);
+  let stored: CategorizationRule[];
+  let saves: Save[];
+  let previews: unknown[];
+  let toasts: string[];
+  /** What the back end answers to the next save: a version, or a refusal. */
+  let answer: (save: Save) => Observable<{ control_id: string; version: string; is_champion: boolean }>;
 
+  const champion = signal<string | null>('v004');
+  const canPromote = signal(true);
   const store = {
     controlId: signal(CONTROL),
     champion,
-    versions,
+    canPromote,
+    versions: signal(['v004']),
     isCategorization: signal(true),
     isSectionSetting: signal(false),
     rules: signal([]),
@@ -99,58 +65,55 @@ describe('RulesTab — the version being worked on', () => {
     definitionState: signal('ready'),
     ensureRulesSummary: () => undefined,
     loadDefinition: () => undefined,
-    // The real store reads the control again: the champion and the versions follow what the back end says.
-    refreshControl: () => {
-      champion.set(back.champion);
-      versions.set([...back.versions.keys()]);
-    },
+    refreshControl: () => undefined,
   };
 
-  const rows = () => [...el.querySelectorAll('tbody tr td.num.mono')].map((td) => Number(td.textContent?.trim()));
+  const rows = () => [...el.querySelectorAll('tbody tr td.num.mono')].map((td) => Number(td.textContent?.trim().split(/\s+/).at(-1)));
   const button = (selector: string) => el.querySelector<HTMLButtonElement>(selector)!;
   const settle = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 15));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     await fixture.whenStable();
   };
-  const confirm = async () => {
-    button('hermes-confirm-dialog .modal-foot button:last-child').click();
+  const click = async (selector: string) => {
+    button(selector).click();
     await settle();
   };
-  const addRule = async () => {
-    button('button.add-rule').click();
-    await settle();
-    const area = el.querySelector<HTMLTextAreaElement>('textarea.formula-macro')!;
-    area.value = MACRO;
-    area.dispatchEvent(new Event('input'));
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await fixture.whenStable();
-    button('button.save-rule').click();
+  const confirm = () => click('hermes-confirm-dialog .modal-foot button:last-child');
+  const selectAll = async () => {
+    const box = el.querySelector<HTMLInputElement>('input.select-all')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
     await settle();
   };
 
-  async function open(asManager: boolean, before?: () => void) {
-    manager = asManager;
-    back = new FakeRules();
-    promoted = [];
-    champion.set('v004');
-    versions.set(['v004']);
-    before?.();
+  async function open() {
+    saves = [];
+    previews = [];
+    toasts = [];
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService(),
         provideRouter([]),
         { provide: ControlDetailStore, useValue: store },
-        { provide: RuleEditorApi, useValue: back },
-        { provide: RulesImportApi, useValue: {} },
-        { provide: AuthService, useValue: { hasRole: () => manager } },
-        { provide: ToastService, useValue: { success: () => undefined, error: () => undefined } },
+        { provide: ToastService, useValue: { success: (key: string) => toasts.push(key), error: (key: string) => toasts.push(key) } },
+        {
+          provide: RulesImportApi,
+          useValue: {
+            saveRules: (_: string, rules: CategorizationRule[], base: string | null, promote: boolean) => {
+              saves.push([rules, base, promote]);
+              return answer([rules, base, promote]);
+            },
+          },
+        },
         {
           provide: Api,
           useValue: {
-            setChampion: (_: string, version: string) => {
-              promoted.push(version);
-              back.champion = version;
-              return of({ control_id: CONTROL, version, is_champion: true });
+            getCategorizationRules: () => of(stored),
+            listExecutions: () => of([{ run_id: 'run-7', control_date: '2026-11-30', control_version: 'v004' }]),
+            validateCategorizationRules: () => of({ od_columns: ['PCI'], sample_rows: [] }),
+            getCategorizationRuleActivity: (_: string, body: unknown) => {
+              previews.push(body);
+              return throwError(() => new HttpErrorResponse({ status: 404 }));
             },
           },
         },
@@ -165,112 +128,127 @@ describe('RulesTab — the version being worked on', () => {
     await settle();
   }
 
-  it('shows the rules of the champion, with no version being worked on', async () => {
-    await open(false);
-    expect(rows()).toEqual([2, 5]);
-    expect(el.querySelector('.working-version')).toBeNull();
-    expect(back.calls).toEqual([['rules', null]]);
+  beforeEach(() => {
+    localStorage.clear();
+    champion.set('v004');
+    canPromote.set(true);
+    stored = Array.from({ length: 32 }, (_, i) => rule(i + 1));
+    answer = () => of({ control_id: CONTROL, version: 'v005', is_champion: true });
   });
 
-  it('keeps a saved rule on screen: the version created becomes the one worked on', async () => {
-    await open(false);
-    await addRule();
+  it('disabling thirty-two rules, deleting one and saving is ONE call and one version, promoted', async () => {
+    await open();
+    expect(el.querySelector('.draft-bar')).toBeNull();
+    await selectAll();
+    await click('button.batch-disable');
+    await click('button.delete-rule');
+    expect(saves).toEqual([]);
+    expect(el.querySelector('.draft-bar')?.textContent).toContain('CONTROLS.RULES_DRAFT.TITLE');
+    expect(rows()).toHaveLength(31);
 
-    expect(back.calls.slice(1)).toEqual([
-      ['save', 6, null, false],
-      ['rules', 'v005'],
-    ]);
-    expect(rows()).toEqual([2, 5, 6]);
-    expect(el.querySelector('.working-version')).not.toBeNull();
-    expect(el.querySelector('hermes-rule-formula-dialog')).toBeNull();
-    expect(champion()).toBe('v004');
-  });
-
-  it('starts the next change from the version being worked on, not from the champion', async () => {
-    await open(false);
-    await addRule();
-
-    button('tbody tr:first-child button.chip-btn').click();
-    await settle();
-    // A controller is not offered the promotion, and none is sent.
-    expect(el.querySelector('hermes-confirm-dialog .option')).toBeNull();
+    await click('button.save-draft');
     await confirm();
-    expect(back.calls.at(-2)).toEqual(['toggle', [5, 6], 'v005', false]);
-    expect(back.calls.at(-1)).toEqual(['rules', 'v006']);
+    expect(saves).toHaveLength(1);
+    const [rules, base, promote] = saves[0];
+    expect(rules.map((r) => r.rule_id)).toEqual(Array.from({ length: 31 }, (_, i) => i + 2));
+    expect(rules.every((r) => r.enabled === false)).toBe(true);
+    expect([base, promote]).toEqual(['v004', true]);
+    expect(toasts).toEqual(['CONTROLS.RULES.VERSION_CHAMPION']);
+    expect(el.querySelector('.draft-bar')).toBeNull();
+    expect(localStorage.getItem(`hermes.rules-draft.${CONTROL}`)).toBeNull();
+  });
 
-    button('tbody tr:last-child button[title="COMMON.DELETE"]').click();
-    await settle();
+  it('sends an untouched rule back exactly as the server sent it', async () => {
+    await open();
+    await click('button.delete-rule');
+    await click('button.save-draft');
     await confirm();
-    expect(back.calls.at(-2)).toEqual(['remove', 6, 'v006', false]);
-    expect(rows()).toEqual([2, 5]);
-    expect(back.versions.get('v007')!.map((r) => [r.rule_id, r.enabled])).toEqual([
-      [2, false],
-      [5, true],
-    ]);
+    expect(saves[0][0][0]).toBe(stored[1]);
   });
 
-  it('lets a controller go back to the champion but not promote', async () => {
-    await open(false);
-    await addRule();
-    expect(el.querySelector('button.promote-working')).toBeNull();
-
-    button('button.leave-working').click();
-    await settle();
-    expect(el.querySelector('.working-version')).toBeNull();
-    expect(back.calls.at(-1)).toEqual(['rules', null]);
-    expect(rows()).toEqual([2, 5]);
-  });
-
-  it('lets a manager promote the version being worked on, after a confirmation', async () => {
-    await open(true);
-    await addRule();
-    button('button.promote-working').click();
-    await settle();
-    expect(promoted).toEqual([]);
-
+  it('a role that may not promote saves a version that waits, and is told so', async () => {
+    canPromote.set(false);
+    answer = () => of({ control_id: CONTROL, version: 'v005', is_champion: false });
+    await open();
+    await click('button.delete-rule');
+    expect(button('button.save-draft').textContent).toContain('CONTROLS.RULES_DRAFT.SAVE');
+    expect(button('button.save-draft').textContent).not.toContain('SAVE_PROMOTE');
+    await click('button.save-draft');
     await confirm();
-    expect(promoted).toEqual(['v005']);
-    expect(champion()).toBe('v005');
-    expect(el.querySelector('.working-version')).toBeNull();
-    expect(rows()).toEqual([2, 5, 6]);
+    expect(saves[0].slice(1)).toEqual(['v004', false]);
+    expect(toasts).toEqual(['CONTROLS.RULES.VERSION_WAITING']);
   });
 
-  it('lets work be resumed on a version saved earlier and never promoted', async () => {
-    // The page is opened again later: the version saved before is still there, more recent than the champion.
-    await open(false, () => {
-      back.versions.set('v005', [rule(2), rule(5), rule(6)]);
-      versions.set(['v004', 'v005']);
-    });
-    expect(rows()).toEqual([2, 5]);
-    expect(el.querySelector('.working-version')).toBeNull();
-
-    button('button.resume-version').click();
-    await settle();
-    expect(back.calls.at(-1)).toEqual(['rules', 'v005']);
-    expect(rows()).toEqual([2, 5, 6]);
-    expect(el.querySelector('.working-version')).not.toBeNull();
-    expect(el.querySelector('.pending-version')).toBeNull();
-  });
-
-  it('proposes nothing to resume when the champion is the most recent version', async () => {
-    await open(false, () => {
-      back.versions.set('v003', [rule(2)]);
-      versions.set(['v003', 'v004']);
-    });
-    expect(el.querySelector('.pending-version')).toBeNull();
-  });
-
-  it('offers a manager the promotion with each change, unticked', async () => {
-    await open(true);
-    button('tbody tr:first-child button.chip-btn').click();
-    await settle();
-    const option = el.querySelector<HTMLInputElement>('hermes-confirm-dialog .option input')!;
-    expect(option.checked).toBe(false);
-    option.click();
-    await fixture.whenStable();
+  it('asks before saving on a champion that moved, then saves on the champion of the moment', async () => {
+    const refusal = new HttpErrorResponse({ status: 409, error: { detail: { message: 'moved', champion: 'v009' } } });
+    answer = ([, base]) => (base === null ? of({ control_id: CONTROL, version: 'v010', is_champion: true }) : throwError(() => refusal));
+    await open();
+    await click('button.delete-rule');
+    await click('button.save-draft');
     await confirm();
-    expect(back.calls.at(-2)).toEqual(['toggle', [5], null, true]);
-    expect(el.querySelector('.working-version')).toBeNull();
-    expect(champion()).toBe('v005');
+    expect(el.querySelector('hermes-confirm-dialog h2')?.textContent).toContain('CONTROLS.RULES_DRAFT.CONFLICT_TITLE');
+    expect(el.querySelector('.draft-bar')).not.toBeNull();
+    await confirm();
+    expect(saves.map(([, base]) => base)).toEqual(['v004', null]);
+    expect(el.querySelector('.draft-bar')).toBeNull();
+  });
+
+  it('keeps the draft when the save fails, and says why', async () => {
+    answer = () => throwError(() => new HttpErrorResponse({ status: 422, error: { detail: 'Règle 9 : aucune formule ne peut l’écrire.' } }));
+    await open();
+    await click('button.delete-rule');
+    await click('button.save-draft');
+    await confirm();
+    expect(toasts).toEqual(['Règle 9 : aucune formule ne peut l’écrire.']);
+    expect(el.querySelector('.draft-bar')).not.toBeNull();
+    expect(rows()).toHaveLength(31);
+  });
+
+  it('discards the draft and restores deleted rules', async () => {
+    await open();
+    await click('button.delete-rule');
+    expect(rows()).toHaveLength(31);
+    await click('button.restore-removed');
+    expect(rows()).toHaveLength(32);
+    expect(el.querySelector('.draft-bar')).toBeNull();
+
+    await selectAll();
+    await click('button.batch-disable');
+    await click('button.discard-draft');
+    await confirm();
+    expect(el.querySelector('.draft-bar')).toBeNull();
+    expect(el.querySelectorAll('tbody tr.disabled')).toHaveLength(0);
+    expect(saves).toEqual([]);
+  });
+
+  it('finds the draft again after the page was closed, and says when the champion moved meanwhile', async () => {
+    await open();
+    await click('button.delete-rule');
+    TestBed.resetTestingModule();
+
+    champion.set('v006');
+    await open();
+    expect(rows()).toHaveLength(31);
+    expect(el.querySelector('.draft-bar.outdated')?.textContent).toContain('CONTROLS.RULES_DRAFT.OUTDATED');
+    await click('button.save-draft');
+    await confirm();
+    // The base version sent is the one the draft began on: the server decides.
+    expect(saves[0][1]).toBe('v004');
+  });
+
+  it('counts the hits of the draft, on the run chosen', async () => {
+    await open();
+    await click('button.update-hits');
+    expect(previews).toEqual([{}]);
+    await click('button.delete-rule');
+    const select = el.querySelector<HTMLSelectElement>('select.run-select')!;
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'run-7']);
+    select.value = 'run-7';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    await click('button.update-hits');
+    const last = previews.at(-1) as { run_id: string; rules: CategorizationRule[] };
+    expect(last.run_id).toBe('run-7');
+    expect(last.rules).toHaveLength(31);
   });
 });
