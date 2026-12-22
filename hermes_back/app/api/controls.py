@@ -365,9 +365,13 @@ def create_version(
     `v002` pouvait être réécrit après coup, ce numéro ne désignerait plus rien de
     stable.
     """
+    try:
+        known = control_store.list_versions(ctx.controls_root, control_id)
+    except CLIENT_ERRORS as error:  # identifiant invalide : une erreur du client, pas une panne
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     # Un contrôle sans aucune version n'existe pas encore : sa première version est une création, réservée aux
     # administrateurs comme POST /api/controls.
-    if not control_store.list_versions(ctx.controls_root, control_id) and getattr(user, "role", None) != Role.admin:
+    if not known and getattr(user, "role", None) != Role.admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "ADMIN_REQUIRED"})
     _settings_admin_only(ctx, control_id, user, payload.definition.get("reference_tables"))
     if payload.make_champion:
@@ -535,6 +539,13 @@ def toggle_rules(
         document = control_store.read_raw(ctx.controls_root, f"{control_id}@{version}")
     except control_store.ControlNotFoundError as error:
         raise _not_found(error) from error
+
+    # La nouvelle version part de `version`, pas forcément de la champion : les garde-fous de POST /versions
+    # s'appliquent donc aussi ici (paramétrage réservé aux administrateurs, promotion d'autres règles de
+    # catégorisation réservée aux managers et aux administrateurs).
+    _settings_admin_only(ctx, control_id, user, document.get("reference_tables"))
+    if payload.make_champion:
+        _rules_promotion_reserved(ctx, control_id, user, document)
 
     rules = document.get("process_control", {}).get("rules", [])
     enabled_set = set(payload.enabled_rules)
@@ -1132,7 +1143,9 @@ def _record_validation_event(
 
 
 @router.post("/{control_id}/resolve", response_model=ResolveResponse, status_code=status.HTTP_200_OK)
-def resolve_ranges(control_id: str, payload: ResolveRequest, ctx: Context) -> ResolveResponse:
+def resolve_ranges(
+    control_id: str, payload: ResolveRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]
+) -> ResolveResponse:
     """Relance la résolution par agent. **PAYANT** — et CRÉE une nouvelle version.
 
     Ne réécrit jamais le bloc `resolution` d'une version publiée (§6.2) : une
@@ -1157,6 +1170,10 @@ def resolve_ranges(control_id: str, payload: ResolveRequest, ctx: Context) -> Re
 
     confined = confine_sources(dict(payload.sources), ctx.inputs_root)
     document = control_store.read_raw(ctx.controls_root, f"{control_id}@{version.version}")
+    # La version créée devient champion et part de la version demandée, pas forcément de la champion : mêmes
+    # garde-fous que POST /versions, vérifiés avant tout appel payant au modèle.
+    _settings_admin_only(ctx, control_id, user, document.get("reference_tables"))
+    _rules_promotion_reserved(ctx, control_id, user, document)
     run_id = f"resolve-{version.version}-{control_id}"
     resolved: dict[str, dict[str, Any]] = {}
     total = 0.0
@@ -1664,7 +1681,11 @@ def _save_rules(
 
     Une promotion laisse en plus sa propre ligne (`champion_changed`, comme `PUT /champion`) : qui a passé des
     règles en champion se lit toujours au même endroit, que la promotion ait eu lieu ici ou depuis les versions.
+
+    La version de départ n'est pas forcément la champion : le paramétrage qu'elle porte reste réservé aux
+    administrateurs, comme sur POST /versions.
     """
+    _settings_admin_only(ctx, control_id, user, definition.get("reference_tables"))
     created = _save(
         ctx, control_id, definition, make_champion=make_champion, user=user, action=action, description=description, metadata=metadata
     )

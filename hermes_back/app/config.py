@@ -231,6 +231,24 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_dev_mode_is_not_deployed(self) -> "Settings":
+        """Refuse le mode développement quand le front n'est pas local : c'est le signe d'un environnement déployé.
+
+        Un environnement déployé qui fonctionne liste forcément l'origine de son front dans APP_ORIGINS. Dans ce mode,
+        chacun y serait administrateur sans connexion. DEV_MODE_TRUSTED_HOSTS permet de l'assumer explicitement.
+        """
+        if not self.is_dev_mode or self.dev_mode_trusted_host_names:
+            return self
+        remote = [origin for origin in self.cors_origins if not is_loopback_host(urlsplit(origin).hostname)]
+        if remote:
+            raise ValueError(
+                f"IS_DEV_MODE=True avec APP_ORIGINS={', '.join(remote)} : refusé. Un front qui n'est pas local désigne un "
+                "environnement déployé, où ce mode rendrait chacun administrateur sans connexion. Passez IS_DEV_MODE à "
+                "False, ou déclarez DEV_MODE_TRUSTED_HOSTS pour assumer ce choix."
+            )
+        return self
+
+    @model_validator(mode="after")
     def _validate_dev_mode_trusted_clients(self) -> "Settings":
         """Une liste illisible, ou qui couvre toutes les adresses, arrête le démarrage plutôt que d'ouvrir l'API."""
         parse_trusted_clients(self.dev_mode_trusted_clients)

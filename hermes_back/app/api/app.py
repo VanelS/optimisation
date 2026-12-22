@@ -139,6 +139,7 @@ from app.core import tracking
 from app.core.database import checkpoint as legacy_checkpoint
 from app.core.database import init_db, initialize_raw_db
 from app.core.errors import ConflictError, HermesError, NotFoundError
+from app.core.utils_io import InvalidIdentifierError, PathOutsideScopeError
 from app.infrastructure.activity_logger import init_logs_table
 
 # ---------------------------------------------------------------------------
@@ -351,6 +352,12 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
     @application.exception_handler(ConflictError)
     async def _conflict_handler(request, exc: ConflictError) -> JSONResponse:
         return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
+
+    @application.exception_handler(InvalidIdentifierError)
+    @application.exception_handler(PathOutsideScopeError)
+    async def _refused_identifier_handler(request, exc: ValueError) -> JSONResponse:
+        """Un identifiant ou un chemin que le magasin refuse est une erreur du client, pas une panne du serveur."""
+        return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content={"detail": str(exc)})
 
     @application.exception_handler(HermesError)
     async def _hermes_error_handler(request, exc: HermesError) -> JSONResponse:

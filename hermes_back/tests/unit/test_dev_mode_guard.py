@@ -210,6 +210,15 @@ def test_a_host_declared_as_trusted_is_served_through_its_relay():
     assert TestClient(app, base_url="http://hermes-dev.apps.example", client=("203.0.113.9", 4242)).get("/api/health").status_code == 403
 
 
+@pytest.mark.parametrize(
+    "url", ["http://x.hermes-dev.apps.example", "http://hermes-dev.apps.example.attacker.example", "http://apps.example"]
+)
+def test_only_the_exact_trusted_host_is_served_not_a_name_that_ends_or_starts_like_it(url):
+    app = _app(trusted_hosts=("hermes-dev.apps.example",))
+
+    assert TestClient(app, base_url=url, client=LOOPBACK).get("/api/health").status_code == 403
+
+
 def test_the_in_memory_test_client_is_served_whatever_its_host():
     assert TestClient(_app(), base_url="http://testserver").get("/api/health").status_code == 200
 

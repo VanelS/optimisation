@@ -48,13 +48,18 @@ def session_cookie_options() -> dict[str, Any]:
     return {**_shared_options(), "domain": settings.session_cookie_domain or None}
 
 
+def _same_domain(one: str, other: str) -> bool:
+    """Un navigateur ignore le point initial et la casse du domaine d'un cookie : `.A.fr` et `a.fr` sont le même."""
+    return one.strip().lstrip(".").lower() == other.strip().lstrip(".").lower()
+
+
 def _retire_parent_domain_cookie(response: Response) -> None:
     """Efface le cookie de session qu'une version précédente a pu laisser sur le domaine parent.
 
     Sans cela, un navigateur garderait jusqu'à son expiration une session lisible par les autres applications du
     domaine, et encore valide après une déconnexion.
     """
-    if is_local() or settings.session_cookie_domain == LEGACY_PARENT_DOMAIN:
+    if is_local() or _same_domain(settings.session_cookie_domain, LEGACY_PARENT_DOMAIN):
         return
     response.delete_cookie(
         key=settings.session_cookie_name,

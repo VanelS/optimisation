@@ -250,3 +250,119 @@ def test_a_controller_still_adds_a_version_to_an_existing_control(app, client, c
 
     assert answer.status_code == 201
     assert control_store.list_versions(ctx.controls_root, "existing_control") == ["v001", "v002"]
+
+
+@pytest.mark.parametrize("role", [Role.controller, Role.manager, Role.admin])
+def test_an_invalid_control_identifier_is_a_client_error_not_a_crash(app, client, role):
+    app.state.user = _user(role)
+
+    answer = client.post("/api/controls/NOT_A_VALID_ID/versions", json={"definition": _valid_definition(), "make_champion": True})
+
+    assert answer.status_code == 422
+
+
+# --- enabling or disabling rules is not a way round the reserved promotion ----------------------------------------------
+
+
+@pytest.fixture
+def other_rules_in_v002(ctx):
+    """A control whose champion is v001, and a v002, not promoted, with other categorization rules."""
+    from app.core import control_store
+    from app.services import categorization_rule_editor as editor
+    from tests.unit.test_categorization_rules_import import FEES, FUNDING, _definition
+
+    control = "manual_entries_categorization"
+    control_store.save_version(ctx.controls_root, control, _definition([editor.compile_rule(*FEES, rule_id=1)["rule"]]), make_champion=True)
+    control_store.save_version(
+        ctx.controls_root, control, _definition([editor.compile_rule(*FUNDING, rule_id=1)["rule"]]), make_champion=False
+    )
+    assert control_store.champion_version(ctx.controls_root, control) == "v001"
+    return control
+
+
+def _toggle(client, control: str, version: str, *, make_champion: bool):
+    return client.post(
+        f"/api/controls/{control}/versions/{version}/toggle-rules", json={"enabled_rules": [], "make_champion": make_champion}
+    )
+
+
+def test_a_controller_cannot_promote_other_categorization_rules_by_toggling_rules(app, client, ctx, other_rules_in_v002):
+    from app.core import control_store
+
+    app.state.user = _user(Role.controller)
+
+    answer = _toggle(client, other_rules_in_v002, "v002", make_champion=True)
+
+    assert answer.status_code == 403
+    assert control_store.champion_version(ctx.controls_root, other_rules_in_v002) == "v001"
+    assert control_store.list_versions(ctx.controls_root, other_rules_in_v002) == ["v001", "v002"]
+
+
+def test_a_controller_still_toggles_rules_without_promoting_and_promotes_the_rules_of_the_champion(app, client, ctx, other_rules_in_v002):
+    from app.core import control_store
+
+    app.state.user = _user(Role.controller)
+
+    kept_aside = _toggle(client, other_rules_in_v002, "v002", make_champion=False)
+    same_rules = _toggle(client, other_rules_in_v002, "v001", make_champion=True)
+
+    assert (kept_aside.status_code, kept_aside.json()["is_champion"]) == (201, False)
+    assert (same_rules.status_code, same_rules.json()["is_champion"]) == (201, True)
+    assert control_store.champion_version(ctx.controls_root, other_rules_in_v002) == "v004"
+
+
+@pytest.mark.parametrize("role", [Role.manager, Role.admin])
+def test_a_manager_or_an_administrator_promotes_other_rules_by_toggling_rules(app, client, ctx, other_rules_in_v002, role):
+    from app.core import control_store
+
+    app.state.user = _user(role)
+
+    answer = _toggle(client, other_rules_in_v002, "v002", make_champion=True)
+
+    assert (answer.status_code, answer.json()["is_champion"]) == (201, True)
+    assert control_store.champion_version(ctx.controls_root, other_rules_in_v002) == "v003"
+
+
+# --- resolving ranges creates a champion version from any version: same guards -----------------------------------------
+
+
+@pytest.fixture
+def resolution(ctx, monkeypatch):
+    """The paid, model-driven resolution replaced by a recorder: the route around it is the real one."""
+    from app.main_pipeline_control.step1_data_ingestion import resolution as module
+
+    calls: list[str] = []
+
+    def resolve_source(_path, name, *_args, **_options):
+        calls.append(name)
+        raise module.ResolutionFailedError("stopped by the test once the guards are passed")
+
+    monkeypatch.setattr(module, "resolve_source", resolve_source)
+    (ctx.inputs_root / "synthese.csv").write_text("a;b\n1;2\n", encoding="utf-8")
+    return calls
+
+
+def _resolve(client, control: str, version: str):
+    return client.post(f"/api/controls/{control}/resolve", json={"sources": {"synthese_od": "synthese.csv"}, "version": version})
+
+
+def test_a_controller_cannot_promote_other_categorization_rules_by_resolving_ranges(app, client, ctx, other_rules_in_v002, resolution):
+    from app.core import control_store
+
+    app.state.user = _user(Role.controller)
+
+    answer = _resolve(client, other_rules_in_v002, "v002")
+
+    assert answer.status_code == 403
+    assert resolution == [], "refused before any paid call to the model"
+    assert control_store.list_versions(ctx.controls_root, other_rules_in_v002) == ["v001", "v002"]
+
+
+@pytest.mark.parametrize(("role", "version"), [(Role.controller, "v001"), (Role.manager, "v002"), (Role.admin, "v002")])
+def test_resolving_ranges_stays_open_where_promoting_is_allowed(app, client, other_rules_in_v002, resolution, role, version):
+    app.state.user = _user(role)
+
+    answer = _resolve(client, other_rules_in_v002, version)
+
+    assert answer.status_code == 422, "the guards are passed: the route reaches the resolution, which the test stops"
+    assert resolution == ["synthese_od"]

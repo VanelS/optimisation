@@ -72,7 +72,7 @@ if not settings.is_dev_mode:
     auth.oauth = SimpleNamespace(MyCompany=SimpleNamespace(authorize_access_token=exchanged))
     app.dependency_overrides[get_auth_service] = lambda: SimpleNamespace(parse_and_validate_id_token=lambda _token: claims)
 
-with TestClient(app, base_url=BASE, follow_redirects=False) as local:
+with TestClient(app, base_url=BASE, follow_redirects=False, raise_server_exceptions=False) as local:
     remote = TestClient(app, base_url=BASE, follow_redirects=False, client=("203.0.113.9", 4242))
     trusted = TestClient(app, base_url=BASE, follow_redirects=False, client=("198.51.100.7", 4242))
 
@@ -99,6 +99,12 @@ with TestClient(app, base_url=BASE, follow_redirects=False) as local:
     }
 
     if settings.is_dev_mode:
+        invalid = "/api/controls/NOT_A_VALID_ID"
+        out["invalid_identifier"] = {
+            "rules": answer(local.get(f"{invalid}/categorization-rules")),
+            "tables": answer(local.get(f"{invalid}/reference-tables")),
+            "planning": answer(local.put(f"{invalid}/planning", json={"risk_level": "low"}, headers={"Origin": FRONT})),
+        }
         out["sign_in"] = answer(local.get("/api/login"))
     else:
         out["sign_in"] = answer(local.get("/api/openid"))
@@ -315,6 +321,13 @@ def test_development_keeps_the_detail_of_the_tracking_warnings(development):
 def test_deployed_there_is_no_such_restriction_on_hosts_or_relays(deployed):
     """Outside development mode the application is behind its route: every request is relayed, under its public name."""
     assert deployed["loopback"] == {"local_name": 200, "relayed": 200, "another_name": 401, "trusted_name_relayed": 200}
+
+
+def test_an_invalid_identifier_is_answered_as_a_client_error_on_every_route(development):
+    """These routes used to crash (500, without the security headers) on an identifier the store refuses."""
+    statuses = {name: answer["status"] for name, answer in development["invalid_identifier"].items()}
+
+    assert statuses == {"rules": 422, "tables": 422, "planning": 422}
 
 
 def test_development_sign_in_sets_plain_local_cookies(development):
