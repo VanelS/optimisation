@@ -365,9 +365,13 @@ def create_version(
     `v002` pouvait être réécrit après coup, ce numéro ne désignerait plus rien de
     stable.
     """
+    try:
+        known = control_store.list_versions(ctx.controls_root, control_id)
+    except CLIENT_ERRORS as error:  # identifiant invalide : une erreur du client, pas une panne
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     # Un contrôle sans aucune version n'existe pas encore : sa première version est une création, réservée aux
     # administrateurs comme POST /api/controls.
-    if not control_store.list_versions(ctx.controls_root, control_id) and getattr(user, "role", None) != Role.admin:
+    if not known and getattr(user, "role", None) != Role.admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "ADMIN_REQUIRED"})
     _settings_admin_only(ctx, control_id, user, payload.definition.get("reference_tables"))
     if payload.make_champion:
@@ -535,6 +539,13 @@ def toggle_rules(
         document = control_store.read_raw(ctx.controls_root, f"{control_id}@{version}")
     except control_store.ControlNotFoundError as error:
         raise _not_found(error) from error
+
+    # La nouvelle version part de `version`, pas forcément de la champion : les garde-fous de POST /versions
+    # s'appliquent donc aussi ici (paramétrage réservé aux administrateurs, promotion d'autres règles de
+    # catégorisation réservée aux managers et aux administrateurs).
+    _settings_admin_only(ctx, control_id, user, document.get("reference_tables"))
+    if payload.make_champion:
+        _rules_promotion_reserved(ctx, control_id, user, document)
 
     rules = document.get("process_control", {}).get("rules", [])
     enabled_set = set(payload.enabled_rules)

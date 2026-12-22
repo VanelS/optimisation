@@ -126,17 +126,31 @@ def test_with_another_configured_domain_the_cookie_of_the_parent_domain_is_retir
         assert (legacy["domain"], legacy["value"], legacy["max-age"]) == (LEGACY_PARENT_DOMAIN, "", "0")
 
 
-def test_with_the_parent_domain_configured_on_purpose_there_is_only_that_cookie(deployment):
-    """The operator chose the former scope: nothing to retire, the cookie is the same one."""
-    deployment(domain=LEGACY_PARENT_DOMAIN)
+@pytest.mark.parametrize(
+    "written",
+    [
+        LEGACY_PARENT_DOMAIN,
+        LEGACY_PARENT_DOMAIN.lstrip("."),
+        LEGACY_PARENT_DOMAIN.lower(),
+        LEGACY_PARENT_DOMAIN.upper().lstrip("."),
+        f" {LEGACY_PARENT_DOMAIN} ",
+    ],
+)
+def test_with_the_parent_domain_configured_on_purpose_there_is_only_that_cookie(deployment, written):
+    """The operator chose the former scope: nothing to retire, the cookie is the same one.
+
+    A browser ignores the leading dot and the case of a cookie domain: retiring "the other" cookie would delete the
+    session that has just been set (seen in Chrome by the independent review).
+    """
+    deployment(domain=written)
     signed_in, signed_out = Response(), Response()
 
     session_cookies.set_session_cookie(signed_in, "opaque-token")
     session_cookies.clear_session_cookie(signed_out)
 
-    assert [_attributes(cookie)["domain"] for cookie in _cookies(signed_in)] == [LEGACY_PARENT_DOMAIN]
-    assert [_attributes(cookie)["domain"] for cookie in _cookies(signed_out)] == [LEGACY_PARENT_DOMAIN]
+    assert len(_cookies(signed_in)) == len(_cookies(signed_out)) == 1
     assert _attributes(_cookies(signed_in)[0])["value"] == "opaque-token"
+    assert _attributes(_cookies(signed_out)[0])["max-age"] == "0"
 
 
 @pytest.mark.parametrize(

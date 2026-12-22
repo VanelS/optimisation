@@ -168,3 +168,27 @@ def test_development_mode_may_use_the_debug_pages():
 def test_only_the_exact_listed_host_is_accepted_not_a_name_that_ends_or_starts_like_it(host):
     with pytest.raises(ValidationError, match="OPENAI_ALLOWED_HOSTS"):
         _deployed(use_openai_compatible="true", openai_base_url=f"https://{host}/v1", openai_allowed_hosts="llm.intranet.example")
+
+
+@pytest.mark.parametrize(
+    "origins", ["https://hermes-front.intranet.example", "http://localhost:4200,https://hermes-front.intranet.example"]
+)
+def test_development_mode_with_a_front_that_is_not_local_stops_the_start(origins):
+    """A front served elsewhere is the sign of a deployed environment: there, development mode makes everyone an administrator."""
+    with pytest.raises(ValidationError, match="APP_ORIGINS"):
+        _development(app_origins=origins)
+
+
+@pytest.mark.parametrize("origins", ["http://localhost:4200", "http://127.0.0.1:4200, http://[::1]:4200", ""])
+def test_development_mode_starts_with_a_local_front(origins):
+    assert _development(app_origins=origins).is_dev_mode is True
+
+
+def test_development_mode_behind_a_declared_host_is_an_assumed_choice():
+    settings = _development(app_origins="https://hermes-dev.apps.example", dev_mode_trusted_hosts="hermes-dev.apps.example")
+
+    assert settings.dev_mode_trusted_host_names == ("hermes-dev.apps.example",)
+
+
+def test_outside_development_mode_the_front_is_of_course_not_local():
+    assert _deployed(app_origins="https://hermes-front.intranet.example").is_dev_mode is False
