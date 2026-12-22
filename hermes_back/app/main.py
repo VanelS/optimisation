@@ -219,7 +219,8 @@ def command_serve(args: argparse.Namespace) -> int:
     # Remontés en tête, `run` et `show` cesseraient de marcher sans elles.
     import uvicorn
 
-    if args.host not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}:
+    # 0.0.0.0 n'est pas la boucle locale : c'est l'écoute sur toutes les interfaces, réseau compris.
+    if args.host not in {"127.0.0.1", "localhost", "::1"}:
         if config.settings.is_dev_mode:
             logger.error(
                 "REFUS : IS_DEV_MODE=True avec écoute sur %s. Le mode développement court-circuite l'authentification.",

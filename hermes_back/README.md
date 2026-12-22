@@ -137,8 +137,9 @@ notepad .env
 # Port personnalisé
 .\start.ps1 -Port 8080
 
-# Accessible sur le réseau
-.\start.ps1 -HostAddr 0.0.0.0
+# Accessible sur le réseau : mode production, avec le SSO configuré.
+# En mode développement, seuls les clients locaux sont servis, où que le serveur écoute.
+.\start.ps1 -Prod -HostAddr 0.0.0.0
 ```
 
 Une fois démarré :
