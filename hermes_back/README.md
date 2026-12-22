@@ -1,6 +1,8 @@
 # Hermès Back — Fin'sAIght
 
-API de contrôle financier **UC-012** : détection d'anomalies de paramétrage de sections entre les référentiels **Matisse/PROD**, **Book Manager** et **FDI**.
+API de **contrôle de données financières** HERMES : exécution de contrôles versionnés sur des fichiers sources, revue des anomalies ligne à ligne et suivi du calendrier des contrôles.
+
+La référence technique à jour est [`BACKEND.md`](BACKEND.md).
 
 ---
 
@@ -21,54 +23,38 @@ API de contrôle financier **UC-012** : détection d'anomalies de paramétrage d
 
 ## Présentation
 
-Hermès Back expose une API REST permettant de :
+Un *contrôle* est une définition JSON versionnée (`data/controls/<control_id>/vNNN.json`). Hermès Back expose une API REST permettant de :
 
-1. **Ingérer** les fichiers sources d'une période comptable (PROD/Matisse, Book Manager, FDI)
-2. **Appliquer** un moteur de règles métier pour détecter les anomalies de paramétrage de sections
-3. **Exporter** un fichier `SUN_Template.xlsx` prêt à l'envoi
-4. **Auditer** chaque run avec un journal JSON horodaté
+1. **Ingérer** les fichiers sources d'un contrôle (Excel, CSV, `.dset` EasyMorph)
+2. **Transformer** ces sources (fonction Python enregistrée, requête SQL exécutée dans DuckDB, ou simple recopie)
+3. **Juger** chaque ligne par des règles (`ok` / `ko` / `pending`)
+4. **Restituer** le résultat (classeur Excel, rapport PDF ou DOCX) et suivre la revue des anomalies
 
-### Règles métier implémentées
-
-| Code | Description |
-|---|---|
-| `STRUCT-001` | Structure de base — présence des colonnes obligatoires |
-| `STRUCT-002` | Cohérence des clés entre PROD et Book Manager |
-| `STRUCT-003` | Intégrité référentielle FDI |
-| `SEC-C02-001` | Anomalie de paramétrage Section C02 — règle 1 |
-| `SEC-C02-002` | Anomalie de paramétrage Section C02 — règle 2 |
-| `SEC-C02-003` | Anomalie de paramétrage Section C02 — règle 3 |
-| `SEC-C03-001` | Anomalie de paramétrage Section C03 — règle 1 |
+Trois contrôles sont livrés : `manual_entries_categorization`, `od_data_generation` et `section_setting`.
 
 ---
 
 ## Architecture
 
-L'application suit une architecture **hexagonale (Ports & Adapters)** stricte :
+Les routes FastAPI (`app/api/`) confient chaque exécution à un pipeline en quatre étapes (`app/main_pipeline_control/`) :
 
 ```
 HTTP Request
      │
      ▼
-┌─────────────┐
-│   Routers   │  ← Traduction HTTP ↔ domaine (SRP)
-└──────┬──────┘
-       │
-       ▼
-┌─────────────────┐
-│   Application   │  ← Orchestration des cas d'usage (Ctrl012Service)
-└────────┬────────┘
-         │
-         ▼
-┌──────────────┐
-│    Domain    │  ← Règles métier pures, modèles, ports (interfaces)
-└──────┬───────┘
-       │
-       ▼
-┌──────────────────┐
-│  Infrastructure  │  ← Loaders Excel, RuleEngine, SunExporter, AuditLogger
-└──────────────────┘
+┌──────────────────────────┐
+│  app/api                 │  ← Routes FastAPI, authentification SSO, droits
+└────────────┬─────────────┘
+             ▼
+┌──────────────────────────┐
+│  orchestrator            │  ← ExecutionRunner : lance et suit les exécutions
+└────────────┬─────────────┘
+             ▼
+  step1_data_ingestion  →  step2_data_transformation  →  step3_process_control  →  step4_action
+  (lecture des sources)    (Python ou SQL DuckDB)        (règles ok / ko)          (classeurs, rapports)
 ```
+
+Le détail (cycle de vie, modèle de données, sécurité) est dans [`BACKEND.md`](BACKEND.md).
 
 ---
 
@@ -131,7 +117,7 @@ notepad .env
 # Mode développement (reload automatique)
 .\start.ps1
 
-# Mode production (2 workers, sans reload)
+# Mode production (4 workers, sans reload)
 .\start.ps1 -Prod
 
 # Port personnalisé
@@ -145,7 +131,7 @@ Une fois démarré :
 
 | URL | Description |
 |---|---|
-| `http://127.0.0.1:8000/` | Health check |
+| `http://127.0.0.1:8000/api/health` | Health check |
 | `http://127.0.0.1:8000/docs` | Documentation Swagger UI |
 | `http://127.0.0.1:8000/redoc` | Documentation Redoc |
 
@@ -153,30 +139,18 @@ Une fois démarré :
 
 ## API Endpoints
 
-### Contrôle UC-012 — `/api/ctrl012`
+La liste complète des routes, avec leurs droits, est dans [`BACKEND.md`](BACKEND.md) (section 5) et dans la documentation Swagger du serveur.
 
-| Méthode | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/ctrl012/periods` | Liste les périodes disponibles dans `DATA_BASE_PATH` |
-| `POST` | `/api/ctrl012/run` | Lance un contrôle sur une période |
-| `GET` | `/api/ctrl012/runs` | Liste tous les runs (journal d'audit) |
-| `GET` | `/api/ctrl012/runs/{run_id}` | Détail d'un run |
-| `GET` | `/api/ctrl012/download/{run_id}/sun` | Télécharge le `SUN_Template.xlsx` |
-
-#### Exemple — Lancer un contrôle
-
-```bash
-curl -X POST http://localhost:8000/api/ctrl012/run
-  -H "Content-Type: application/json"
-  -d '{"period": "30-06-2025", "comment": "Contrôle mensuel"}'
-```
-
-### OAuth — `/api`
-
-| Méthode | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/login` | Redirige vers le SSO GAAP (ou bypass en `IS_DEV_MODE`) |
-| `GET` | `/api/openid` | Callback OAuth — échange le code contre un token |
+| Préfixe | Rôle |
+|---|---|
+| `/api/login`, `/api/openid`, `/api/me`, `/api/logout`, `/api/session` | Connexion SSO et session |
+| `/api/controls` | Contrôles, versions, règles, lancement d'une exécution |
+| `/api/executions` | Résultats d'une exécution, exports, revue des lignes |
+| `/api/inputs`, `/api/templates` | Fichiers sources et modèles de rapport |
+| `/api/dashboard`, `/api/schedules`, `/api/closing` | Tableau de bord, calendrier, clôture |
+| `/api/ai`, `/api/assistant` | Chat sur les résultats et assistant |
+| `/api/admin` | Console d'administration |
+| `/api/logs` | Journal d'activité (clé d'API) |
 
 ---
 
@@ -190,17 +164,12 @@ pytest
 pytest -v
 
 # Un fichier spécifique
-pytest tests/test_rules.py -v
+pytest tests/unit/test_categorization_rules_export.py -v
 ```
 
 ### Structure des tests
 
-| Fichier | Scope |
-|---|---|
-| `test_rules.py` | Tests unitaires des 7 règles métier |
-| `test_anomalies.py` | Tests unitaires du service d'anomalies |
-| `test_ingestion.py` | Tests unitaires des loaders (Excel mock) |
-| `test_ctrl012_integration.py` | Tests d'intégration du service UC-012 |
+Les tests sont dans `tests/unit/`, un fichier par module ou par comportement. Le `conftest.py` racine positionne `IS_DEV_MODE=true` avant tout import de l'application.
 
 ---
 
@@ -258,35 +227,24 @@ Les hooks versionnés dans `.githooks/` (activés par `python scripts/install_ho
 ```
 hermes_back/
 ├── app/
-│   ├── main.py                  # Point d'entrée FastAPI & Composition Root
-│   ├── config.py                # Chemins et constantes globales
-│   ├── application/
-│   │   └── ctrl012_service.py   # Orchestration UC-012
-│   ├── domain/
-│   │   ├── models.py            # Modèles métier (dataclasses)
-│   │   ├── ports.py             # Interfaces (ABCs) — DIP
-│   │   ├── errors.py            # Exceptions métier
-│   │   └── rules/               # Une règle = un fichier (OCP)
-│   ├── infrastructure/
-│   │   ├── loaders/             # Lecteurs Excel (PROD, BM, FDI)
-│   │   ├── validation/          # Validation fichiers & schémas
-│   │   ├── rule_engine.py       # Moteur d'exécution des règles
-│   │   ├── sun_exporter.py      # Export SUN_Template.xlsx
-│   │   └── audit_logger.py      # Journal JSON des runs
-│   ├── routers/
-│   │   ├── ctrl012.py           # Routes UC-012
-│   │   └── oauth.py             # Routes SSO
-│   ├── models/
-│   │   ├── requests.py          # Schémas Pydantic — entrées
-│   │   └── responses.py         # Schémas Pydantic — sorties
-│   └── services/                # Auth, sécurité, OAuth client
+│   ├── main.py                  # CLI : run, show, serve
+│   ├── config.py                # Seul module qui lit l'environnement
+│   ├── api/                     # Routes FastAPI ; app.py monte l'application
+│   ├── core/                    # Base de données, migrations, dépôt des contrôles, suivi
+│   ├── domain/                  # Logique pure : calendrier, audit, catégorisation
+│   ├── infrastructure/          # Journal d'activité
+│   ├── jobs/                    # Génération quotidienne des occurrences
+│   ├── main_pipeline_control/   # Pipeline : ingestion, transformation, règles, action
+│   ├── models/                  # Modèles SQLAlchemy
+│   ├── prompts/                 # Prompts versionnés
+│   ├── schemas/                 # Schémas Pydantic
+│   ├── services/                # Services métier (ai/, auth/, stores/, readers/…)
+│   └── utils/
 ├── tests/                       # Suite de tests pytest
-├── audit_logs/                  # Journaux JSON générés à l'exécution
-├── tmp_exports/                 # Fichiers SUN_Template.xlsx générés
+├── scripts/                     # Gate validate.py, outils de maintenance et de ML
+├── tools/                       # Extraction de connaissances et de règles
 ├── start.ps1                    # Script de lancement (Windows)
 ├── .env.example                 # Template des variables d'environnement
-├── .pre-commit-config.yaml      # Configuration des hooks pre-commit
 ├── pyproject.toml               # Config ruff + pytest
-├── requirements.txt             # Dépendances Python
-└── Dockerfile                   # Image de déploiement OpenShift
+└── requirements.txt             # Dépendances Python
 ```

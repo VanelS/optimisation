@@ -46,8 +46,6 @@ Three controls ship in `data/controls/` (read from the JSON files):
 | `od_data_generation` | v002 | python `od_data_generation.build@v1` |
 | `section_setting` | v013 | python `section_setting.build_analysis@v1` |
 
-> The root `README.md` still describes an older "UC-012" hexagonal architecture (`/api/ctrl012/...`, `app/application/`, `app/routers/`). Those folders and routes do **not** exist in the current code (see [section 15](#15-known-limitations-and-technical-debt)). This document follows the code.
-
 ### 1.2 Role in the overall system
 
 ```mermaid
@@ -205,7 +203,7 @@ hermes_back/
 │   │   ├── langchain_MyCompany.py        # GenAI gateway chat model and embeddings
 │   │   ├── llm.py, llm_cache.py, budget.py, prompts.py, tracking.py (MLflow), progress.py ...
 │   ├── domain/                      # Pure logic: scheduling/, audit_*, categorization_*
-│   ├── infrastructure/              # activity_logger, activity_decorator, rule_engine*, sun_exporter*
+│   ├── infrastructure/              # activity_logger, activity_decorator
 │   ├── jobs/daily_occurrences.py    # Occurrence generation job (run at startup)
 │   ├── main_pipeline_control/       # LangGraph pipeline
 │   │   ├── graph/                   # builder, execute, nodes, state
@@ -213,7 +211,7 @@ hermes_back/
 │   │   ├── orchestrator/runner.py   # ExecutionRunner (thread pool)
 │   │   ├── step1_data_ingestion/ ... step4_action/
 │   │   └── multisheet.py
-│   ├── models/                      # SQLAlchemy models and legacy DTOs
+│   ├── models/                      # SQLAlchemy models
 │   ├── prompts/                     # Versioned LLM prompts (system.txt / user.txt)
 │   ├── schemas/                     # Pydantic schemas (ai, assistant, dashboard, datasets, session ...)
 │   ├── services/                    # Business services (audit_*, categorization_*, ai/, auth/, stores/, readers/)
@@ -226,8 +224,6 @@ hermes_back/
 ├── Dockerfile, Jenkinsfile, start.ps1
 └── pyproject.toml, pytest.ini, requirements*.txt, conftest.py
 ```
-
-`*` `rule_engine.py` and `sun_exporter.py` import `app.domain.models`, `app.domain.ports` and `app.domain.rules`, none of which exist (see section 15).
 
 Runtime directories (created on demand, gitignored): `data/db/`, `data/inputs/`, `data/templates/`, `untracked/`, `tmp_exports/`.
 
@@ -751,8 +747,6 @@ SQLAlchemy sessions are synchronous: routes that use `get_db` must be `def`, not
 | `dataset_descriptors` | `app/models/dataset_descriptor.py` | `id` PK, `name` UNIQUE (indexed), `source` (`excel`/`db`), `filename_pattern`, `sheet_name`, `cell_range`, `sql`, `cols` JSON, `mapping` JSON, `created_at`, `updated_at` |
 | `generated_sql_queries` | `app/models/generated_sql.py` | `id` PK, `sql_ref` (indexed), `control_id` (indexed), `sql_query`, `business_spec`, `generated_by`, `is_stub`, `generated_at` |
 
-`app/models/requests.py` and `responses.py` are legacy Pydantic DTOs without persistence.
-
 ### 6.3 Activity log DB (`activity_logs.db`)
 
 Table `logs`: `id` PK AUTOINCREMENT, `email`, `full_name`, `action`, `action_start_time`, `action_end_time`, `version`, `description` (JSON string); indexes `idx_logs_email`, `idx_logs_action`, `idx_logs_start_time` (`app/infrastructure/activity_logger.py`). Personal fields are base64-encoded when read (`get_logs`).
@@ -850,7 +844,7 @@ The inspected `data/db/hermes.db` had versions 1-47 applied; v48 to v50 exist in
 | `untracked/execution_captures/...` | Frozen inputs and manifest for categorization runs | `execution_manifest.py` |
 | `untracked/fake_db/<control_id>/<run_id>.json` | Simulated send receipts | `step4_action/write_data/sinks.py` |
 | `untracked/mlflow/` | MLflow SQLite store and artifacts | `config.py` |
-| `tmp_exports/` | SUN export workbook (legacy exporter) | `infrastructure/sun_exporter.py` |
+| `tmp_exports/` | Formerly the SUN export workbook; no code writes there any more (`tmp_exports_path` remains in `app/config.py`) | none |
 | LLM cache | One JSON per key, root supplied by the caller | `app/core/llm_cache.py` |
 
 Neither `untracked/` nor `tmp_exports/` existed in the inspected checkout; their layout comes from the code.
@@ -962,8 +956,6 @@ SQL registry (`transform/sql_registry.py`, `sql/<name>/vNNN.sql` + `CHAMPION`): 
 | `legacy/mock_sources.py` | Seeded demo data behind `/api/workbook`, `/api/database`, etc. |
 | `stores/` | Persistence of ORM entities (`workbook_store`, `database_store`, `dataset_descriptors`, `sql_query_store`, `chat_history_store`) and raw-SQL stores (`assistant_operation_store`, `assistant_turn_store`) |
 
-Compatibility shims: `services/sqlite_reader.py`, `services/rule_suggestion_service.py` and `services/sql_gen_service.py` re-export the modules in `services/readers/` and `services/ai/`.
-
 **AI services** (`app/services/ai/`):
 
 | Module | Purpose |
@@ -1016,7 +1008,6 @@ Prompt families (`app/prompts/`, CHAMPION read from marker files): `categorize_a
 
 - `infrastructure/activity_decorator.py`: `@log_action(action, ...)` writes an `Ongoing` log entry, then closes it with `Success` or `Failed` (the error is re-raised).
 - `infrastructure/activity_logger.py`: `LogAction` enum (21 actions) and `LogService` (see sections 6.3 and 12).
-- `infrastructure/rule_engine.py`, `infrastructure/sun_exporter.py`: legacy UC-012 code that imports non-existent modules (section 15).
 - `dashboard/status.py`: pure `compute_status(...)`; no importer found.
 
 ---
@@ -1236,7 +1227,6 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 | **MLflow** | Run, params, metrics, artifacts and traces of executions | `core/tracking.py`, `core/cost_tracking.py`, `graph/execute.py`, `graph/nodes.py`, `orchestrator/runner.py` | `MLFLOW_*` | none in code; default store is local SQLite; `/api/health` reports its state |
 | **EasyMorph** | No runtime integration: `.dset` files are parsed and the logic is reproduced in Python | `step1_data_ingestion/easymorph.py`, `transform/easymorph_expression.py`, `categorization_mapping_compiler.py` | none | file parsing only |
 | **Result sending** | Downstream send of control results | `step4_action/write_data/sinks.py` | `action.send`, `action.send_target` | **Simulated** (`FakeResultSink`, receipt `simulated: true`, written under `untracked/fake_db/`); no real target |
-| **SUN export** | Anomaly workbook | `infrastructure/sun_exporter.py` | `tmp_exports_path` | Local file only; not wired (no importer; depends on a missing module) |
 | **SharePoint** | Declared in settings | `app/config.py` only | `SHAREPOINT_*` | **Not used in code** |
 | E-mail, notifications, Teams/webhooks | | | | **Not found in the code** |
 | Cloud SDKs (AWS, Azure), message brokers, object storage | | | | **Not found in the code** |
@@ -1453,9 +1443,8 @@ Items are grouped by theme; each was observed in the code that was read, except 
 | Issue | Evidence |
 |---|---|
 | **Resolved (commit `1768f50`).** `app/core/llm.py` imported `MyCompanyChatModel` from `app.core.langchain_MyCompany`, which did not exist because the module was still named `langchain_bpce.py`. The module is now `langchain_MyCompany.py`, the import is fixed, and `app.core.llm` imports cleanly, so `build_chat_model` (used by categorization arbitration, rule suggestion, error reformulation, mapping assistance and range resolution) loads. An earlier note that `tests/unit/test_mapping_transport.py` shared the broken import was dropped: that file is not in this repository | `app/core/llm.py:6`, `app/core/langchain_MyCompany.py` |
-| `rule_engine.py` and `sun_exporter.py` import `app.domain.models`, `app.domain.ports` and `app.domain.rules`, which do not exist. `sun_exporter` has no importer; `rule_engine` is only imported by a legacy test excluded from collection | `app/infrastructure/` |
 | **Front/back path mismatch**: the front calls `POST /api/controles`, the back end serves `POST /api/controls` | section 11.3 |
-| `README.md` and `python_files.md` describe the former UC-012 hexagonal design (`/api/ctrl012/*`, `app/application/`, `app/routers/`) that no longer exists | `README.md` |
+| `python_files.md` is an inventory taken at an earlier date; it is not regenerated when files are added or removed | `python_files.md` |
 | `graph/README.md` says "3 edges"; the graph has 5 `add_edge` calls | `graph/builder.py` |
 | `start.ps1` header comments mention `src/api/app.py` and an old `app/` backend | `start.ps1` |
 | `auth.py` docstring says logout is GET; the route is POST. `logs.py` docstring omits `/purge`; `ai_sql.py` docstring omits `/chat/v2`, artifacts and audit-evidence | handlers |
@@ -1518,7 +1507,7 @@ Items are grouped by theme; each was observed in the code that was read, except 
 - `TODO` markers found: `app/api/executions.py:1246` (create `build_reporting_views_only()` if performance is insufficient), `app/main_pipeline_control/step4_action/postprocess/section_setting_excel.py:810` (validate the definition of "FDI" with the business), `app/services/ai/sql_gen_service.py:84` (stub SQL text).
 - Hard-coded model names (`gemini-3.0-flash`, `claude-sonnet-4-6`, `gpt-5.6-sol`, `claude-sonnet-4.6`) and a hard-coded chat model catalogue in code rather than configuration.
 - Naming drift in code and comments (`MyCompany`, `langchain_MyCompany`, `NXIXB_GP_API_KEY`, `Hermes`/`Hermès`) caused by anonymization or rebranding.
-- `extract_sheets.py` at the repository root has hard-coded absolute user paths and is not part of the application; stray files at the root (`debug.log`, `diffmen.txt`, `diff_men.txt`, `coverage.xml`, `workflow_categorisation_ecritures_manuelles.docx`, `agent.env`).
+- Stray files at the root (`debug.log`, `diffmen.txt`, `diff_men.txt`, `coverage.xml`, `workflow_categorisation_ecritures_manuelles.docx`, `agent.env`).
 
 ### 15.6 Front-end consequences
 

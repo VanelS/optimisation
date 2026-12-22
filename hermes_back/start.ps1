@@ -1,12 +1,11 @@
-# start.ps1 - Lance le serveur Hermes Back (src/ - pipeline de controle)
+# start.ps1 - Lance le serveur Hermes Back (app/ - pipeline de controle)
 # Usage :
 #   .\start.ps1                 # Dev (reload auto, port 8000)
 #   .\start.ps1 -Prod           # Production (4 workers, sans reload)
 #   .\start.ps1 -Port 8080      # Port personnalise
 #   .\start.ps1 -HostAddr 0.0.0.0  # Accessible sur le reseau
 #
-# Le backend actif est src/api/app.py (pipeline JSON).
-# L'ancien backend app/ (SQLite) n'est plus expose.
+# Le backend est app/api/app.py (fabrique create_app).
 
 param(
     [switch]$Prod,

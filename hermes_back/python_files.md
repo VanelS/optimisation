@@ -1,6 +1,6 @@
 # Fichiers Python de Hermes Back
 
-Total : **246 fichiers Python**.
+Total : **238 fichiers Python**.
 
 Chemins relatifs a `hermes_back`, avec separateurs `/`, tries par ordre
 lexicographique. L'inventaire inclut tous les fichiers `.py` du projet,
@@ -94,8 +94,6 @@ caches (`__pycache__/`, `.ruff_cache/`, `.pytest_cache/`, `.mypy_cache/`,
 - `app/infrastructure/__init__.py`
 - `app/infrastructure/activity_decorator.py`
 - `app/infrastructure/activity_logger.py`
-- `app/infrastructure/rule_engine.py`
-- `app/infrastructure/sun_exporter.py`
 - `app/jobs/daily_occurrences.py`
 - `app/main.py`
 - `app/main_pipeline_control/graph/__init__.py`
@@ -152,8 +150,6 @@ caches (`__pycache__/`, `.ruff_cache/`, `.pytest_cache/`, `.mypy_cache/`,
 - `app/models/dataset_descriptor.py`
 - `app/models/encrypted_draft.py`
 - `app/models/generated_sql.py`
-- `app/models/requests.py`
-- `app/models/responses.py`
 - `app/models/workbook.py`
 - `app/schemas/__init__.py`
 - `app/schemas/ai.py`
@@ -228,9 +224,6 @@ caches (`__pycache__/`, `.ruff_cache/`, `.pytest_cache/`, `.mypy_cache/`,
 - `app/services/readers/pdf_reader.py`
 - `app/services/readers/sqlite_reader.py`
 - `app/services/row_audit_detail.py`
-- `app/services/rule_suggestion_service.py`
-- `app/services/sql_gen_service.py`
-- `app/services/sqlite_reader.py`
 - `app/services/stores/__init__.py`
 - `app/services/stores/assistant_operation_store.py`
 - `app/services/stores/assistant_turn_store.py`
@@ -241,7 +234,6 @@ caches (`__pycache__/`, `.ruff_cache/`, `.pytest_cache/`, `.mypy_cache/`,
 - `app/services/stores/workbook_store.py`
 - `app/utils/__init__.py`
 - `app/utils/miscellaneous.py`
-- `extract_sheets.py`
 - `scripts/backfill_launched_by.py`
 - `scripts/bench_categorization.py`
 - `scripts/categorization_ml_worker.py`
