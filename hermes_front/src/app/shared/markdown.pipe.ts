@@ -1,13 +1,12 @@
-import { Pipe, PipeTransform, inject } from '@angular/core';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { Pipe, PipeTransform } from '@angular/core';
 
 /**
  * Markdown subset → HTML for chat messages: paragraphs, headings, **bold**, *italic*, `code`,
  * fenced code blocks, lists, tables, horizontal rules and links (http(s) or same-site paths).
  *
  * Security: every fragment of the source is HTML-escaped before it is wrapped in a tag this
- * function generates itself. There is no raw-HTML passthrough of any kind, which is the only
- * reason the result may be marked trusted by the pipe.
+ * function generates itself. There is no raw-HTML passthrough of any kind. The pipe returns plain
+ * text, so Angular still sanitizes it at the `[innerHTML]` binding: a second barrier, never bypassed.
  */
 export function renderMarkdown(source: string | null | undefined): string {
   const lines = (source ?? '').replace(/\r\n?/g, '\n').split('\n');
@@ -143,9 +142,7 @@ function emphasis(escaped: string): string {
 
 @Pipe({ name: 'markdown' })
 export class MarkdownPipe implements PipeTransform {
-  private readonly sanitizer = inject(DomSanitizer);
-
-  transform(value: string | null | undefined): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(renderMarkdown(value));
+  transform(value: string | null | undefined): string {
+    return renderMarkdown(value);
   }
 }

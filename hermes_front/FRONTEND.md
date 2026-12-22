@@ -470,7 +470,7 @@ Charts are hand-rolled inline SVG: `AnalyticsChart` (line/area, 800×300), `Anal
 | `NodeTimeline` | `hermes-node-timeline` | Linear 4-node progress timeline. | no |
 | `HermesMarkComponent` | `app-hermes-mark` | Logo `<img src="logo_hermes.png">`, `@Input() size = 36`. | no |
 | `ParticleFieldComponent` | `app-particle-field` | Canvas particle network (`requestAnimationFrame`). | no |
-| `MarkdownPipe` | `markdown` | Markdown subset to HTML, then `bypassSecurityTrustHtml`. See section 7.6 for a security finding. | n/a |
+| `MarkdownPipe` | `markdown` | Markdown subset to HTML, returned as plain text: Angular sanitizes it at the `[innerHTML]` binding. See section 7.6. | n/a |
 | `FormatCellPipe`, `FormatLabelPipe`, `FormatSourcePipe` | `formatCell`, `formatLabel`, `formatSource` | i18n-aware display formatting (French locale for numbers). | n/a |
 | `HasRoleDirective` | `[hasRole]` | Structural directive; shows content when `AuthService.role()` is in the given list. | n/a |
 
@@ -726,9 +726,9 @@ The back-end routers for those other writes depend on `get_current_user` (sessio
 | Topic | Finding |
 |---|---|
 | CORS | Configured in the back end: `CORSMiddleware` with `allow_origins = settings.cors_origins` (from `APP_ORIGINS`, default `http://localhost:4200`), `allow_credentials=True`, all methods and headers (`hermes_back/app/api/app.py`). |
-| **XSS: `MarkdownPipe` (finding)** | `shared/markdown.pipe.ts` escapes HTML (`& < > "`) in every branch **except** paragraphs whose trimmed text starts with the literal `<pre>`: line 46 `if (block.startsWith('<pre>')) return block;` returns the raw block, and the result is marked trusted through `bypassSecurityTrustHtml`. This was reproduced by running the same logic in Node: input `<pre><img src=x onerror=alert(1)>` is output unescaped, whereas `<img src=x onerror=alert(1)>` is escaped. The pipe renders assistant and user chat messages (`shared/execution-chat/execution-chat.html:210,215`, `shared/rule-suggestion-chat/rule-suggestion-chat.html:67`). Its unit test does not cover this case. The doc comment in the file ("all text is escaped") is not accurate for this branch. |
+| XSS: `MarkdownPipe` | `shared/markdown.pipe.ts` HTML-escapes every fragment of the source before wrapping it in a tag it generates itself; there is no raw-HTML passthrough (the former `<pre>` passthrough is covered by a regression test). The pipe returns a plain string, so Angular's sanitizer still applies at the `[innerHTML]` binding. It renders assistant and user chat messages (`shared/execution-chat`, `shared/assistant-panel`, `shared/rule-suggestion-chat`). |
 | Other `[innerHTML]` | Only on translated strings: `loader-page.component.html:3,264` and `control-detail.html:1196,1200`. Angular's default sanitizer applies to these. |
-| `bypassSecurityTrust*` | Only in `markdown.pipe.ts`. |
+| `bypassSecurityTrust*` | Not used. |
 | `eval` / `new Function` | **Not found in the code.** |
 | Open redirect | `isInternalUrl()` accepts only `/...` (no `//`, no `://`); used for `returnUrl` handling. `Sso.safeReturnUrl()` falls back to `/`. |
 | Draft privacy | Drafts are encrypted by the back end (`/session/drafts/encrypt`) before being kept in IndexedDB; the in-memory registry is cleared on lock. |

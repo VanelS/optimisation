@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MarkdownPipe, isSafeHref, renderMarkdown } from './markdown.pipe';
 
@@ -90,9 +91,58 @@ describe('renderMarkdown', () => {
 });
 
 describe('MarkdownPipe', () => {
-  it('returns trusted HTML built from escaped text', () => {
-    const pipe = TestBed.runInInjectionContext(() => new MarkdownPipe());
-    const value = pipe.transform('<b>x</b>') as unknown as { changingThisBreaksApplicationSecurity: string };
-    expect(value.changingThisBreaksApplicationSecurity).toBe('<p>&lt;b&gt;x&lt;/b&gt;</p>');
+  const SAMPLE = [
+    '# Title',
+    '',
+    'A **bold** and *italic* line with `code`, a [link](https://hermes.local/x) and a [page](/executions/01M7).',
+    'Second line of the paragraph.',
+    '',
+    '- one',
+    '- two',
+    '',
+    '1. first',
+    '2. second',
+    '',
+    '| Rule | KO |',
+    '| --- | --- |',
+    '| R1 | 3 |',
+    '',
+    '---',
+    '',
+    '```sql',
+    'SELECT 1 < 2;',
+    '```',
+    '<script>alert(1)</script>',
+  ].join('\n');
+
+  it('returns plain HTML text: nothing is marked as trusted, Angular sanitizes it at the binding', () => {
+    const html = new MarkdownPipe().transform('<b>x</b>');
+
+    expect(html).toBe('<p>&lt;b&gt;x&lt;/b&gt;</p>');
+  });
+
+  it('is rendered by an [innerHTML] binding without losing anything the renderer generates', async () => {
+    @Component({
+      imports: [MarkdownPipe],
+      template: `<div class="md" [innerHTML]="text | markdown"></div>`,
+    })
+    class Host {
+      text = SAMPLE;
+    }
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+
+    const rendered = (fixture.nativeElement as HTMLElement).querySelector('.md')!;
+    const reference = document.createElement('div');
+    reference.innerHTML = renderMarkdown(SAMPLE);
+
+    expect(rendered.innerHTML).toBe(reference.innerHTML);
+    expect(rendered.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]').length).toBe(2);
+    expect(rendered.querySelector('code.lang-sql')?.textContent).toBe('SELECT 1 < 2;');
+    expect(rendered.querySelector('script')).toBeNull();
+    // Angular warns when its sanitizer removes something: it must have nothing to remove here.
+    expect(warnings).not.toHaveBeenCalled();
+    warnings.mockRestore();
   });
 });
