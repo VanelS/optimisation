@@ -272,7 +272,8 @@ def write_excel(
         if isinstance(loc, int):
             status_col_index = loc
     log_mem("write_excel:avant_Workbook")
-    workbook = xlsxwriter.Workbook(str(path), {"constant_memory": True, "strings_to_urls": False})
+    # strings_to_formulas False : un texte des données qui commence par « = » reste un texte, jamais une formule.
+    workbook = xlsxwriter.Workbook(str(path), {"constant_memory": True, "strings_to_formulas": False, "strings_to_urls": False})
     try:
         log_mem("write_excel:avant_donnees_sheet")
         _write_donnees_sheet(workbook, data, status_col_index)

@@ -76,6 +76,7 @@ from app.domain.audit_queries import AuditIncompleteError, AuditQueryError, Audi
 from app.main_pipeline_control.orchestrator import fused_run
 from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError
 from app.main_pipeline_control.step4_action.postprocess import rows_view
+from app.main_pipeline_control.step4_action.postprocess.excel_text_cells import keep_texts_as_texts
 from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
     PERIMETER_WRITE_ERRORS,
     PERIMETERS_STEP,
@@ -1177,9 +1178,9 @@ def export_excel(
     # ── Écriture Excel en mémoire ───────────────────────────────────────
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:  # type: ignore[call-overload]
-        df_summary.to_excel(writer, sheet_name="Résumé exécution", index=False)
-        df_rules.to_excel(writer, sheet_name="Résumé par règle", index=False)
-        df_sections.to_excel(writer, sheet_name="Détail par section", index=False)
+        for sheet_name, frame in (("Résumé exécution", df_summary), ("Résumé par règle", df_rules), ("Détail par section", df_sections)):
+            frame.to_excel(writer, sheet_name=sheet_name, index=False)
+            keep_texts_as_texts(writer.sheets[sheet_name], frame)
 
         # Mise en forme : largeur automatique sur chaque onglet
         for sheet in writer.sheets.values():

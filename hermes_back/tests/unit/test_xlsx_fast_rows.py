@@ -177,14 +177,15 @@ def test_the_data_sheet_of_the_main_workbook_is_the_same_file_written_column_by_
     assert fast == slow
 
 
-def test_a_text_written_as_a_formula_keeps_the_cell_by_cell_writing(tmp_path, monkeypatch, fast_calls):
+def test_a_text_starting_with_an_equals_sign_is_a_text_whichever_way_it_is_written(tmp_path, monkeypatch, fast_calls):
+    """Le classeur principal n'écrit plus un tel texte comme une formule : le chemin rapide le prend donc aussi."""
     frame = _categorization_frame().assign(Texte="=1+1")
 
     fast = _members(_write_excel(tmp_path / "rapide.xlsx", frame))
     _cell_by_cell(monkeypatch)
     slow = _members(_write_excel(tmp_path / "lent.xlsx", frame))
 
-    assert fast_calls == [False]
+    assert fast_calls == [True]
     assert fast == slow
 
 

@@ -25,6 +25,8 @@ import pandas as pd
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+from app.main_pipeline_control.step4_action.postprocess.excel_text_cells import keep_texts_as_texts
 # ═══════════════════════════════════════════════════════════════════════════
 # Styles
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1465,6 +1467,7 @@ def write_section_setting_excel(
             # Nom d'onglet limité à 31 caractères (contrainte Excel)
             safe_name = sheet_name[:31]
             df.to_excel(writer, sheet_name=safe_name, index=False)
+            keep_texts_as_texts(writer.sheets[safe_name], df)
         # Formater chaque onglet
         for sheet_name, df in sheets:
             safe_name = sheet_name[:31]
