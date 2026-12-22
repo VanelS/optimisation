@@ -1244,7 +1244,7 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 
 **GenAI gateway details** (`app/core/langchain_MyCompany.py`): `MyCompanyChatModel(BaseChatModel)` with `model_name` default `gemini-3.5-flash`, `max_tokens` 65535, `request_timeout=180`, `token_timeout=30`, `max_attempts` 1-3, `environment` `dev|prod|bench`. The token is cached per instance and refreshed on 401. The request body is Vertex-style (`modelId`, `input.messages`, `generationConfig`). Retries: 429/500/502/503/504 with exponential back-off (429 honors `Retry-After`); 400 is never retried. Tool calling is simulated (schemas injected in the prompt, a JSON `tool_calls` block parsed from the answer). Gateway host values are placeholders in the code read. An embeddings class exists (`MyCompanyEmbeddings`, default `gemini-embedding-001`) but no caller was found in `app/`.
 
-**Other LLM transports**: `chat_service`, `sql_gen_service` and `audit_chat_service` call the gateway with `httpx` (timeouts 15 s token / 60 s call); `assistant_provider` uses `httpx` with a strict TLS context that refuses `verify=false`.
+**Other LLM transports**: `chat_service`, `sql_gen_service` and `audit_chat_service` call the gateway with `httpx` through `app/services/ai/genai_gateway.py`, the single place for the token request and the `/texts` call (timeouts 15 s token / 60 s call); `assistant_provider` uses `httpx` with a strict TLS context that refuses `verify=false`.
 
 **Models in use**: the public chat catalogue is `gpt-5.6-sol` and `claude-sonnet-4.6` (hard-coded in `api/ai_sql.py` and `assistant_provider.py`). Other services use `gemini-3.8-flash` (arbitration, mapping assistance) and `claude-sonnet-4-6` (rule suggestion, error reformulation).
 

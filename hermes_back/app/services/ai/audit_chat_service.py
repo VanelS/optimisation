@@ -40,6 +40,7 @@ from app.domain.audit_queries import (
     AuditQueryInputError,
     AuditQueryTimeoutError,
 )
+from app.services.ai import genai_gateway
 from app.services.ai.chat_service import ChatService
 from app.services.audit_chat_queries import ARGUMENTS, AuditChatQueries, _permissions
 from app.services.audit_settings import AuditResourceLimits, AuditSettingsError, capture_audit_chat_policy, validate_audit_chat_policy
@@ -176,23 +177,16 @@ class GenAIAuditTransport:
             return raw
         phase = _Reason.PROVIDER_AUTH
         try:
-            token_response = httpx.post(
-                cfg.hermes_llm_token_url,
-                headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
-                data={"grant_type": "client_credentials"},
-                auth=(cfg.hermes_llm_client_id, cfg.hermes_llm_client_secret),
-                verify=False,
-                timeout=remaining(15.0),
-            )
+            token_response = genai_gateway.request_token(cfg, timeout=remaining(15.0))
             token_response.raise_for_status()
             token = token_response.json().get("access_token")
             if not isinstance(token, str) or not token:
                 raise _ProviderError(_Reason.PROVIDER_AUTH)
             phase = _Reason.PROVIDER_HTTP
-            response = httpx.post(
-                cfg.hermes_llm_api_base_url.rstrip("/") + "/texts",
-                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
-                json={
+            response = genai_gateway.post_texts(
+                cfg,
+                token,
+                {
                     "modelId": self._chat._model_ids[model],
                     "input": {"messages": messages, "systemInstructions": [{"text": system_prompt}]},
                     "generationConfig": {
@@ -203,7 +197,6 @@ class GenAIAuditTransport:
                         "outputFormat": "TEXT",
                     },
                 },
-                verify=False,
                 timeout=remaining(60.0),
             )
             response.raise_for_status()

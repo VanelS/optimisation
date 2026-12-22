@@ -16,6 +16,7 @@ from app.config import Settings
 from app.config import settings as _default_settings
 from app.core.openai_compatible import OpenAICompatibleLLM
 from app.schemas.ai import SourceMetaSchema, SqlGenRequest, SqlGenResponse
+from app.services.ai import genai_gateway
 logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Helpers (fonctions pures — testables sans instance)
@@ -130,17 +131,7 @@ class SqlGenService:
         if self._cfg.use_openai_compatible:
             return ""  # aucun flux OAuth2 : la clé d'API est posée par OpenAICompatibleLLM
         try:
-            response = httpx.post(
-                self._cfg.hermes_llm_token_url,
-                headers={
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    "Accept": "application/json",
-                },
-                data={"grant_type": "client_credentials"},
-                auth=(self._cfg.hermes_llm_client_id, self._cfg.hermes_llm_client_secret),
-                verify=False,
-                timeout=15.0,
-            )
+            response = genai_gateway.request_token(self._cfg, timeout=15.0)
             response.raise_for_status()
             token = response.json().get("access_token")
             if not token:
@@ -160,7 +151,6 @@ class SqlGenService:
             if not raw:
                 raise ValueError("Réponse LLM invalide : texte absent.")
             return _extract_sql(raw)
-        url = self._cfg.hermes_llm_api_base_url.rstrip("/") + "/texts"
         payload = {
             "modelId": self._cfg.hermes_llm_model,
             "input": {
@@ -176,17 +166,7 @@ class SqlGenService:
             },
         }
         try:
-            response = httpx.post(
-                url,
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                json=payload,
-                verify=False,
-                timeout=60.0,
-            )
+            response = genai_gateway.post_texts(self._cfg, token, payload, timeout=60.0)
             response.raise_for_status()
             candidates = response.json().get("candidates", [])
             if not candidates:
