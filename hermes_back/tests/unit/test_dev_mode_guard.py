@@ -60,12 +60,24 @@ def test_an_invalid_or_catch_all_entry_is_refused(raw):
         parse_trusted_clients(raw)
 
 
+@pytest.mark.parametrize("raw", ["0.0.0.0/1,128.0.0.0/1", "128.0.0.0/1", "10.0.0.0/7", "::/1", "2000::/3", "8000::/1"])
+def test_a_range_too_wide_to_name_a_network_is_refused(raw):
+    """Two halves of the address space are everyone, as ``0.0.0.0/0`` is."""
+    with pytest.raises(ValueError, match="DEV_MODE_TRUSTED_CLIENTS"):
+        parse_trusted_clients(raw)
+
+
+@pytest.mark.parametrize("raw", ["10.0.0.0/8", "172.16.0.0/12", "192.168.1.0/24", "fd00::/8", "fe80::/10"])
+def test_a_private_network_is_accepted_whole(raw):
+    assert [str(network) for network in parse_trusted_clients(raw)] == [raw]
+
+
 # --- the middleware ----------------------------------------------------------------------------------------------------
 
 
-def _app(trusted: str = "") -> FastAPI:
+def _app(trusted: str = "", trusted_hosts: tuple[str, ...] = ()) -> FastAPI:
     app = FastAPI()
-    app.add_middleware(DevModeLocalOnlyMiddleware, trusted=parse_trusted_clients(trusted))
+    app.add_middleware(DevModeLocalOnlyMiddleware, trusted=parse_trusted_clients(trusted), trusted_hosts=trusted_hosts)
 
     @app.get("/api/health")
     def health():
@@ -80,7 +92,7 @@ def _app(trusted: str = "") -> FastAPI:
 
 def test_a_local_client_is_served():
     assert TestClient(_app()).get("/api/health").json() == {"ok": True}
-    assert TestClient(_app(), client=("127.0.0.1", 50000)).post("/api/things").status_code == 200
+    assert TestClient(_app(), base_url="http://localhost:8000", client=("127.0.0.1", 50000)).post("/api/things").status_code == 200
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "OPTIONS"])
@@ -99,6 +111,112 @@ def test_a_forwarded_header_does_not_make_a_remote_client_local():
     client = TestClient(_app(), client=("10.20.30.40", 50000))
 
     answer = client.get("/api/health", headers={"X-Forwarded-For": "127.0.0.1", "Forwarded": "for=127.0.0.1", "X-Real-IP": "127.0.0.1"})
+
+    assert answer.status_code == 403
+
+
+LOOPBACK = ("127.0.0.1", 50000)
+
+
+@pytest.mark.parametrize("url", ["http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000", "http://localhost"])
+def test_the_machine_itself_reaches_the_api_under_a_local_name(url):
+    assert TestClient(_app(), base_url=url, client=LOOPBACK).get("/api/health").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://attacker.example:8000", "http://hermes-dev.apps.example", "http://localhost.attacker.example:8000", "http://10.1.2.3:8000"],
+)
+def test_a_local_connection_asking_for_another_host_is_refused(url):
+    """A relay on the machine (reverse proxy, tunnel, route) or a rebound DNS name: the connection is local, the caller is not."""
+    answer = TestClient(_app(), base_url=url, client=LOOPBACK).get("/api/health")
+
+    assert answer.status_code == 403
+    assert answer.json() == {"detail": "Mode développement : l'API se joint par localhost ou 127.0.0.1, pas par un autre nom."}
+
+
+def test_a_request_without_host_is_refused():
+    async def call() -> list[dict]:
+        sent: list[dict] = []
+
+        async def receive() -> dict:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: dict) -> None:
+            sent.append(message)
+
+        scope = {"type": "http", "method": "GET", "path": "/api/health", "raw_path": b"/api/health", "query_string": b""}
+        await _app()(
+            {**scope, "headers": [], "client": LOOPBACK, "server": ("127.0.0.1", 8000), "scheme": "http", "http_version": "1.1"},
+            receive,
+            send,
+        )
+        return sent
+
+    import asyncio
+
+    assert asyncio.run(call())[0]["status"] == 403
+
+
+def test_a_connection_without_client_address_is_refused():
+    async def call() -> list[dict]:
+        sent: list[dict] = []
+
+        async def receive() -> dict:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: dict) -> None:
+            sent.append(message)
+
+        scope = {"type": "http", "method": "GET", "path": "/api/health", "raw_path": b"/api/health", "query_string": b""}
+        headers = [(b"host", b"localhost:8000")]
+        await _app()(
+            {**scope, "headers": headers, "client": None, "server": ("127.0.0.1", 8000), "scheme": "http", "http_version": "1.1"},
+            receive,
+            send,
+        )
+        return sent
+
+    import asyncio
+
+    assert asyncio.run(call())[0]["status"] == 403
+
+
+@pytest.mark.parametrize("header", ["X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host"])
+def test_a_request_passed_on_by_a_relay_is_refused_even_from_the_machine_itself(header):
+    """With ``FORWARDED_ALLOW_IPS=*`` the server takes the client address from such a header: it proves nothing."""
+    client = TestClient(_app(), base_url="http://localhost:8000", client=LOOPBACK)
+
+    answer = client.get("/api/health", headers={header: "127.0.0.1"})
+
+    assert answer.status_code == 403
+    assert answer.json() == {"detail": "Mode développement : une requête relayée par un proxy n'est pas servie."}
+
+
+def test_a_relayed_request_is_refused_for_a_trusted_client_too():
+    client = TestClient(_app("10.20.30.0/24"), base_url="http://10.20.30.1:8000", client=("10.20.30.40", 50000))
+
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/health", headers={"X-Forwarded-For": "10.20.30.40"}).status_code == 403
+
+
+def test_a_host_declared_as_trusted_is_served_through_its_relay():
+    app = _app(trusted_hosts=("hermes-dev.apps.example",))
+    relayed = TestClient(app, base_url="http://hermes-dev.apps.example", client=LOOPBACK)
+    other = TestClient(app, base_url="http://other.apps.example", client=LOOPBACK)
+
+    assert relayed.get("/api/health", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 200
+    assert other.get("/api/health").status_code == 403
+    assert TestClient(app, base_url="http://hermes-dev.apps.example", client=("203.0.113.9", 4242)).get("/api/health").status_code == 403
+
+
+def test_the_in_memory_test_client_is_served_whatever_its_host():
+    assert TestClient(_app(), base_url="http://testserver").get("/api/health").status_code == 200
+
+
+def test_the_name_of_the_test_client_read_from_a_relay_header_opens_nothing():
+    """A server that trusts ``X-Forwarded-For`` would take ``testclient`` from it as the client address."""
+    answer = TestClient(_app(), base_url="http://testserver").get("/api/health", headers={"X-Forwarded-For": "testclient"})
 
     assert answer.status_code == 403
 

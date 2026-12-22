@@ -10,11 +10,15 @@ from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 Network = IPv4Network | IPv6Network
 
 # « testclient » est l'hôte que pose le client de test de Starlette : il ne traverse aucune interface réseau.
-_LOCAL_CLIENT_NAMES = frozenset({"localhost", "testclient"})
+TEST_CLIENT = "testclient"
+_LOCAL_CLIENT_NAMES = frozenset({"localhost", TEST_CLIENT})
+# Préfixe le plus court accepté : /8 couvre un réseau privé entier (10.0.0.0/8, fd00::/8). En dessous, quelques
+# plages suffisent à couvrir toutes les adresses (0.0.0.0/1 et 128.0.0.0/1).
+_NARROWEST_PREFIX = 8
 
 
 def parse_trusted_clients(raw: str) -> tuple[Network, ...]:
-    """Les plages de ``DEV_MODE_TRUSTED_CLIENTS``. Une entrée illisible ou qui couvre toutes les adresses est refusée."""
+    """Les plages de ``DEV_MODE_TRUSTED_CLIENTS``. Une entrée illisible ou trop large est refusée."""
     networks: list[Network] = []
     for entry in (part.strip() for part in raw.split(",")):
         if not entry:
@@ -23,10 +27,21 @@ def parse_trusted_clients(raw: str) -> tuple[Network, ...]:
             network = ip_network(entry, strict=False)
         except ValueError as error:
             raise ValueError(f"DEV_MODE_TRUSTED_CLIENTS : {entry!r} n'est ni une adresse ni une plage d'adresses.") from error
-        if network.prefixlen == 0:
-            raise ValueError(f"DEV_MODE_TRUSTED_CLIENTS : {entry!r} couvre toutes les adresses, ce qui annule le garde-fou.")
+        if network.prefixlen < _NARROWEST_PREFIX:
+            raise ValueError(
+                f"DEV_MODE_TRUSTED_CLIENTS : {entry!r} est trop large (préfixe inférieur à /{_NARROWEST_PREFIX}) : "
+                "une telle plage ne désigne pas un réseau, elle annule le garde-fou."
+            )
         networks.append(network)
     return tuple(networks)
+
+
+def host_name(header: str | None) -> str:
+    """Nom d'hôte d'un en-tête ``Host``, sans le port, en minuscules (``[::1]:8000`` donne ``::1``)."""
+    value = (header or "").strip().lower()
+    if value.startswith("["):
+        return value[1:].split("]", 1)[0]
+    return value.rsplit(":", 1)[0] if ":" in value else value
 
 
 def is_loopback_host(host: str | None) -> bool:
