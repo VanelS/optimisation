@@ -422,7 +422,7 @@ Every response is `Cache-Control: no-store`. Schemas: `app/schemas/session.py`.
 | POST | `/api/controls/{control_id}/versions/{version}/toggle-rules` | `:346 toggle_rules` | `ToggleRulesRequest` | 201; 403 (same guards as `POST /versions`: settings admin-only, promoting other categorization rules reserved to manager/admin) | New version with rules toggled |
 | POST | `/api/controls/{control_id}/executions` | `:401 start_execution` (`@log_action(StartExecution)`) | `ExecutionRequest{sources, version, rules_source, control_date, period_key}` | `ExecutionAccepted` 202; 404, 422, 503 `POOL_SUBMISSION_FAILED` | Launch an asynchronous run |
 | POST | `/api/controls/{control_id}/validate-source` | `:465 validate_source_route` | `ValidateSourceRequest` | `ValidateSourceResponse` 200 (business errors as `ok=false`) | Validate an uploaded file |
-| POST | `/api/controls/{control_id}/resolve` | `:640 resolve_ranges` | `ResolveRequest{sources, version}` | `ResolveResponse`; 402 budget, 404, 422 | LLM range resolution, new version |
+| POST | `/api/controls/{control_id}/resolve` | `:640 resolve_ranges` | `ResolveRequest{sources, version}` | `ResolveResponse`; 402 budget, 403 (same guards as `POST /versions`, checked before any model call), 404, 422 | LLM range resolution, new champion version |
 | POST | `/api/controls/{control_id}/dry-run` | `:692 dry_run_route` | `DryRunRequest{sources, version, sample_rows 1-1000, rules_source}` | `DryRunResponse` | Sampled dry run |
 | POST | `/api/controls/{control_id}/suggest-rules` | `:834 suggest_rules` | multipart `file` (.xlsx/.xlsm/.pdf), `question`, `history`, `data_files` | `SuggestRulesResponse`; 422 | LLM rule suggestion |
 | GET | `/api/controls/{control_id}/categorization-rules` | `get_categorization_rules` | path, `version` (default: champion) | `list[dict]`; 422, 404 | Categorization rules of the champion, or of the version being worked on |
@@ -1481,6 +1481,7 @@ Items are grouped by theme; each was observed in the code that was read, except 
 | No rate limiting | section 8.4 |
 | Activity-log personal data is only base64-encoded, not encrypted | `app/infrastructure/activity_logger.py` |
 | The CSRF cookie (not the session cookie) still falls back to a fixed parent domain in code when `SESSION_COOKIE_DOMAIN` is empty, because the front reads it from another host | `app/api/session_cookies.py` |
+| Every route that saves a version from a version other than the champion (`POST /versions`, `toggle-rules`, `resolve`, the categorization-rule routes) applies `_settings_admin_only`, and `_rules_promotion_reserved` when it promotes. An identifier or a path the store refuses is answered 422 by a handler of the application (`InvalidIdentifierError`, `PathOutsideScopeError`). | `app/api/controls.py`, `app/api/app.py` |
 | Control writes open to any controller by design, to be confirmed by the business: deleting a non-champion version, planning, description, evidence upload and deletion | `app/api/controls.py`, `app/api/evidence.py` |
 
 ### 15.3 Concurrency, async-safety and scalability

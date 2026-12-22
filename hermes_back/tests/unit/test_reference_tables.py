@@ -160,6 +160,55 @@ def test_saving_creates_a_new_version_and_the_champion_reads_it(ctx):
     assert "reference_tables" not in control_store.read_raw(ctx.controls_root, "section_setting@v001")
 
 
+@pytest.mark.parametrize("role", [Role.controller, Role.manager])
+def test_a_non_admin_cannot_carry_other_settings_into_a_version_by_the_rule_routes(ctx, role):
+    """Toggling rules and saving categorization rules start from any version, not only from the champion.
+
+    v001 has no stored tables: a version built on it, promoted or not, would not carry the settings an administrator
+    stored. Only an administrator may do that, whatever the route (found by the independent review of 2026-12-22).
+    """
+    from app.api.schemas import ToggleRulesRequest
+
+    user = CurrentUser(sub="u9", name="Someone", email="someone@hermes.local", role=role)
+    controls.save_reference_tables("section_setting", ReferenceTablesSaveRequest(tables=_tables(), base_version="v001"), ctx, ADMIN)
+    without_tables = control_store.read_raw(ctx.controls_root, "section_setting@v001")
+
+    for attempt in (
+        lambda: controls.toggle_rules("section_setting", "v001", ToggleRulesRequest(enabled_rules=[], make_champion=True), ctx, user),
+        lambda: controls.toggle_rules("section_setting", "v001", ToggleRulesRequest(enabled_rules=[]), ctx, user),
+        lambda: controls._save_rules(
+            ctx,
+            "section_setting",
+            without_tables,
+            make_champion=True,
+            user=user,
+            action="categorization_rule_saved",
+            description="x",
+            metadata={},
+        ),
+        lambda: controls._save_rules(
+            ctx,
+            "section_setting",
+            without_tables,
+            make_champion=False,
+            user=user,
+            action="categorization_rule_saved",
+            description="x",
+            metadata={},
+        ),
+    ):
+        with pytest.raises(HTTPException) as denied:
+            attempt()
+        assert denied.value.status_code == 403
+    assert control_store.list_versions(ctx.controls_root, "section_setting") == ["v001", "v002"]
+    assert control_store.champion_version(ctx.controls_root, "section_setting") == "v002"
+
+    # The same routes stay open on a version that keeps the stored tables, and to an administrator on any version.
+    kept = controls.toggle_rules("section_setting", "v002", ToggleRulesRequest(enabled_rules=[]), ctx, user)
+    by_admin = controls.toggle_rules("section_setting", "v001", ToggleRulesRequest(enabled_rules=[]), ctx, ADMIN)
+    assert (kept.version, by_admin.version) == ("v003", "v004")
+
+
 def test_row_operations_are_refused_until_a_workbook_has_been_stored(ctx):
     operations = '[{"sheet": "Default_EntityService", "op": "add", "row": {"Entity": "PA", "Default Service": "HP"}}]'
     with pytest.raises(HTTPException) as refused:  # v001 has no stored tables: the edit would start from empty ones

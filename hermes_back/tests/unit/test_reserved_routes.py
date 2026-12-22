@@ -321,3 +321,48 @@ def test_a_manager_or_an_administrator_promotes_other_rules_by_toggling_rules(ap
 
     assert (answer.status_code, answer.json()["is_champion"]) == (201, True)
     assert control_store.champion_version(ctx.controls_root, other_rules_in_v002) == "v003"
+
+
+# --- resolving ranges creates a champion version from any version: same guards -----------------------------------------
+
+
+@pytest.fixture
+def resolution(ctx, monkeypatch):
+    """The paid, model-driven resolution replaced by a recorder: the route around it is the real one."""
+    from app.main_pipeline_control.step1_data_ingestion import resolution as module
+
+    calls: list[str] = []
+
+    def resolve_source(_path, name, *_args, **_options):
+        calls.append(name)
+        raise module.ResolutionFailedError("stopped by the test once the guards are passed")
+
+    monkeypatch.setattr(module, "resolve_source", resolve_source)
+    (ctx.inputs_root / "synthese.csv").write_text("a;b\n1;2\n", encoding="utf-8")
+    return calls
+
+
+def _resolve(client, control: str, version: str):
+    return client.post(f"/api/controls/{control}/resolve", json={"sources": {"synthese_od": "synthese.csv"}, "version": version})
+
+
+def test_a_controller_cannot_promote_other_categorization_rules_by_resolving_ranges(app, client, ctx, other_rules_in_v002, resolution):
+    from app.core import control_store
+
+    app.state.user = _user(Role.controller)
+
+    answer = _resolve(client, other_rules_in_v002, "v002")
+
+    assert answer.status_code == 403
+    assert resolution == [], "refused before any paid call to the model"
+    assert control_store.list_versions(ctx.controls_root, other_rules_in_v002) == ["v001", "v002"]
+
+
+@pytest.mark.parametrize(("role", "version"), [(Role.controller, "v001"), (Role.manager, "v002"), (Role.admin, "v002")])
+def test_resolving_ranges_stays_open_where_promoting_is_allowed(app, client, other_rules_in_v002, resolution, role, version):
+    app.state.user = _user(role)
+
+    answer = _resolve(client, other_rules_in_v002, version)
+
+    assert answer.status_code == 422, "the guards are passed: the route reaches the resolution, which the test stops"
+    assert resolution == ["synthese_od"]
