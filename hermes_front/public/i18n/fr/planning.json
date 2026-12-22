@@ -114,11 +114,7 @@
         "source_downloaded": "Source téléchargée",
         "perimeters_regenerated": "Classeur des périmètres régénéré",
         "assistant_execution_submitted": "Exécution via l’assistant",
-        "reference_tables_updated": "Paramétrage modifié",
-        "categorization_rules_imported": "Règles de catégorisation importées",
-        "categorization_rule_saved": "Règle de catégorisation enregistrée",
-        "categorization_rules_toggled": "Règles de catégorisation activées ou désactivées",
-        "categorization_rule_deleted": "Règle de catégorisation supprimée"
+        "reference_tables_updated": "Paramétrage modifié"
       },
       "RESULTS": {
         "succeeded": "Réussi",

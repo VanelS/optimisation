@@ -14,7 +14,7 @@ from dataclasses import field as dc_field
 from datetime import datetime
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Annotated, Any, Literal, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -48,14 +48,6 @@ from app.api.schemas import (
     ReferenceTablesSaveRequest,
     ResolveRequest,
     ResolveResponse,
-    RuleFormulaAssistance,
-    RuleFormulaAssistRequest,
-    RuleFormulaCheck,
-    RuleFormulaColumns,
-    RuleFormulaOpened,
-    RuleFormulaRequest,
-    RuleFormulaSaved,
-    SaveRuleFormulaRequest,
     SetChampionRequest,
     SourcePreviewResponse,
     SourceReadOptions,
@@ -73,7 +65,6 @@ from app.core import admin_settings, control_store, repository
 from app.core.budget import BudgetExceededError
 from app.core.database import get_connection
 from app.core.error_reformulator import reformulate_sync
-from app.core.llm import build_chat_model
 from app.core.scope import Scope, ensure_in_scope, get_scope, is_run_in_scope
 from app.core.utils_hash import fingerprint
 from app.core.utils_io import InvalidIdentifierError, PathOutsideScopeError, confine, validate_identifier
@@ -88,14 +79,7 @@ from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError, S
 from app.main_pipeline_control.step1_data_ingestion.sources import read_source
 from app.main_pipeline_control.step2_data_transformation.engine import transform
 from app.main_pipeline_control.step2_data_transformation.transform.easymorph_expression import validate_expression
-from app.services import (
-    categorization_rule_editor,
-    categorization_rules_export,
-    categorization_rules_import,
-    reference_tables,
-    source_preview,
-)
-from app.services.ai.mapping_assistance import MappingAssistance
+from app.services import categorization_rules_export, categorization_rules_import, reference_tables, source_preview
 from app.services.auth.security import Role, get_current_user
 from app.services.execution_manifest import (
     CONTROL_ID,
@@ -364,8 +348,6 @@ def create_version(
     stable.
     """
     _settings_admin_only(ctx, control_id, user, payload.definition.get("reference_tables"))
-    if payload.make_champion:
-        _rules_promotion_reserved(ctx, control_id, user, payload.definition)
     return _save(ctx, control_id, payload.definition, make_champion=payload.make_champion, action="version_created", user=user)
 
 
@@ -422,7 +404,6 @@ def set_champion(
         target = None  # la promotion ci-dessous répond 404 ou 422
     if target is not None:
         _settings_admin_only(ctx, control_id, user, target.get("reference_tables"))
-        _rules_promotion_reserved(ctx, control_id, user, target)
     try:
         version = control_store.promote(ctx.controls_root, control_id, payload.version)
     except control_store.ControlNotFoundError as error:
@@ -585,23 +566,6 @@ def _settings_admin_only(ctx: AppContext, control_id: str, user: Any, tables: An
     proposed = tables if isinstance(tables, dict) else {}
     if reference_tables.normalize(proposed) != reference_tables.normalize(champion.get("reference_tables") or {}):
         _deny_settings_change(ctx, control_id, user)
-
-
-def _rules_promotion_reserved(ctx: AppContext, control_id: str, user: Any, document: Any) -> None:
-    """Passer en champion d'autres règles de catégorisation que celles de la champion est réservé aux managers et
-    aux administrateurs, quelle que soit la route : l'éditeur, l'import, mais aussi la liste des versions.
-
-    Une promotion qui garde les règles de la champion reste ouverte.
-    """
-    if getattr(user, "role", None) in (Role.manager, Role.admin) or not control_store.list_versions(ctx.controls_root, control_id):
-        return
-    _, champion = _champion_document(ctx, control_id)
-    proposed = _get_cat_rules(document) if isinstance(document, dict) else []
-    if proposed != _get_cat_rules(champion):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Seul un manager ou un administrateur peut passer des règles de catégorisation en champion.",
-        )
 
 
 def _champion_document(ctx: AppContext, control_id: str) -> tuple[str | None, dict[str, Any]]:
@@ -1617,71 +1581,10 @@ def _read_champion_doc(ctx: AppContext, control_id: str) -> dict:
         raise _not_found(error) from error
 
 
-def _read_rules_doc(ctx: AppContext, control_id: str, version: str | None = None) -> tuple[str, dict]:
-    """La version dont les règles sont lues ou modifiées — la champion si aucune n'est demandée — et son document.
-
-    Une modification crée toujours une nouvelle version. Tant qu'elle n'est pas promue, la suivante doit partir
-    d'elle (`base_version`), sinon elle repartirait de la champion et perdrait la première.
-    """
-    if version is None:
-        doc = _read_champion_doc(ctx, control_id)
-        return control_store.champion_version(ctx.controls_root, control_id) or "", doc
-    try:
-        return version, control_store.read_raw(ctx.controls_root, f"{control_id}@{version}")
-    except control_store.ControlNotFoundError as error:
-        raise _not_found(error) from error
-    except CLIENT_ERRORS as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
-
-
-def _promotion_reserved(user: Any, make_champion: bool) -> None:
-    """Passer des règles en champion est réservé aux managers et aux administrateurs, quelle que soit la route."""
-    if make_champion and getattr(user, "role", None) not in (Role.manager, Role.admin):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Seul un manager ou un administrateur peut passer des règles en champion.",
-        )
-
-
-def _save_rules(
-    ctx: AppContext,
-    control_id: str,
-    definition: dict[str, Any],
-    *,
-    make_champion: bool,
-    user: Any,
-    action: str,
-    description: str,
-    metadata: dict[str, Any],
-) -> ControlVersionResponse:
-    """Enregistre une modification des règles de catégorisation : le journal garde qui l'a faite.
-
-    Une promotion laisse en plus sa propre ligne (`champion_changed`, comme `PUT /champion`) : qui a passé des
-    règles en champion se lit toujours au même endroit, que la promotion ait eu lieu ici ou depuis les versions.
-    """
-    created = _save(
-        ctx, control_id, definition, make_champion=make_champion, user=user, action=action, description=description, metadata=metadata
-    )
-    if make_champion and created.is_champion:
-        conn = get_connection(ctx.db_path)
-        append_event(
-            conn,
-            control_id=control_id,
-            action_type="champion_changed",
-            description="Champion modifié",
-            result="succeeded",
-            user=user,
-            operation_id=occurrence_id(control_id, "champion", created.version),
-            control_version=created.version,
-        )
-        conn.commit()
-    return created
-
-
 @router.get("/{control_id}/categorization-rules", response_model=list[dict], status_code=status.HTTP_200_OK)
-def get_categorization_rules(control_id: str, ctx: Context, version: str | None = None) -> list[dict]:
-    """Retourne les règles de catégorisation de la version champion, ou de la version demandée."""
-    _, doc = _read_rules_doc(ctx, control_id, version)
+def get_categorization_rules(control_id: str, ctx: Context) -> list[dict]:
+    """Retourne les règles de catégorisation de la version champion."""
+    doc = _read_champion_doc(ctx, control_id)
     return _get_cat_rules(doc)
 
 
@@ -1915,7 +1818,7 @@ def import_categorization_rules(
             detail="Le fichier ne donne plus les règles de l'aperçu : relancez l'aperçu avant d'importer.",
         )
     diff = compiled["diff"]
-    return _save_rules(
+    return _save(
         ctx,
         control_id,
         categorization_rules_import.imported_definition(doc, compiled["result"]),
@@ -1944,15 +1847,13 @@ def export_categorization_rules(control_id: str, ctx: Context, body: ExportCateg
     """The champion's rules (all of them, or the numbers of `rule_ids`) as a workbook the import reads back.
 
     The workbook carries the two formulas of each rule, its number and its status, and the version it comes from.
-    `version` exports the rules of another version: the one being worked on, before it is promoted.
     """
     if control_id != CONTROL_ID:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Seul le contrôle de catégorisation exporte ses règles.",
         )
-    version, document = _read_rules_doc(ctx, control_id, body.version if body is not None else None)
-    rules = _get_cat_rules(document)
+    rules = _get_cat_rules(_read_champion_doc(ctx, control_id))
     selected = rules
     if body is not None and body.rule_ids is not None:
         wanted = set(body.rule_ids)
@@ -1960,11 +1861,12 @@ def export_categorization_rules(control_id: str, ctx: Context, body: ExportCateg
         if unknown:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Règle(s) absente(s) de la version {version} : {', '.join(map(str, unknown))}. Rechargez la page.",
+                detail=f"Règle(s) absente(s) de la version championne : {', '.join(map(str, unknown))}. Rechargez la page.",
             )
         selected = [rule for rule in rules if rule["rule_id"] in wanted]
     if not selected:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Aucune règle à exporter.")
+    version = control_store.champion_version(ctx.controls_root, control_id)
     try:
         content = categorization_rules_export.export_workbook(selected, control_id=control_id, version=version, total_rules=len(rules))
     except categorization_rules_export.RuleNotExportableError as error:
@@ -1977,214 +1879,6 @@ def export_categorization_rules(control_id: str, ctx: Context, body: ExportCateg
     )
 
 
-def _formula_control(control_id: str) -> None:
-    if control_id != CONTROL_ID:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Seul le contrôle de catégorisation a des règles écrites en formules.",
-        )
-
-
-def _last_run_columns(ctx: AppContext, control_id: str, scope: Scope) -> tuple[str | None, set[str]]:
-    """Colonnes des données de la dernière exécution lisible par l'utilisateur.
-
-    Seul le schéma du parquet est lu, jamais les lignes : ouvrir la fenêtre d'une règle ne charge aucune donnée.
-    """
-    from pyarrow import parquet
-
-    for run in repository.list_executions(ctx.db_path, control_id=control_id, limit=20):
-        if run["control_id"] != control_id or not is_run_in_scope(run, scope, ctx.controls_root, db_path=ctx.db_path):
-            continue
-        try:
-            path = _activity_run_paths(ctx, run).get("synthese_od")
-            if path is None:
-                continue
-            names = parquet.read_schema(path).names
-        except (HTTPException, OSError, ValueError):
-            continue
-        return run["run_id"], {name for name in names if not name.startswith("__index_level_")}
-    return None, set()
-
-
-@router.get(
-    "/{control_id}/categorization-rules/formula/columns",
-    response_model=RuleFormulaColumns,
-    status_code=status.HTTP_200_OK,
-)
-def rule_formula_columns(
-    control_id: str, ctx: Context, version: str | None = None, scope: Scope = Depends(get_scope)
-) -> RuleFormulaColumns:
-    """Colonnes proposées pendant la saisie d'une formule : celles des règles et celles des dernières données."""
-    _formula_control(control_id)
-    _, doc = _read_rules_doc(ctx, control_id, version)
-    try:
-        rule_columns = _categorization_rule_columns(_get_cat_rules(doc))
-    except ValueError:
-        # Une règle illisible ne doit pas priver les autres de leurs propositions.
-        rule_columns = set()
-    run_id, data_columns = _last_run_columns(ctx, control_id, scope)
-    return RuleFormulaColumns(
-        columns=sorted(rule_columns | data_columns | set(categorization_rule_editor.CATEGORY_COLUMNS)),
-        data_columns=sorted(data_columns),
-        run_id=run_id,
-    )
-
-
-@router.post(
-    "/{control_id}/categorization-rules/formula/check",
-    response_model=RuleFormulaCheck,
-    status_code=status.HTTP_200_OK,
-)
-def check_rule_formula(control_id: str, payload: RuleFormulaRequest) -> RuleFormulaCheck:
-    """Ce que donnent les deux formules d'une règle, pendant leur saisie. Une formule fausse répond 200, avec ses
-    erreurs : c'est la réponse attendue. Rien n'est enregistré."""
-    _formula_control(control_id)
-    return RuleFormulaCheck(
-        **categorization_rule_editor.check(payload.macro_formula, payload.submacro_formula, rule_id=payload.rule_id or 1, lang=payload.lang)
-    )
-
-
-@router.post(
-    "/{control_id}/categorization-rules/formula/assist",
-    response_model=RuleFormulaAssistance,
-    status_code=status.HTTP_200_OK,
-)
-def assist_rule_formula(
-    control_id: str, payload: RuleFormulaAssistRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]
-) -> RuleFormulaAssistance:
-    """Explication et proposition de l'IA pour une formule qui ne compile pas, à la demande.
-
-    L'IA n'est pas appelée pour une formule valide. Sa proposition n'est jamais enregistrée : l'utilisateur la
-    reprend ou non, et seul le compilateur dit si elle est valide. Le journal garde la demande, pas la formule.
-    """
-    _formula_control(control_id)
-    formulas = (payload.formula, None) if payload.dimension == "macro" else (None, payload.formula)
-    # The model reads the compiler's own wording.
-    diagnostics = categorization_rule_editor.compile_rule(*formulas, lang="en")["diagnostics"]
-    if not diagnostics:
-        return RuleFormulaAssistance(status="formula_valid", explanation="La formule est valide : il n'y a rien à corriger.")
-    found = diagnostics[0]
-    if found["kind"] == "missing":
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="La formule est vide.")
-    response = MappingAssistance(enabled=settings.hermes_llm_enabled, model_factory=build_chat_model).explain(
-        [
-            {
-                "diagnostic_id": "rule-editor",
-                "original_formula": payload.formula,
-                "message": found["message"],
-                "dimension": payload.dimension,
-                "kind": found["kind"],
-                "position": found["position"],
-            }
-        ]
-    )
-    result = response["results"][0]
-    conn = get_connection(ctx.db_path)
-    append_event(
-        conn,
-        control_id=control_id,
-        action_type="mapping_assistance",
-        description="Assistance IA à l'écriture d'une règle ; rien n'est enregistré",
-        result="completed",
-        user=user,
-        metadata={
-            "model": response["model"],
-            "source": "rule_editor",
-            "dimension": payload.dimension,
-            "statuses": [result["status"]],
-        },
-    )
-    conn.commit()
-    return RuleFormulaAssistance(
-        status=result["status"],
-        explanation=result["explanation"],
-        suggested_formula=result["suggested_formula"],
-        warnings=result["warnings"],
-        model=response["model"],
-    )
-
-
-@router.post(
-    "/{control_id}/categorization-rules/formula",
-    response_model=RuleFormulaSaved,
-    status_code=status.HTTP_201_CREATED,
-)
-def save_rule_formula(
-    control_id: str, payload: SaveRuleFormulaRequest, ctx: Context, user: Annotated[dict, Depends(get_current_user)]
-) -> RuleFormulaSaved:
-    """Enregistre une règle écrite en formules dans une NOUVELLE version, qui n'est pas promue par défaut.
-
-    Les formules sont compilées comme une ligne du fichier de mapping. La version part de `base_version` (la
-    champion si absent). La promotion est réservée aux managers et aux administrateurs ; le journal garde qui a
-    enregistré la règle et, à part, qui l'a passée en champion.
-    """
-    _formula_control(control_id)
-    _promotion_reserved(user, payload.make_champion)
-    base, doc = _read_rules_doc(ctx, control_id, payload.base_version)
-    rules = _get_cat_rules(doc)
-    if payload.rule_id is None and not payload.create:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Indiquer le numéro de la règle à modifier.")
-    rule_id = payload.rule_id if payload.rule_id is not None else categorization_rule_editor.next_rule_id(rules)
-    checked = categorization_rule_editor.check(
-        payload.macro_formula, payload.submacro_formula, rule_id=rule_id, enabled=payload.enabled, lang=payload.lang
-    )
-    if not checked["valid"]:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={"message": "Les formules de la règle ne sont pas valides.", "diagnostics": checked["diagnostics"]},
-        )
-    try:
-        result = categorization_rule_editor.put_rule(rules, checked["rule"], create=payload.create)
-        categorization_rules_import.validate_inline_rules(result)
-    except categorization_rule_editor.RuleNumberTakenError as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
-    except categorization_rule_editor.RuleMissingError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Règle de catégorisation {rule_id} introuvable dans la version {base}."
-        ) from error
-    except (TypeError, ValueError) as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
-    _set_cat_rules(doc, result)
-    created = _save_rules(
-        ctx,
-        control_id,
-        doc,
-        make_champion=payload.make_champion,
-        user=user,
-        action="categorization_rule_saved",
-        description=f"Règle de catégorisation {rule_id} {'créée' if payload.create else 'modifiée'}",
-        metadata={
-            "rule_id": rule_id,
-            "created": payload.create,
-            "enabled": payload.enabled,
-            "base_version": base,
-            "macro_category": checked["macro_category"],
-            "submacro_category": checked["submacro_category"],
-            "promoted": payload.make_champion,
-        },
-    )
-    return RuleFormulaSaved(control_id=created.control_id, version=created.version, is_champion=created.is_champion, rule_id=rule_id)
-
-
-@router.get(
-    "/{control_id}/categorization-rules/{rule_id}/formula",
-    response_model=RuleFormulaOpened,
-    status_code=status.HTTP_200_OK,
-)
-def open_rule_formula(
-    control_id: str, rule_id: int, ctx: Context, version: str | None = None, lang: Literal["fr", "en"] = "fr"
-) -> RuleFormulaOpened:
-    """Une règle de la version champion (ou de la version demandée), rouverte sous forme de formules."""
-    _formula_control(control_id)
-    base, doc = _read_rules_doc(ctx, control_id, version)
-    rule = next((item for item in _get_cat_rules(doc) if item.get("rule_id") == rule_id), None)
-    if rule is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Règle de catégorisation {rule_id} introuvable dans la version {base}."
-        )
-    return RuleFormulaOpened(**categorization_rule_editor.open_rule(rule, lang))
-
-
 @router.post(
     "/{control_id}/toggle-categorization-rules",
     response_model=ControlVersionResponse,
@@ -2194,35 +1888,22 @@ def toggle_categorization_rules(
     control_id: str,
     body: ToggleCategorizationRulesRequest,
     ctx: Context,
-    user: Annotated[dict, Depends(get_current_user)],
 ) -> ControlVersionResponse:
-    """Active/désactive des règles de catégorisation → crée vN+1.
-
-    La promotion est réservée aux managers et aux administrateurs ; le journal garde qui a changé quoi.
-    """
-    _promotion_reserved(user, body.make_champion)
-    base, doc = _read_rules_doc(ctx, control_id, body.base_version)
+    """Active/désactive des règles de catégorisation → crée vN+1."""
+    doc = _read_champion_doc(ctx, control_id)
     rules = _get_cat_rules(doc)
     enabled_ids = set(body.enabled_rule_ids)
-    before = {rule["rule_id"] for rule in rules if rule.get("enabled", True) is not False}
     for rule in rules:
         rule["enabled"] = rule["rule_id"] in enabled_ids
-    after = {rule["rule_id"] for rule in rules if rule["enabled"]}
     _set_cat_rules(doc, rules)
-    return _save_rules(
-        ctx,
-        control_id,
-        doc,
-        make_champion=body.make_champion,
-        user=user,
-        action="categorization_rules_toggled",
-        description="Règles de catégorisation activées ou désactivées",
-        metadata={
-            "base_version": base,
-            "enabled": sorted(after - before),
-            "disabled": sorted(before - after),
-            "promoted": body.make_champion,
-        },
+    try:
+        created = control_store.save_version(ctx.controls_root, control_id, doc, make_champion=body.make_champion)
+    except CLIENT_ERRORS as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    return ControlVersionResponse(
+        control_id=created.control_id,
+        version=created.version,
+        is_champion=created.is_champion,
     )
 
 
@@ -2235,16 +1916,13 @@ def upsert_categorization_rule(
     control_id: str,
     body: UpsertCategorizationRuleRequest,
     ctx: Context,
-    user: Annotated[dict, Depends(get_current_user)],
 ) -> ControlVersionResponse:
     """Ajoute ou met à jour une règle de catégorisation → crée vN+1.
 
     Si rule_id existe déjà dans les règles, la règle est remplacée (update).
     Sinon, la règle est ajoutée à la fin (add).
-    La promotion est réservée aux managers et aux administrateurs ; le journal garde qui a enregistré la règle.
     """
-    _promotion_reserved(user, body.make_champion)
-    base, doc = _read_rules_doc(ctx, control_id, body.base_version)
+    doc = _read_champion_doc(ctx, control_id)
     rules = _get_cat_rules(doc)
     new_rule = body.rule.model_dump()
     # Replace if exists, else append
@@ -2254,23 +1932,14 @@ def upsert_categorization_rule(
     else:
         rules.append(new_rule)
     _set_cat_rules(doc, rules)
-    return _save_rules(
-        ctx,
-        control_id,
-        doc,
-        make_champion=body.make_champion,
-        user=user,
-        action="categorization_rule_saved",
-        description=f"Règle de catégorisation {new_rule['rule_id']} {'modifiée' if idx is not None else 'créée'}",
-        metadata={
-            "rule_id": new_rule["rule_id"],
-            "created": idx is None,
-            "enabled": new_rule.get("enabled", True) is not False,
-            "base_version": base,
-            "macro_category": new_rule.get("macro_category"),
-            "submacro_category": new_rule.get("submacro_category"),
-            "promoted": body.make_champion,
-        },
+    try:
+        created = control_store.save_version(ctx.controls_root, control_id, doc, make_champion=body.make_champion)
+    except CLIENT_ERRORS as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    return ControlVersionResponse(
+        control_id=created.control_id,
+        version=created.version,
+        is_champion=created.is_champion,
     )
 
 
@@ -2283,16 +1952,10 @@ def delete_categorization_rule(
     control_id: str,
     rule_id: int,
     ctx: Context,
-    user: Annotated[dict, Depends(get_current_user)],
     make_champion: bool = False,
-    base_version: str | None = None,
 ) -> ControlVersionResponse:
-    """Supprime une règle de catégorisation par son rule_id → crée vN+1.
-
-    La promotion est réservée aux managers et aux administrateurs ; le journal garde qui a supprimé la règle.
-    """
-    _promotion_reserved(user, make_champion)
-    base, doc = _read_rules_doc(ctx, control_id, base_version)
+    """Supprime une règle de catégorisation par son rule_id → crée vN+1."""
+    doc = _read_champion_doc(ctx, control_id)
     rules = _get_cat_rules(doc)
     original_count = len(rules)
     rules = [r for r in rules if r.get("rule_id") != rule_id]
@@ -2302,15 +1965,14 @@ def delete_categorization_rule(
             detail=f"Règle de catégorisation {rule_id} introuvable.",
         )
     _set_cat_rules(doc, rules)
-    return _save_rules(
-        ctx,
-        control_id,
-        doc,
-        make_champion=make_champion,
-        user=user,
-        action="categorization_rule_deleted",
-        description=f"Règle de catégorisation {rule_id} supprimée",
-        metadata={"rule_id": rule_id, "base_version": base, "promoted": make_champion},
+    try:
+        created = control_store.save_version(ctx.controls_root, control_id, doc, make_champion=make_champion)
+    except CLIENT_ERRORS as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    return ControlVersionResponse(
+        control_id=created.control_id,
+        version=created.version,
+        is_champion=created.is_champion,
     )
 
 
@@ -2322,15 +1984,13 @@ def delete_categorization_rule(
 def validate_categorization_rules(
     control_id: str,
     ctx: Context,
-    version: str | None = None,
 ) -> ColumnsValidationResponse:
     """Confronte les colonnes des règles avec celles du dernier fichier OD uploadé.
 
     Si un fichier OD est disponible dans data/inputs/, exécute un dry-run sur les
     1 000 premières lignes et retourne les statistiques de couverture.
-    `version` : les règles d'une autre version que la champion (celle en cours de modification).
     """
-    _, doc = _read_rules_doc(ctx, control_id, version)
+    doc = _read_champion_doc(ctx, control_id)
     rules = _get_cat_rules(doc)
     params_doc = (doc.get("data_transformation") or {}).get("params") or {}
     default_category: str = params_doc.get("default_category", "Missing")

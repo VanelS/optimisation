@@ -416,7 +416,7 @@ Every response is `Cache-Control: no-store`. Schemas: `app/schemas/session.py`.
 | GET | `/api/controls/{control_id}/versions/{version}` | `:220 get_version` | path | raw JSON dict; 404 | Raw version document |
 | POST | `/api/controls` | `:229 create_control` | `ControlCreateRequest` | `ControlVersionResponse` 201; 409, 422 | Create control as v001 (champion) |
 | POST | `/api/controls/{control_id}/versions` | `:238 create_version` | `ControlVersionRequest` | 201; 422 | New immutable version |
-| PUT | `/api/controls/{control_id}/champion` | `:276 set_champion` | `SetChampionRequest{version}` | 200; 403, 404, 422 | Promote a version (403 for a controller when its categorization rules differ from the champion's) |
+| PUT | `/api/controls/{control_id}/champion` | `:276 set_champion` | `SetChampionRequest{version}` | 200; 404, 422 | Promote a version |
 | PUT | `/api/controls/{control_id}/planning` | `:300 update_planning` | `UpdatePlanningRequest{risk_level, planning, make_champion=true}` | 200 | Planning/risk -> new version |
 | DELETE | `/api/controls/{control_id}/versions/{version}` | `:321 delete_version_endpoint` | path | 204; 404, 409 (champion) | Delete a non-champion version |
 | POST | `/api/controls/{control_id}/versions/{version}/toggle-rules` | `:346 toggle_rules` | `ToggleRulesRequest` | 201 | New version with rules toggled |
@@ -425,17 +425,12 @@ Every response is `Cache-Control: no-store`. Schemas: `app/schemas/session.py`.
 | POST | `/api/controls/{control_id}/resolve` | `:640 resolve_ranges` | `ResolveRequest{sources, version}` | `ResolveResponse`; 402 budget, 404, 422 | LLM range resolution, new version |
 | POST | `/api/controls/{control_id}/dry-run` | `:692 dry_run_route` | `DryRunRequest{sources, version, sample_rows 1-1000, rules_source}` | `DryRunResponse` | Sampled dry run |
 | POST | `/api/controls/{control_id}/suggest-rules` | `:834 suggest_rules` | multipart `file` (.xlsx/.xlsm/.pdf), `question`, `history`, `data_files` | `SuggestRulesResponse`; 422 | LLM rule suggestion |
-| GET | `/api/controls/{control_id}/categorization-rules` | `get_categorization_rules` | path, `version` (default: champion) | `list[dict]`; 422, 404 | Categorization rules of the champion, or of the version being worked on |
-| GET | `/api/controls/{control_id}/categorization-rules/formula/columns` | `rule_formula_columns` (Scope) | `version` | `RuleFormulaColumns` | Columns of the rules and of the last run's data (parquet schema only) |
-| POST | `/api/controls/{control_id}/categorization-rules/formula/check` | `check_rule_formula` | `RuleFormulaRequest` | `RuleFormulaCheck` (200 also for a wrong formula); 422 | Compile the two formulas of a rule as a mapping row; saves nothing |
-| POST | `/api/controls/{control_id}/categorization-rules/formula/assist` | `assist_rule_formula` | `RuleFormulaAssistRequest` | `RuleFormulaAssistance`; 422 | AI explanation of a formula in error, on request; event `mapping_assistance` |
-| POST | `/api/controls/{control_id}/categorization-rules/formula` | `save_rule_formula` | `SaveRuleFormulaRequest` | `RuleFormulaSaved` 201; 403, 404, 409, 422 | Save a rule written as formulas (new version, not promoted by default); events `categorization_rule_saved`, `champion_changed` |
-| GET | `/api/controls/{control_id}/categorization-rules/{rule_id}/formula` | `open_rule_formula` | `version`, `lang` | `RuleFormulaOpened`; 404, 422 | A rule reopened as its two formulas |
+| GET | `/api/controls/{control_id}/categorization-rules` | `:1041 get_categorization_rules` | path | `list[dict]`; 422, 404 | Champion categorization rules |
 | POST | `/api/controls/{control_id}/categorization-rules/activity` | `:1063 get_categorization_rule_activity` (Scope) | optional `CategorizationRuleActivityRequest` | `CategorizationRuleActivityResponse`; 403, 404, 422 | Replay rules, no writes |
-| POST | `/api/controls/{control_id}/toggle-categorization-rules` | `toggle_categorization_rules` | `ToggleCategorizationRulesRequest` (`base_version`) | 201; 403 | Enable/disable rules (new version); promotion: manager / admin; event `categorization_rules_toggled` |
-| POST | `/api/controls/{control_id}/upsert-categorization-rule` | `upsert_categorization_rule` | `UpsertCategorizationRuleRequest` (`base_version`) | 201; 403 | Add/replace a rule (new version); promotion: manager / admin; event `categorization_rule_saved` |
-| DELETE | `/api/controls/{control_id}/categorization-rules/{rule_id}` | `delete_categorization_rule` | `rule_id` int, `make_champion`, `base_version` | **201**; 403, 404, 422 | Delete a rule (new version); promotion: manager / admin; event `categorization_rule_deleted` |
-| POST | `/api/controls/{control_id}/validate-categorization-rules` | `validate_categorization_rules` | `version` | `ColumnsValidationResponse` | Compare rule columns with the last OD file |
+| POST | `/api/controls/{control_id}/toggle-categorization-rules` | `:1169` | `ToggleCategorizationRulesRequest` | 201 | Enable/disable rules (new version) |
+| POST | `/api/controls/{control_id}/upsert-categorization-rule` | `:1195` | `UpsertCategorizationRuleRequest` | 201 | Add/replace a rule (new version) |
+| DELETE | `/api/controls/{control_id}/categorization-rules/{rule_id}` | `:1228` | `rule_id` int, `make_champion` | **201**; 404, 422 | Delete a rule (new version) |
+| POST | `/api/controls/{control_id}/validate-categorization-rules` | `:1259` | none | `ColumnsValidationResponse` | Compare rule columns with the last OD file |
 | POST | `/api/controls/{control_id}/mapping-diagnostics` | `mapping_assistance.py:201 diagnostics` (Scope) | `MappingContext` | dict; 404, 409, 422 | Compile mapping, return diagnostics |
 | POST | `/api/controls/{control_id}/mapping-assistance` | `mapping_assistance.py:207 assistance` (Scope) | `MappingAssistanceRequest` | dict; 409, 422 | LLM explanation of diagnostics |
 | POST | `/api/controls/{control_id}/mapping-corrections` | `mapping_assistance.py:242 corrections` (Scope) | `MappingCorrectionsRequest` | dict **201**; 409, 422, 503 | Publish a corrected mapping copy |

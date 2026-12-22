@@ -90,35 +90,10 @@
       }
     }
   } @else if (subTab() === 'categorization') {
-    @if (working(); as w) {
-      <div class="panel-warn working-version" role="status">
-        <div class="row">
-          <span>{{ 'CONTROLS.RULES.WORKING_VERSION' | translate: { version: w, champion: store.champion() } }}</span>
-          <span class="spacer"></span>
-          @if (canPromote()) {
-            <button type="button" class="btn btn-sm btn-primary promote-working" (click)="pending.set({ kind: 'promote', version: w })">
-              {{ 'CONTROLS.RULES.WORKING_PROMOTE' | translate: { version: w } }}
-            </button>
-          }
-          <button type="button" class="btn btn-sm leave-working" (click)="leaveWorking()">{{ 'CONTROLS.RULES.WORKING_LEAVE' | translate }}</button>
-        </div>
-        @if (!canPromote()) {
-          <span class="small">{{ 'CONTROLS.RULES.WORKING_PROMOTE_HINT' | translate }}</span>
-        }
-        <span class="small">{{ 'CONTROLS.RULES.WORKING_IMPORT_NOTE' | translate: { version: w, champion: store.champion() } }}</span>
-      </div>
-    }
-    @if (pendingVersion(); as pv) {
-      <div class="panel-warn pending-version row" role="status">
-        <span>{{ 'CONTROLS.RULES.PENDING_VERSION' | translate: { version: pv, champion: store.champion() } }}</span>
-        <span class="spacer"></span>
-        <button type="button" class="btn btn-sm resume-version" (click)="resume(pv)">{{ 'CONTROLS.RULES.PENDING_RESUME' | translate }}</button>
-      </div>
-    }
     <hermes-mapping-import
       [controlId]="store.controlId()"
       [champion]="store.champion()"
-      (imported)="afterRulesVersion($event)"
+      (imported)="afterNewVersion($event)"
       (restored)="afterRestore($event)"
     />
     @if (catError()) {
@@ -137,10 +112,11 @@
         [previewError]="previewError()"
         [columnsCheck]="columnsCheck()"
         [checkingColumns]="checkingColumns()"
+        [saving]="saving()"
+        [saveError]="saveError()"
         [exporting]="exporting()"
         (toggled)="pending.set({ kind: 'cat-toggle', ruleId: $event.ruleId, enable: $event.enabled })"
-        (addRequested)="openEditor(null)"
-        (editRequested)="openEditor($event)"
+        (saved)="saveRule($event)"
         (removed)="pending.set({ kind: 'cat-delete', rule: $event })"
         (previewRequested)="preview($event)"
         (columnsCheckRequested)="checkColumns()"
@@ -149,25 +125,6 @@
     }
   }
 </section>
-
-@if (editing(); as e) {
-  <hermes-rule-formula-dialog
-    [controlId]="store.controlId()"
-    [rule]="e.rule"
-    [rules]="catRules() ?? []"
-    [version]="working()"
-    [versionLabel]="shownVersion()"
-    [canPromote]="canPromote()"
-    [saving]="saving()"
-    [saveError]="saveError()"
-    [activity]="activity()"
-    [previewState]="previewState()"
-    [previewError]="previewError()"
-    (saveRequested)="saveRule($event)"
-    (previewRequested)="preview($event)"
-    (closed)="editing.set(null)"
-  />
-}
 
 @if (pending(); as p) {
   @switch (p.kind) {
@@ -186,9 +143,8 @@
       <hermes-confirm-dialog
         [title]="p.enable ? 'CONTROLS.RULES.ENABLE_TITLE' : 'CONTROLS.RULES.DISABLE_TITLE'"
         message="CONTROLS.RULES.TOGGLE_MESSAGE"
-        [optionLabel]="canPromote() ? 'CONTROLS.RULES.MAKE_CHAMPION' : null"
-        [option]="false"
-        [params]="{ rule: '#' + $any(p).ruleId, version: shownVersion() }"
+        optionLabel="CONTROLS.RULES.MAKE_CHAMPION"
+        [params]="{ rule: '#' + $any(p).ruleId, version: store.champion() }"
         [busy]="busy()"
         (confirmed)="confirm(p, $event)"
         (cancelled)="pending.set(null)"
@@ -199,23 +155,10 @@
         title="CONTROLS.CATEGORIZATION_RULES.DELETE_TITLE"
         message="CONTROLS.CATEGORIZATION_RULES.DELETE_MESSAGE"
         confirmLabel="COMMON.DELETE"
-        [optionLabel]="canPromote() ? 'CONTROLS.RULES.MAKE_CHAMPION' : null"
-        [option]="false"
-        [params]="{ id: $any(p).rule.rule_id, version: shownVersion() }"
+        [params]="{ id: $any(p).rule.rule_id, version: store.champion() }"
         [danger]="true"
         [busy]="busy()"
-        (confirmed)="confirm(p, $event)"
-        (cancelled)="pending.set(null)"
-      />
-    }
-    @case ('promote') {
-      <hermes-confirm-dialog
-        title="CONTROLS.VERSIONS.PROMOTE_TITLE"
-        message="CONTROLS.VERSIONS.PROMOTE_MESSAGE"
-        confirmLabel="CONTROLS.VERSIONS.PROMOTE"
-        [params]="{ version: $any(p).version, champion: store.champion() }"
-        [busy]="busy()"
-        (confirmed)="confirm(p, false)"
+        (confirmed)="confirm(p, true)"
         (cancelled)="pending.set(null)"
       />
     }

@@ -234,8 +234,6 @@ class ImportCategorizationMappingRequest(Body):
 class ExportCategorizationRulesRequest(Body):
     """Corps de `POST /api/controls/{id}/categorization-rules/export` : les règles à exporter (toutes si absent)."""
     rule_ids: list[int] | None = None
-    version: str | None = None
-    """Version dont les règles sont exportées (la champion si absent)."""
 class CategorizationImportPreview(Body):
     """Règles après import, et leur écart avec la champion. Rien n'est enregistré."""
     filename: str
@@ -635,82 +633,12 @@ class ToggleCategorizationRulesRequest(Body):
     """Active/désactive des règles de catégorisation par leur rule_id."""
     enabled_rule_ids: list[int]
     make_champion: bool = False
-    """Promouvoir la nouvelle version (manager ou admin)."""
-    base_version: str | None = None
-    """Version dont les règles sont modifiées (la champion si absent)."""
 class UpsertCategorizationRuleRequest(Body):
     """Ajoute ou met à jour une règle de catégorisation.
     rule_id existant → update ; absent → ajout en fin de liste.
     """
     rule: CategorizationRule
     make_champion: bool = False
-    """Promouvoir la nouvelle version (manager ou admin)."""
-    base_version: str | None = None
-    """Version dont les règles sont modifiées (la champion si absent)."""
-class RuleFormulaRequest(Body):
-    """Corps de `POST /api/controls/{id}/categorization-rules/formula/check` : les deux formules d'une règle,
-    écrites comme dans le fichier de mapping (`if(condition, 'Catégorie', [Macro_Category])`)."""
-    macro_formula: str | None = Field(default=None, max_length=16_000)
-    submacro_formula: str | None = Field(default=None, max_length=16_000)
-    rule_id: int | None = Field(default=None, ge=1)
-    lang: Literal["fr", "en"] = "fr"
-    """Langue des messages et de la phrase qui dit ce que fait la règle."""
-class SaveRuleFormulaRequest(RuleFormulaRequest):
-    """Corps de `POST /api/controls/{id}/categorization-rules/formula` : la règle à enregistrer dans une nouvelle version.
-    `create` : nouvelle règle, sous le numéro `rule_id` s'il est libre, sinon sous le premier numéro libre ;
-    sans `create`, la règle `rule_id` est remplacée à sa place."""
-    create: bool = False
-    enabled: bool = True
-    make_champion: bool = False
-    """Promouvoir la nouvelle version (manager ou admin)."""
-    base_version: str | None = None
-    """Version dont les règles sont modifiées (la champion si absent)."""
-class RuleFormulaCheck(Body):
-    """Ce que donnent les deux formules : leurs erreurs, ou la règle compilée et ce qu'elle fait. Rien n'est enregistré."""
-    valid: bool
-    diagnostics: list[dict[str, Any]]
-    """Par erreur : `dimension` (macro / submacro), `position` (depuis 0, dans le texte saisi), `kind`, `message`."""
-    rule: dict[str, Any] | None = None
-    description: str = ""
-    """Phrase écrite depuis la règle compilée : ce que le moteur fera."""
-    macro_category: str | None = None
-    submacro_category: str | None = None
-    submacro_computed: bool = False
-    """Vrai quand la sous-macro est calculée par ligne (`'Fees - ' & [Section]`)."""
-    columns: list[str] = Field(default_factory=list)
-    """Colonnes de données lues par les formules."""
-class RuleFormulaOpened(Body):
-    """Une règle existante, rouverte sous forme de formules."""
-    rule_id: int
-    enabled: bool
-    macro_formula: str | None
-    submacro_formula: str | None
-    description: str
-    editable: bool
-    """Faux quand aucune formule ne peut écrire la règle : les champs sont vides, les remplir la remplace."""
-    reason: str | None = None
-class RuleFormulaSaved(ControlVersionResponse):
-    """La version créée, et le numéro de la règle enregistrée."""
-    rule_id: int
-class RuleFormulaColumns(Body):
-    """Colonnes proposées pendant la saisie d'une formule."""
-    columns: list[str]
-    """Colonnes des règles, des données de la dernière exécution, et les deux colonnes de catégorie."""
-    data_columns: list[str]
-    """Colonnes des données de la dernière exécution ; vide si aucune n'est lisible."""
-    run_id: str | None = None
-class RuleFormulaAssistRequest(Body):
-    """Corps de `POST /api/controls/{id}/categorization-rules/formula/assist` : la formule à faire expliquer."""
-    dimension: Literal["macro", "submacro"]
-    formula: str = Field(min_length=1, max_length=16_000)
-class RuleFormulaAssistance(Body):
-    """Explication et proposition de l'IA pour une formule en erreur. Seul le compilateur valide la proposition."""
-    status: str
-    """`suggestion_valid`, `suggestion_invalid`, `no_suggestion`, `formula_valid`, `disabled`, `busy`, `unavailable`…"""
-    explanation: str
-    suggested_formula: str | None = None
-    warnings: list[str] = Field(default_factory=list)
-    model: str | None = None
 class CategorizationRuleActivityRequest(Body):
     """Replay champion or draft rules without AI or persistence."""
     run_id: Identifier | None = None
