@@ -343,7 +343,7 @@ Defined in `app/core/errors.py`; registered in `app/api/app.py`.
 | Prefix | `/api` for every route (set in router prefixes or in `include_router(..., prefix="/api")`) |
 | Versioning | **Not found in the code** (no `/v1`). The application version is `config.VERSION` |
 | Interactive docs | FastAPI defaults: Swagger UI `/docs`, ReDoc `/redoc`, OpenAPI JSON `/openapi.json` (no override in `create_app`) |
-| Authentication | Cookie `hermes_session` through `get_current_user` (router-level on most routers). `IS_DEV_MODE` returns a fake admin |
+| Authentication | Cookie `hermes_session` through `get_current_user` (router-level on most routers). `IS_DEV_MODE` returns a fake admin, to local clients only (`app/api/dev_mode_guard.py`) |
 | CSRF | Enforced only where noted (`auth`, `session`, `assistant`, `categorization_ml*`): cookie `hermes_csrf` compared to header `X-CSRF-Token` |
 | Content types | JSON, multipart (uploads), `text/csv`, xlsx streams/files |
 | SSE / WebSocket | **Not found in the code.** Long jobs are polled; chat is request/response |
@@ -414,7 +414,7 @@ Every response is `Cache-Control: no-store`. Schemas: `app/schemas/session.py`.
 | GET | `/api/controls/{control_id}` | `:155 get_control` | path | `ControlSummary`; 404, 422 | Detail with versions |
 | GET | `/api/controls/{control_id}/history` | `:170 get_history` | `limit` (1-50, default 50), `cursor` | `HistoryResponse`; 404, 422 | Cursor-paginated business history |
 | GET | `/api/controls/{control_id}/versions/{version}` | `:220 get_version` | path | raw JSON dict; 404 | Raw version document |
-| POST | `/api/controls` | `:229 create_control` | `ControlCreateRequest` | `ControlVersionResponse` 201; 409, 422 | Create control as v001 (champion) |
+| POST | `/api/controls` | `:229 create_control` | `ControlCreateRequest` | `ControlVersionResponse` 201; 403 (admin only), 409, 422 | Create control as v001 (champion) |
 | POST | `/api/controls/{control_id}/versions` | `:238 create_version` | `ControlVersionRequest` | 201; 422 | New immutable version |
 | PUT | `/api/controls/{control_id}/champion` | `:276 set_champion` | `SetChampionRequest{version}` | 200; 403, 404, 422 | Promote a version (403 for a controller when its categorization rules differ from the champion's) |
 | PUT | `/api/controls/{control_id}/planning` | `:300 update_planning` | `UpdatePlanningRequest{risk_level, planning, make_champion=true}` | 200 | Planning/risk -> new version |
@@ -539,12 +539,12 @@ Error codes used by these routes: 401 (no principal), 403 `profile_required`, 40
 | GET | `/api/schedules/{control_id}` | `:15 get_schedule` | Session | path | `ScheduleRead`; 404 | One schedule |
 | PUT | `/api/schedules/{control_id}` | `:22 update_schedule` | Session + **admin** (403) | `ScheduleUpdate` | `ScheduleRead` | Upsert a schedule |
 | GET | `/api/controls/{control_id}/occurrences` | `occurrences.py:16 list_occurrences` | Scope | `limit` 1-100 (default 24) | `list[OccurrenceRead]` | Occurrences of a control |
-| GET | `/api/occurrences/{occurrence_id}` | `:40 get_occurrence` | Session | path | `OccurrenceRead`; 404 | One occurrence |
-| POST | `/api/occurrences/{occurrence_id}/close` | `:51 close_occurrence` | Session | none | `OccurrenceRead`; 404 | Manual close |
+| GET | `/api/occurrences/{occurrence_id}` | `:40 get_occurrence` | Scope (owner of the occurrence or of one of its steps; manager/admin: all) | path | `OccurrenceRead`; 404 | One occurrence |
+| POST | `/api/occurrences/{occurrence_id}/close` | `:51 close_occurrence` | Scope (same rule as the read) | none | `OccurrenceRead`; 404 | Manual close |
 | POST | `/api/occurrences/{occurrence_id}/validate` | `:64 validate_occurrence` | Session + manager/admin (in service) | none | `OccurrenceRead`; 403, 404 | Manager validation |
 | POST | `/api/occurrences/{occurrence_id}/waive` | `:77 waive_occurrence` | Session + manager/admin (in service) | `WaiveRequest{reason >= 3 chars}` | `OccurrenceRead`; 403, 404, 422 | Waive |
 
-### 5.9 Loader: workbooks, databases, datasets, demo sources (all Session)
+### 5.9 Loader: workbooks, databases, datasets (all **admin**, 403 `ADMIN_REQUIRED`), demo sources (Session)
 
 | Method | Path | Handler | Request | Response / errors | Purpose |
 |---|---|---|---|---|---|
@@ -572,14 +572,14 @@ Error codes used by these routes: 401 (no principal), 403 `profile_required`, 40
 | GET | `/api/sql/default` | `:29` | none | `DefaultSqlRead` | Demo |
 | POST | `/api/sql/execute` | `:33` | `SqlQueryRun` | `SqlResultRead` | Demo: canned result, SQL is never executed |
 
-### 5.10 AI: SQL generation and contextual chat (`app/api/ai_sql.py`, base `/api/ai`, Session on every handler)
+### 5.10 AI: SQL generation and contextual chat (`app/api/ai_sql.py`, base `/api/ai`, Session on every handler; the four `/sql-gen` routes are **admin**)
 
 | Method | Path | Handler | Request | Response / errors | Purpose |
 |---|---|---|---|---|---|
 | POST | `/api/ai/sql-gen` | `:421 generate_sql` (`@log_action(GenerateSql)`) | `SqlGenRequest` | `SqlGenResponse` 201; 503 | Generate SQL (stub when LLM disabled) |
 | GET | `/api/ai/sql-gen` | `:473` | `control_id?`, `limit` (1-200), `offset` | `GeneratedSqlListSchema` | List generated SQL |
 | GET | `/api/ai/sql-gen/{record_id}` | `:499` | path | `GeneratedSqlRead`; 404 | One |
-| DELETE | `/api/ai/sql-gen/{record_id}` | `:520` | path | 204; 404. Docstring says "(ADMIN)" but **no role check exists** | Delete |
+| DELETE | `/api/ai/sql-gen/{record_id}` | `:520` | path | 204; 403, 404 | Delete (admin) |
 | GET | `/api/ai/chat/models` | `:540 list_chat_models` | none | `ChatModelsResponse` | Model catalogue (`gpt-5.6-sol`, `claude-sonnet-4.6`) |
 | POST | `/api/ai/chat` | `:556 chat_with_context` | `ChatRequest` | `ChatResponse`; 503 | Legacy stateless chat (no run authorization) |
 | POST | `/api/ai/chat/v2` | `:798 chat_with_persistence` | `ChatRequestV2` (`mode`: `contextuel` or `audit`) | `ChatResponseV2`; 403, 404, 409, 503 and audit codes | Persisted chat turn |
@@ -627,13 +627,13 @@ Router-wide: Session, `Cache-Control: no-store`, structured errors `ErrorDetail{
 | GET | `/api/admin/user-profiles` | `user_profiles.py:24 list_profiles` | Admin (role + `data/admins.json`) | none | `list[UserProfile]` | List CCC/DATR grants |
 | PUT | `/api/admin/user-profiles` | `:27 grant_profile` | Admin; **no CSRF** | `UserProfileGrant{email, profile: ccc|datr}` | `UserProfile` 201; 409, 422 | Grant |
 | DELETE | `/api/admin/user-profiles/{profile_id}` | `:35 revoke_profile` | Admin; **no CSRF** | path | 204; 404 | Revoke |
-| GET | `/api/logs` | `logs.py:39 get_logs` | API key (if configured) | `action`, `email`, `from_date`, `to_date`, `search`, `limit` (1-2000, default 500), `offset` | `LogsResponse` | Activity logs |
+| GET | `/api/logs` | `logs.py:39 get_logs` | API key | `action`, `email`, `from_date`, `to_date`, `search`, `limit` (1-2000, default 500), `offset` | `LogsResponse` | Activity logs |
 | GET | `/api/logs/stats` | `:61` | API key | none | `LogsStatsResponse` | Stats |
 | GET | `/api/logs/export` | `:64` | API key | filters (cap 10000 rows) | CSV stream | Export (formula-injection guard) |
 | DELETE | `/api/logs` | `:97` | API key | `from_date`, `to_date` | `LogsDeleteResponse` | Delete by date range |
 | DELETE | `/api/logs/purge` | `:105` | API key | `ttl_days` (1-3650, default 90) | `LogsDeleteResponse` | TTL purge |
 
-**API key behavior (`logs.py:26`).** The `X-API-Key` header is compared with `NXIXB_GP_API_KEY` using `secrets.compare_digest`. The key is read **once at import time**; if it is empty, the guard does nothing and **all five log routes, including the DELETE ones, are public**. There is no `get_current_user`, CSRF or role check on these routes.
+**API key behavior (`logs.py`).** The `X-API-Key` header is compared with `NXIXB_GP_API_KEY` using `secrets.compare_digest`. The key is read **once at import time**. If it is empty, all five routes answer **503** outside dev mode, whatever header the caller sends; in dev mode they stay open (local clients only). There is no `get_current_user`, CSRF or role check on these routes: whoever holds the key can read and delete the journal.
 
 ### 5.13 Categorization ML administration (`/api/admin/categorization-ml`)
 
@@ -1042,7 +1042,7 @@ sequenceDiagram
 
 - Client: Authlib, registered **only when not in dev mode** (`app/services/auth/oauth_client.py`), `token_endpoint_auth_method=client_secret_post`, scopes from `SCOPES` (default `openid profile email`). **PKCE: Not found in the code.**
 - ID token: `AuthService.parse_and_validate_id_token` (`app/services/auth/auth_service.py`) fetches the JWKS with `requests.get(JWKS_URI, timeout=10, verify=True)`, caches keys by `kid`, accepts `RS256` and `RS512`, checks `audience = CLIENT_ID` and `issuer = ISSUER`.
-- **Dev mode** (`IS_DEV_MODE=true`): `/api/login` skips OAuth, creates a session for a fake user and redirects to `{APP_ORIGINS}/sso`; `get_current_user` returns a fake admin (`sub` `dev-user-001`). Never enable in production.
+- **Dev mode** (`IS_DEV_MODE=true`): `/api/login` skips OAuth, creates a session for a fake user and redirects to `{APP_ORIGINS}/sso`; `get_current_user` returns a fake admin (`sub` `dev-user-001`). Never enable in production. In this mode `DevModeLocalOnlyMiddleware` answers 403 to every client that is not the machine itself (loopback) or listed in `DEV_MODE_TRUSTED_CLIENTS`, wherever the server listens.
 
 ### 8.2 Sessions, cookies and tokens
 
@@ -1050,7 +1050,7 @@ The session is **opaque and server-side** (`app/services/auth/session_service.py
 
 | Cookie | HttpOnly | Lifetime | Notes |
 |---|---|---|---|
-| `hermes_session` (`SESSION_COOKIE_NAME`) | yes | `SESSION_ABSOLUTE_TIMEOUT_SECONDS` (28800) | opaque token; `secure = not local`; `samesite` is `lax` locally and `none` otherwise; domain from `SESSION_COOKIE_DOMAIN`, else none locally or a fixed deployment domain otherwise (`app/api/auth.py`) |
+| `hermes_session` (`SESSION_COOKIE_NAME`) | yes | `SESSION_ABSOLUTE_TIMEOUT_SECONDS` (28800) | opaque token; `secure = not local`; `samesite` is `lax` locally and `SESSION_COOKIE_SAMESITE` (default `lax`) otherwise; domain from `SESSION_COOKIE_DOMAIN`, else **host-only** (no `Domain` attribute). Sign-in, sign-out and lock also expire the cookie an earlier version left on the fixed parent domain (`app/api/session_cookies.py`) |
 | `hermes_csrf` (`CSRF_COOKIE_NAME`) | no (read by the front) | browser session | random `token_urlsafe(32)` |
 | `hermes_starlette_session` | managed by Starlette | 600 s | holds the OAuth `state` during login only |
 
@@ -1095,17 +1095,17 @@ Password hashing (passlib, bcrypt, etc.): **Not found in the code**; there is no
 |---|---|
 | CORS | `CORSMiddleware`, origins from `APP_ORIGINS` (comma separated, default `http://localhost:4200`), credentials allowed, all methods and headers |
 | Origin check | `OriginValidationMiddleware` on non-safe methods under `/api/` |
-| CSRF | Double-submit (cookie `hermes_csrf` vs header `X-CSRF-Token`, `secrets.compare_digest`) enforced on `/api/logout`, `/api/session/*` writes, assistant writes and ML admin writes. **Not enforced** on the other mutating routes (controls, executions, inputs, evaluations, `/api/ai/chat*`, `/api/ai/sql-gen`, workbooks, databases, datasets, `/api/admin/user-profiles`, closing, dispositions, evidence). Those rely on the Origin check and on the session cookie, which is `SameSite=Lax` locally but `SameSite=None` when deployed |
+| CSRF | Double-submit (cookie `hermes_csrf` vs header `X-CSRF-Token`, `secrets.compare_digest`) enforced on `/api/logout`, `/api/session/*` writes, assistant writes and ML admin writes. **Not enforced** on the other mutating routes (controls, executions, inputs, evaluations, `/api/ai/chat*`, `/api/ai/sql-gen`, workbooks, databases, datasets, `/api/admin/user-profiles`, closing, dispositions, evidence). Those rely on the Origin check (a write that carries the session cookie must send an allowed `Origin`, outside dev mode) and on the session cookie, which is `SameSite=Lax` by default |
 | Rate limiting | **Not found in the code** (LLM spending is capped by a per-run and per-day budget instead) |
-| Security headers | **Not found in the code** (only `Cache-Control: no-store` on selected responses) |
+| Security headers | `SecurityHeadersMiddleware` (`app/api/security_headers.py`) on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a `Content-Security-Policy` without scripts or framing, and `Strict-Transport-Security` outside dev mode. `/docs`, `/redoc` and `/openapi.json` exist in dev mode only |
 | Input validation | Pydantic with `extra="forbid"`; identifier regexes; path confinement (`utils_io.confine`); upload size and type limits; SQL on uploaded databases limited to a single `SELECT`/`WITH` with timeout and row cap; template uploads checked for extension, zip size, DOCTYPE and Jinja AST; Jinja rendering in a sandbox; regex rules capped at 200 characters; DuckDB transforms run with external access disabled |
-| API key | `X-API-Key` on `/api/logs*`, disabled when `NXIXB_GP_API_KEY` is empty |
+| API key | `X-API-Key` on `/api/logs*`; with an empty `NXIXB_GP_API_KEY` the routes answer 503 outside dev mode |
 | CSV export | Cells starting with `= + - @` are prefixed with `'` (`logs.py`) |
 
 ### 8.5 Secrets and sensitive configuration
 
 - All secrets come from environment variables or `.env` through `Settings` (`app/config.py`); no secret is hard-coded in the code that was read.
-- Startup validators (`Settings` model validators) **refuse to start** when: `IS_DEV_MODE` is on with a non-loopback `API_HOST`; `SECRET_KEY` is still `change-me-in-production` outside dev; `SESSION_PEPPER`, `DRAFT_ENCRYPTION_KEY` or `TOKEN_ENCRYPTION_KEY` are empty outside dev; `HERMES_LLM_ENABLED=true` with missing gateway variables; invalid chat model keys or protocols.
+- Startup validators (`Settings` model validators) **refuse to start** when: `IS_DEV_MODE` is on with a non-loopback `API_HOST` (`0.0.0.0` included); `DEV_MODE_TRUSTED_CLIENTS` is unreadable or covers every address; `SECRET_KEY` is still `change-me-in-production` outside dev; `SESSION_PEPPER`, `DRAFT_ENCRYPTION_KEY` or `TOKEN_ENCRYPTION_KEY` are empty outside dev; one of these four secrets is still the `[TO_CHANGE]` placeholder outside dev; `SESSION_COOKIE_SAMESITE` is not `lax`, `strict` or `none`; `USE_OPENAI_COMPATIBLE=true` outside dev with an `OPENAI_BASE_URL` host that is neither loopback nor in `OPENAI_ALLOWED_HOSTS`; `HERMES_LLM_ENABLED=true` with missing gateway variables; invalid chat model keys or protocols.
 - Key rotation: `DRAFT_ENCRYPTION_KEY_VERSION` with `PREVIOUS_DRAFT_ENCRYPTION_KEYS`, and `TOKEN_ENCRYPTION_KEY_VERSION` with `PREVIOUS_TOKEN_ENCRYPTION_KEYS`.
 - Logged personal data: activity-log e-mails and names are base64-encoded when read (encoding, not encryption).
 - Dependency pins reference CVE fixes (comments in `requirements.txt`).
@@ -1131,7 +1131,8 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 |---|---|---|---|
 | `APP_NAME` | Application name | no | `HERMES` |
 | `APP_ORIGINS` | CORS origins (comma separated) | no | `http://localhost:4200` |
-| `IS_DEV_MODE` | Bypass SSO, inject fake admin | no | `false` |
+| `IS_DEV_MODE` | Bypass SSO, inject fake admin; local clients only | no | `false` |
+| `DEV_MODE_TRUSTED_CLIENTS` | Addresses or ranges served in dev mode besides the machine itself (comma-separated) | no | empty |
 | `SECRET_KEY` | Starlette session middleware key | yes outside dev | `change-me-in-production` (refused) |
 | `SESSION_PEPPER` | HMAC key for session ids | yes outside dev | empty |
 | `DRAFT_ENCRYPTION_KEY` | Draft encryption key | yes outside dev | empty |
@@ -1139,7 +1140,8 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 | `TOKEN_ENCRYPTION_KEY` | OIDC token encryption key | yes outside dev | empty |
 | `TOKEN_ENCRYPTION_KEY_VERSION`, `PREVIOUS_TOKEN_ENCRYPTION_KEYS` | Token key rotation | no | `v1`, empty |
 | `SESSION_COOKIE_NAME` | Session cookie name | no | `hermes_session` |
-| `SESSION_COOKIE_DOMAIN` | Session cookie domain | no | empty |
+| `SESSION_COOKIE_DOMAIN` | Domain of the session and CSRF cookies; empty keeps the session cookie host-only | no | empty |
+| `SESSION_COOKIE_SAMESITE` | `lax`, `strict` or `none` for both cookies when deployed | no | `lax` |
 | `SESSION_IDLE_TIMEOUT_SECONDS` | Idle timeout | no | `1800` |
 | `SESSION_TOUCH_INTERVAL_SECONDS` | Touch interval | no | `30` |
 | `SESSION_ABSOLUTE_TIMEOUT_SECONDS` | Absolute timeout | no | `28800` |
@@ -1159,7 +1161,7 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 | `HERMES_ROLE_MAP` | JSON group-to-role map | no | `{"GRP_HERMES_MANAGERS":"manager","GRP_HERMES_CONTROLEURS":"controller","GRP_HERMES_ADMINS":"admin"}` |
 | `HERMES_DEFAULT_ROLE` | Fallback role | no | `controller` |
 | `HERMES_DEV_ROLE` | Forced role | no | unset |
-| `NXIXB_GP_API_KEY` | `/api/logs` API key (empty disables the check) | no | empty |
+| `NXIXB_GP_API_KEY` | `/api/logs` API key (empty: 503 outside dev mode) | no | empty |
 | `API_HOST`, `API_PORT` | CLI `serve` defaults | no | `127.0.0.1`, `8000` |
 | `DATA_BASE_PATH` | UC-012 legacy period folder; also locates `activity_logs.db` | no | empty |
 | `DATA_DIR` | Persistent data root | no | `<root>/data` |
@@ -1218,7 +1220,7 @@ Names are the upper-case form of the field. "Required" means startup fails witho
 |---|---|---|---|
 | Auth | SSO bypassed, fake admin (`dev-user-001`); `/api/login` creates a fake session | Root `conftest.py` sets `IS_DEV_MODE=true` by default (Jenkins has no `.env`); the `client` fixture overrides `get_current_user` with a fake admin | OIDC; `SECRET_KEY`, `SESSION_PEPPER`, `DRAFT_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY` required |
 | Listening host | Must be loopback (validator and CLI refuse otherwise) | n/a | Any |
-| Cookies | `secure=false`, `samesite=lax` | | `secure=true`, `samesite=none` |
+| Cookies | `secure=false`, `samesite=lax` | | `secure=true`, `samesite=lax` by default, session cookie host-only |
 | Starlette session cookie | `https_only=false` | | `https_only=true` |
 | Server | `start.ps1` with `--reload` | `TestClient` | 4 workers with `start.ps1 -Prod`; the `Dockerfile` has no start command (section 13) |
 | SQL logging | `echo=true` on the engine | | off |
@@ -1273,7 +1275,7 @@ Source: `hermes_front` (read-only inspection of `package.json`, `src/app/app.con
 | Streaming | `EventSource`, `WebSocket`, `XMLHttpRequest` and raw `fetch()`: **Not found in the code**. Long jobs are polled with `setTimeout` (execution list and detail, full export, bulk jobs); chat is request/response |
 | i18n | `GET /i18n/{lang}.json` is a same-origin static file, not an API call |
 
-Back-end side requirements that follow from this: `APP_ORIGINS` must contain the front origin (CORS and `OriginValidationMiddleware`), cookies must be sent cross-origin (`SameSite=None; Secure` when deployed), and the callback `REDIRECT_URI` must point to the back end `/api/openid`.
+Back-end side requirements that follow from this: `APP_ORIGINS` must contain the front origin (CORS and `OriginValidationMiddleware`), the front and the API must share the same site for the default `SameSite=Lax` session cookie to be sent (otherwise set `SESSION_COOKIE_SAMESITE=none`), and the callback `REDIRECT_URI` must point to the back end `/api/openid`.
 
 ### 11.2 Cross-check method
 
@@ -1468,18 +1470,17 @@ Items are grouped by theme; each was observed in the code that was read, except 
 
 | Concern | Evidence |
 |---|---|
-| **`/api/logs*` are fully public when `NXIXB_GP_API_KEY` is empty**, including `DELETE /api/logs` and `/purge`; the key is read once at import time; there is no user authentication or role check on these routes | `app/api/logs.py`, `app/api/app.py` docstring |
+| `/api/logs*` have no user authentication or role check: the API key is the only guard (mandatory outside dev mode since 2026-12-22), and its holder can delete the journal | `app/api/logs.py` |
 | **TLS verification disabled** for gateway calls: `httpx` calls with `verify=False` are hard-coded in `sql_gen_service.py` (lines 138, 179), `chat_service.py` (174, 237) and `audit_chat_service.py` (163, 185), and the setting `HERMES_LLM_SSL_VERIFY` defaults to `"False"`. Other paths (`langchain_MyCompany`, `assistant_provider`) apply stricter verification | `app/services/ai/` |
-| CSRF is enforced only on session, logout, assistant and ML-admin routes. Controls, executions, inputs, evaluations, datasets, workbooks, databases, chat, SQL generation, closing, dispositions, evidence and `/api/admin/user-profiles` (grant and revoke) are mutating routes without CSRF validation; protection relies on the Origin check, which only rejects requests that carry an `Origin` header, and on cookies that are `SameSite=None` when deployed | `app/api/*` |
-| `DELETE /api/ai/sql-gen/{id}` is documented "(ADMIN)" but only requires a session | `app/api/ai_sql.py:520` |
+| The CSRF token is enforced only on session, logout, assistant and ML-admin routes. The other mutating routes rely on the Origin check (an allowed `Origin` is required when the session cookie is sent) and on the `SameSite=Lax` session cookie | `app/api/app.py`, section 8.4 |
 | `POST /api/ai/chat` (legacy) and `POST /api/ai/chat/conversations` do not authorize the requested `run_id` against the user's scope | `app/api/ai_sql.py` |
-| `POST /api/occurrences/{id}/close` has no role or scope check; `GET /api/occurrences/{id}` has no scope check | `app/api/occurrences.py` |
 | `GET /api/session` is public and reads the cookie directly (no dev-mode bypass) | `app/api/session.py` |
 | `Dockerfile` applies `chmod -R 777` to the application tree | `Dockerfile` |
-| `SECRET_KEY`, `SESSION_PEPPER` and encryption keys are validated for presence only; there is no minimum-length check | `app/config.py` |
-| No rate limiting and no HTTP security headers | section 8.4 |
+| `SECRET_KEY`, `SESSION_PEPPER` and encryption keys are validated for presence and against the `[TO_CHANGE]` placeholder only; there is no minimum-length check | `app/config.py` |
+| No rate limiting | section 8.4 |
 | Activity-log personal data is only base64-encoded, not encrypted | `app/infrastructure/activity_logger.py` |
-| Cookie domain for non-local deployments falls back to a fixed value in code when `SESSION_COOKIE_DOMAIN` is empty | `app/api/auth.py` |
+| The CSRF cookie (not the session cookie) still falls back to a fixed parent domain in code when `SESSION_COOKIE_DOMAIN` is empty, because the front reads it from another host | `app/api/session_cookies.py` |
+| Control writes open to any controller by design, to be confirmed by the business: deleting a non-champion version, planning, description, evidence upload and deletion | `app/api/controls.py`, `app/api/evidence.py` |
 
 ### 15.3 Concurrency, async-safety and scalability
 

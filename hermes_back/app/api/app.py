@@ -5,12 +5,13 @@ exigent un cookie JWT valide (`access_token`) posé par `/openid` après
 authentification. Seules `/api/health` et les routes SSO (`/login`, `/openid`,
 `/me`, `/logout`) sont publiques par nature.
 
-Les routes `/api/logs` sont protégées par API Key (`X-API-Key`) — attention :
-si `NXIXB_GP_API_KEY` n'est pas définie dans l'environnement, cette protection
-est désactivée.
+Les routes `/api/logs` sont protégées par API Key (`X-API-Key`). Si
+`NXIXB_GP_API_KEY` n'est pas définie dans l'environnement, elles répondent 503,
+sauf en mode développement.
 
 En mode développement (`IS_DEV_MODE=True`), l'authentification est court-circuitée
-et un utilisateur fictif admin est injecté — ne jamais activer en production.
+et un utilisateur fictif admin est injecté — ne jamais activer en production. Dans
+ce mode, seuls les clients locaux sont servis (`app/api/dev_mode_guard.py`).
 """
 
 # ---------------------------------------------------------------------------
@@ -131,7 +132,9 @@ from app.api import (
     workbooks,
 )
 from app.api.deps import AppContext
+from app.api.dev_mode_guard import DevModeLocalOnlyMiddleware
 from app.api.schemas import HealthResponse
+from app.api.security_headers import SecurityHeadersMiddleware
 from app.core import tracking
 from app.core.database import checkpoint as legacy_checkpoint
 from app.core.database import init_db, initialize_raw_db
@@ -178,6 +181,10 @@ class OriginValidationMiddleware(BaseHTTPMiddleware):
             origin = request.headers.get("origin")
             if origin and origin not in settings.cors_origins:
                 return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+            # Une écriture portée par le cookie de session vient d'un navigateur, qui envoie toujours Origin. Sans cet
+            # en-tête, seul un appel sans session passe (clé d'API, outil en ligne de commande).
+            if not origin and not settings.is_dev_mode and request.cookies.get(settings.session_cookie_name):
+                return JSONResponse(status_code=403, content={"detail": "Origin required"})
         return await call_next(request)
 
 
@@ -258,17 +265,23 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
             legacy_checkpoint()
             application.state.context = None
 
+    # La documentation interactive décrit toutes les routes : elle n'est servie qu'en mode développement.
+    documented = settings.is_dev_mode
     application = FastAPI(
         title="HERMES",
         version=config.VERSION,
         description="Contrôle de données financières — API authentifiée via SSO MyCompany (OAuth2/OIDC)",
         lifespan=lifespan,
         debug=settings.debug,
+        docs_url="/docs" if documented else None,
+        redoc_url="/redoc" if documented else None,
+        openapi_url="/openapi.json" if documented else None,
     )
     application.state.context = ctx
     # Middleware order: last-added = outermost (wraps everything below it).
     # SessionMiddleware must be innermost so its error responses are wrapped by CORS.
-    # Stack from outermost to innermost: CORS → OriginValidation → Session → app
+    # Stack from outermost to innermost:
+    # SecurityHeaders → DevModeLocalOnly (development mode only) → CORS → OriginValidation → Session → app
     application.add_middleware(
         SessionMiddleware,
         secret_key=settings.secret_key,
@@ -285,6 +298,12 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    if settings.is_dev_mode:
+        # Tout client est administrateur dans ce mode : seuls les clients locaux sont servis, où que le serveur écoute.
+        application.add_middleware(DevModeLocalOnlyMiddleware, trusted=settings.dev_mode_trusted_networks)
+    # Outermost: the refusals of the middlewares above carry the headers too. The interactive documentation loads its
+    # own scripts, so it is left out of the content policy (it only exists in development mode).
+    application.add_middleware(SecurityHeadersMiddleware, hsts=not settings.is_dev_mode, csp_exempt_paths=("/docs", "/redoc"))
     # ---------------------------------------------------------------------------
     # Routes
     # ---------------------------------------------------------------------------
@@ -302,7 +321,8 @@ def create_app(app_context: AppContext | None = None) -> FastAPI:
             version=config.VERSION,
             mlflow_tracking=config.get_mlflow_tracking_active(),
             mlflow_traces=config.get_mlflow_traces_active(),
-            mlflow_tracking_uri=config.get_mlflow_tracking_uri(),
+            # Route publique : hors mode développement, elle ne dit pas où MLflow range ses données.
+            mlflow_tracking_uri=config.get_mlflow_tracking_uri() if settings.is_dev_mode else "",
             warnings=list(tracking.warnings),
         )
 
