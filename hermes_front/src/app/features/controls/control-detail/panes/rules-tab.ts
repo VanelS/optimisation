@@ -3,17 +3,31 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { Observable, map } from 'rxjs';
+import { map } from 'rxjs';
 import { Api, saveBlob } from '../../../../core/api';
 import { CategorizationRule } from '../../../../core/categorization-expression';
 import { ControlVersionResponse } from '../../../../core/models';
+import {
+  StoredDraft,
+  changeCount,
+  draftSummary,
+  readStoredDraft,
+  rebased,
+  ruleChanges,
+  storeDraft,
+  withRemovedBack,
+  withRule,
+  withStatus,
+  withoutRules,
+} from '../../../../core/rules-draft';
 import { ToastService } from '../../../../core/toast.service';
-import { AuthService } from '../../../../services/auth.service';
 import {
   CategorizationRulesPanel,
   ColumnsValidation,
+  PreviewRequest,
   PreviewState,
   RuleActivityResponse,
+  RunOption,
 } from '../../../../shared/categorization-rules-panel/categorization-rules-panel';
 import { FORMAT_PIPES } from '../../../../shared/format.pipes';
 import { SpinnerComponent } from '../../../../shared/spinner.component';
@@ -23,22 +37,19 @@ import { ControlDetailStore } from '../control-detail.store';
 import { localIsoDay } from '../../planning/planning-logic';
 import { MappingImport } from '../rules-import/mapping-import';
 import { RulesImportApi } from '../rules-import/rules-import-api';
-import { RuleEditorApi, RuleToSave } from '../rule-editor/rule-editor-api';
-import { RuleFormulaDialog } from '../rule-editor/rule-formula-dialog';
 import { writtenDescription } from '../rule-text';
 import { errorDetail } from './pane-utils';
 import { SettingsPane } from './settings-pane';
 
 type SubTab = 'analysis' | 'categorization' | 'settings';
 
-const versionNumber = (version: string): number => Number(version.replace(/^v/, '')) || 0;
-
 /** A change that creates a new version, awaiting confirmation. */
-type PendingChange =
-  | { kind: 'judge-toggle'; rule: JudgeRule; enable: boolean }
-  | { kind: 'cat-toggle'; ruleId: number; enable: boolean }
-  | { kind: 'cat-delete'; rule: CategorizationRule }
-  | { kind: 'promote'; version: string };
+type PendingChange = { kind: 'judge-toggle'; rule: JudgeRule; enable: boolean };
+
+/** What the draft bar asks to confirm: saving the draft, dropping it, or saving it although the champion moved. */
+type DraftQuestion = 'save' | 'discard' | { champion: string };
+
+const RUNS_OFFERED = 20;
 
 @Component({
   selector: 'hermes-control-rules-tab',
@@ -48,7 +59,6 @@ type PendingChange =
     SpinnerComponent,
     ConfirmDialogComponent,
     CategorizationRulesPanel,
-    RuleFormulaDialog,
     MappingImport,
     SettingsPane,
     ...FORMAT_PIPES,
@@ -61,8 +71,6 @@ export class RulesTab {
   protected readonly store = inject(ControlDetailStore);
   private readonly api = inject(Api);
   private readonly rulesApi = inject(RulesImportApi);
-  private readonly ruleEditor = inject(RuleEditorApi);
-  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly lang = toSignal(this.translate.onLangChange.pipe(map((e) => e.lang)), {
@@ -82,71 +90,154 @@ export class RulesTab {
   protected readonly totalKo = computed(() => (this.store.rulesSummary() ?? []).reduce((sum, s) => sum + s.n_ko, 0));
 
   // ---- Categorization rules (parent side of CategorizationRulesPanel) ----
+  /** Rules of the champion, as the server sent them. */
   protected readonly catRules = signal<CategorizationRule[] | null>(null);
+  /** Changes not saved yet: one version when they are. null: the page shows the champion's rules. */
+  protected readonly draft = signal<StoredDraft | null>(null);
+  protected readonly shownRules = computed(() => this.draft()?.rules ?? this.catRules() ?? []);
+  protected readonly summary = computed(() => draftSummary(this.catRules() ?? [], this.shownRules()));
+  protected readonly changes = computed(() => ruleChanges(this.summary()));
+  protected readonly draftCount = computed(() => (this.draft() ? changeCount(this.summary()) : 0));
+  /** The champion moved since the draft began: saving asks first. */
+  protected readonly outdated = computed(() => {
+    const draft = this.draft();
+    return draft !== null && draft.base !== this.store.champion();
+  });
+  protected readonly draftQuestion = signal<DraftQuestion | null>(null);
+  protected readonly savingDraft = signal(false);
+  protected readonly suggestions = signal<ColumnsValidation | null>(null);
+  protected readonly runs = signal<RunOption[]>([]);
   protected readonly catError = signal(false);
   protected readonly activity = signal<RuleActivityResponse | null>(null);
   protected readonly previewState = signal<PreviewState>('idle');
   protected readonly previewError = signal<string | null>(null);
   protected readonly columnsCheck = signal<ColumnsValidation | null>(null);
   protected readonly checkingColumns = signal(false);
-  protected readonly saving = signal(false);
-  protected readonly saveError = signal<string | null>(null);
   protected readonly exporting = signal(false);
-  /** The rule being written in the formula editor (`rule: null` = a new one). */
-  protected readonly editing = signal<{ rule: CategorizationRule | null } | null>(null);
-  /**
-   * Version whose rules are shown and changed when it is not the champion. A change creates a version that is
-   * not promoted: the next change starts from it, otherwise it would start again from the champion and lose it.
-   */
-  protected readonly working = signal<string | null>(null);
-  protected readonly shownVersion = computed(() => this.working() ?? this.store.champion());
-  /**
-   * A version more recent than the champion that was never promoted: rules saved earlier, by anyone. The page
-   * does not remember the version being worked on once it is closed, so this is how the work is found again.
-   */
-  protected readonly pendingVersion = computed(() => {
-    const champion = this.store.champion();
-    if (!champion || this.working()) return null;
-    const latest = [...this.store.versions()].sort((a, b) => versionNumber(b) - versionNumber(a))[0];
-    return latest && versionNumber(latest) > versionNumber(champion) ? latest : null;
-  });
-  /** Promoting categorization rules is for managers and administrators (the back end refuses anyone else). */
-  protected readonly canPromote = computed(() => this.auth.hasRole(['manager', 'admin']));
 
   constructor() {
     effect(() => {
       this.store.lastRun();
       untracked(() => this.store.ensureRulesSummary());
     });
-    // Categorization rules follow the champion, unless a version is being worked on.
+    // Categorization rules follow the champion.
     effect(() => {
       const champion = this.store.champion();
-      if (champion && this.store.isCategorization()) {
-        untracked(() => {
-          if (this.working() === champion) this.working.set(null);
-          this.loadCategorizationRules();
-        });
-      }
+      if (champion && this.store.isCategorization()) untracked(() => this.loadCategorizationRules());
     });
   }
 
   protected loadCategorizationRules(): void {
     this.catError.set(false);
-    this.ruleEditor.rules(this.store.controlId(), this.working()).subscribe({
+    const id = this.store.controlId();
+    this.api.getCategorizationRules<CategorizationRule>(id).subscribe({
       next: (rules) => {
         this.catRules.set(rules);
+        // A draft of this page stays; else the one kept on this computer comes back, on the rules just read.
+        const stored = this.draft() ?? readStoredDraft(id);
+        this.setDraft(stored ? { base: stored.base, rules: rebased(rules, stored.rules) } : null);
         if (this.previewState() === 'success') this.previewState.set('stale');
       },
       error: () => this.catError.set(true),
     });
+    if (!this.runs().length) this.loadRuns(id);
   }
 
-  protected preview(rules: CategorizationRule[] | null): void {
+  /** Runs the hits can be counted on: the last successful ones of this control. */
+  private loadRuns(id: string): void {
+    this.api.listExecutions({ control_id: id, status: 'succeeded', limit: RUNS_OFFERED }).subscribe({
+      next: (runs) =>
+        this.runs.set(
+          runs.map((run) => ({
+            run_id: run.run_id,
+            label: [run.control_date, run.control_version, run.run_id].filter(Boolean).join(' · '),
+          })),
+        ),
+      error: () => this.runs.set([]),
+    });
+  }
+
+  /** Columns and sample values the builder offers; without them the fields stay free text. */
+  protected loadSuggestions(): void {
+    this.api.validateCategorizationRules<ColumnsValidation>(this.store.controlId()).subscribe({
+      next: (res) => this.suggestions.set(res),
+      error: () => this.suggestions.set(null),
+    });
+  }
+
+  // ---- draft ----
+
+  /** Keeps the draft, here and on this computer; a draft that changes nothing is no draft. */
+  private setDraft(draft: StoredDraft | null): void {
+    const kept = draft && changeCount(draftSummary(this.catRules() ?? [], draft.rules)) > 0 ? draft : null;
+    this.draft.set(kept);
+    storeDraft(this.store.controlId(), kept);
+  }
+
+  private change(rules: CategorizationRule[]): void {
+    this.setDraft({ base: this.draft()?.base ?? this.store.champion() ?? '', rules });
+    if (this.previewState() === 'success') this.previewState.set('stale');
+  }
+
+  protected keepRule(event: { rule: CategorizationRule; isNew: boolean }): void {
+    this.change(withRule(this.shownRules(), event.rule));
+  }
+
+  protected setStatus(event: { ruleIds: number[]; enabled: boolean }): void {
+    this.change(withStatus(this.shownRules(), event.ruleIds, event.enabled));
+  }
+
+  protected removeRules(ruleIds: number[]): void {
+    this.change(withoutRules(this.shownRules(), ruleIds));
+  }
+
+  protected restoreRemoved(): void {
+    this.change(withRemovedBack(this.catRules() ?? [], this.shownRules()));
+  }
+
+  protected answerDraft(question: DraftQuestion): void {
+    if (question === 'discard') {
+      this.setDraft(null);
+      this.draftQuestion.set(null);
+      return;
+    }
+    // Saved although the champion moved: no base version, the draft applies to the champion of the moment.
+    this.saveDraft(question === 'save' ? (this.draft()?.base ?? null) : null);
+  }
+
+  private saveDraft(baseVersion: string | null): void {
+    const draft = this.draft();
+    if (!draft) return;
+    this.savingDraft.set(true);
+    this.rulesApi.saveRules(this.store.controlId(), draft.rules, baseVersion, this.store.canPromote()).subscribe({
+      next: (res) => {
+        this.savingDraft.set(false);
+        this.draftQuestion.set(null);
+        this.setDraft(null);
+        this.afterNewVersion(res);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.savingDraft.set(false);
+        const champion = (e.error as { detail?: { champion?: unknown } } | null)?.detail?.champion;
+        if (e.status === 409 && typeof champion === 'string') {
+          this.draftQuestion.set({ champion });
+          return;
+        }
+        this.draftQuestion.set(null);
+        this.toast.error(errorDetail(e) ?? 'COMMON.SAVE_ERROR');
+      },
+    });
+  }
+
+  /** Hits of the rules shown (the draft included) or of `request.rules`, on the run chosen. */
+  protected preview(request: PreviewRequest): void {
     this.previewState.set('loading');
     this.previewError.set(null);
-    // Without a list the back end replays the champion: the version being worked on is sent as a draft.
-    const shown = rules ?? (this.working() ? this.catRules() : null);
-    const body = shown ? { rules: shown as unknown as Record<string, unknown>[] } : {};
+    const rules = request.rules ?? (this.draft() ? this.shownRules() : null);
+    const body = {
+      ...(request.runId ? { run_id: request.runId } : {}),
+      ...(rules ? { rules: rules as unknown as Record<string, unknown>[] } : {}),
+    };
     this.api.getCategorizationRuleActivity<RuleActivityResponse>(this.store.controlId(), body).subscribe({
       next: (res) => {
         this.activity.set(res);
@@ -161,7 +252,7 @@ export class RulesTab {
 
   protected checkColumns(): void {
     this.checkingColumns.set(true);
-    this.ruleEditor.checkColumns<ColumnsValidation>(this.store.controlId(), this.working()).subscribe({
+    this.api.validateCategorizationRules<ColumnsValidation>(this.store.controlId()).subscribe({
       next: (res) => {
         this.checkingColumns.set(false);
         this.columnsCheck.set(res);
@@ -175,9 +266,9 @@ export class RulesTab {
 
   /** The rules shown by the panel (its filtered result) as a workbook the import reads back. */
   protected exportRules(ruleIds: number[]): void {
-    const version = this.shownVersion() ?? 'champion';
+    const version = this.store.champion() ?? 'champion';
     this.exporting.set(true);
-    this.rulesApi.export(this.store.controlId(), ruleIds, this.working()).subscribe({
+    this.rulesApi.export(this.store.controlId(), ruleIds).subscribe({
       next: (blob) => {
         this.exporting.set(false);
         saveBlob(blob, `regles_categorisation_${version}_${localIsoDay(new Date())}.xlsx`);
@@ -190,58 +281,18 @@ export class RulesTab {
     });
   }
 
-  protected openEditor(rule: CategorizationRule | null): void {
-    this.saveError.set(null);
-    this.editing.set({ rule });
-  }
-
-  /** The formulas are compiled again by the back end, which saves them in a new version (not promoted unless asked). */
-  protected saveRule(rule: RuleToSave): void {
-    this.saving.set(true);
-    this.saveError.set(null);
-    this.ruleEditor.save(this.store.controlId(), rule, this.working()).subscribe({
-      next: (res) => {
-        this.saving.set(false);
-        this.editing.set(null);
-        this.afterRulesVersion(res);
-      },
-      error: (e: HttpErrorResponse) => {
-        this.saveError.set(errorDetail(e) ?? 'COMMON.SAVE_ERROR');
-        this.saving.set(false);
-      },
-    });
-  }
-
   protected confirm(change: PendingChange, makeChampion: boolean): void {
-    const id = this.store.controlId();
-    const categorization = change.kind !== 'judge-toggle';
-    // The confirmation's option is ticked by default, also when it is not shown.
-    const promote = makeChampion && (!categorization || this.canPromote());
-    let request: Observable<ControlVersionResponse>;
-    if (change.kind === 'promote') {
-      request = this.api.setChampion(id, change.version);
-    } else if (change.kind === 'judge-toggle') {
-      const names = this.store
-        .rules()
-        .filter((r) => (r.name === change.rule.name ? change.enable : isRuleEnabled(r)))
-        .map((r) => r.name);
-      request = this.api.toggleRules(id, this.store.champion()!, names, promote);
-    } else if (change.kind === 'cat-toggle') {
-      const ids = (this.catRules() ?? [])
-        .filter((r) => (r.rule_id === change.ruleId ? change.enable : r.enabled !== false))
-        .map((r) => r.rule_id);
-      request = this.ruleEditor.toggle(id, ids, promote, this.working());
-    } else {
-      request = this.ruleEditor.remove(id, change.rule.rule_id, promote, this.working());
-    }
+    const names = this.store
+      .rules()
+      .filter((r) => (r.name === change.rule.name ? change.enable : isRuleEnabled(r)))
+      .map((r) => r.name);
+    const promote = makeChampion && this.store.canPromote();
     this.busy.set(true);
-    request.subscribe({
+    this.api.toggleRules(this.store.controlId(), this.store.champion()!, names, promote).subscribe({
       next: (res) => {
         this.busy.set(false);
         this.pending.set(null);
-        if (change.kind === 'promote') this.afterPromotion(res);
-        else if (categorization) this.afterRulesVersion(res);
-        else this.afterNewVersion(res);
+        this.afterNewVersion(res);
       },
       error: (e: HttpErrorResponse) => {
         this.busy.set(false);
@@ -257,36 +308,10 @@ export class RulesTab {
     this.store.refreshControl();
   }
 
-  /** A version of the categorization rules was created: unless it is the champion, it becomes the one worked on. */
-  protected afterRulesVersion(res: ControlVersionResponse): void {
-    this.toast.success(res.is_champion ? 'CONTROLS.RULES.VERSION_CHAMPION' : 'CONTROLS.RULES.VERSION_CREATED', {
-      version: res.version,
-    });
-    this.working.set(res.is_champion ? null : res.version);
-    // The champion did not change: its effect will not reload the rules.
-    if (!res.is_champion) this.loadCategorizationRules();
-    this.store.refreshControl();
-  }
-
-  private afterPromotion(res: ControlVersionResponse): void {
-    this.toast.success('CONTROLS.VERSIONS.PROMOTED', { version: res.version });
-    this.working.set(null);
-    this.store.refreshControl();
-  }
-
-  /** Back to the champion's rules; the version worked on stays in the Versions tab. */
-  protected leaveWorking(): void {
-    this.working.set(null);
-    this.loadCategorizationRules();
-  }
-
-  protected resume(version: string): void {
-    this.working.set(version);
-    this.loadCategorizationRules();
-  }
-
   protected afterNewVersion(res: ControlVersionResponse): void {
-    this.toast.success(res.is_champion ? 'CONTROLS.RULES.VERSION_CHAMPION' : 'CONTROLS.RULES.VERSION_CREATED', {
+    // A version saved by a role that may not promote waits: say so, the rules shown stay the champion's.
+    const created = this.store.canPromote() ? 'CONTROLS.RULES.VERSION_CREATED' : 'CONTROLS.RULES.VERSION_WAITING';
+    this.toast.success(res.is_champion ? 'CONTROLS.RULES.VERSION_CHAMPION' : created, {
       version: res.version,
     });
     // A champion change reloads the definition, which reloads the categorization rules.

@@ -68,6 +68,8 @@ export interface ControlSummary {
   source_names: string[];
   optional_source_names?: string[];
   last_execution: LastExecution | null;
+  /** The reader may make a version the champion (roles set in the administration console). */
+  can_promote?: boolean | null;
   manager?: string | null;
   section_code?: string | null;
   kure_status?: 'Open' | 'In review' | 'Closed' | null;

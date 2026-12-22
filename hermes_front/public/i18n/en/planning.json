@@ -115,10 +115,7 @@
         "perimeters_regenerated": "Perimeter workbook regenerated",
         "assistant_execution_submitted": "Assistant execution",
         "reference_tables_updated": "Settings changed",
-        "categorization_rules_imported": "Categorization rules imported",
-        "categorization_rule_saved": "Categorization rule saved",
-        "categorization_rules_toggled": "Categorization rules enabled or disabled",
-        "categorization_rule_deleted": "Categorization rule deleted"
+        "categorization_rules_saved": "Categorization rules saved"
       },
       "RESULTS": {
         "succeeded": "Succeeded",

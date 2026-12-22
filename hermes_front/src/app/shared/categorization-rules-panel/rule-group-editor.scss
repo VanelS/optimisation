@@ -1,0 +1,88 @@
+:host {
+  display: block;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* A nested group is shifted to the right, with a rule on its left: brackets drawn rather than typed. */
+.group.nested {
+  margin-left: var(--space-2);
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  border-left: 2px solid var(--violet-300);
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.lead {
+  font-weight: 600;
+  color: var(--ink);
+}
+.suffix {
+  color: var(--muted);
+}
+.mode {
+  width: auto;
+  min-width: 230px;
+  height: 34px;
+  font-weight: 600;
+  border-color: var(--violet-600);
+  background: var(--violet-50);
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.line .input {
+  height: 34px;
+  min-width: 0;
+}
+.column {
+  flex: 1 1 170px;
+}
+.operator {
+  flex: 0 1 200px;
+}
+.value {
+  flex: 1 1 190px;
+}
+.transform {
+  flex: 0 1 190px;
+}
+.count {
+  flex: 0 0 78px;
+}
+.find {
+  flex: 0 1 130px;
+}
+.line.invalid .input {
+  border-color: var(--ko-brd);
+}
+.fx {
+  font: italic 600 15px / 1 var(--font-body);
+  color: var(--muted);
+}
+.fx.on {
+  color: var(--violet-600);
+  background: var(--violet-50);
+}
+.line.raw {
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--violet-50);
+  font-size: var(--text-sm);
+}
+.line.raw code {
+  font-size: 12px;
+  max-width: 60%;
+}
+.group-actions {
+  display: flex;
+  gap: var(--space-2);
+}
