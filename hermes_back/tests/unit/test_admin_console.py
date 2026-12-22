@@ -32,7 +32,14 @@ def _request(control_id: str | None) -> SimpleNamespace:
 
 
 def test_missing_file_disables_nothing_and_update_round_trips(data_dir):
-    assert admin_settings.load() == {"disabled_controls": [], "disabled_models": [], "default_model": None, "custom_models": []}
+    assert admin_settings.load() == {
+        "disabled_controls": [],
+        "disabled_models": [],
+        "default_model": None,
+        "custom_models": [],
+        "promotion_roles": None,
+        "promotion_roles_changes": [],
+    }
 
     admin_settings.update(disabled_controls=["ctl_b", "ctl_a"])
 
@@ -247,6 +254,7 @@ def test_admin_routes_are_mounted_behind_the_admin_role():
     assert paths == {
         "/api/admin/overview",
         "/api/admin/controls/{control_id}",
+        "/api/admin/promotion-roles",
         "/api/admin/models",
         "/api/admin/models/available",
         "/api/admin/models/{key}",

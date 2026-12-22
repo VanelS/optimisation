@@ -13,9 +13,13 @@
           }
           <span class="spacer"></span>
           @if (v !== champion) {
-            <button type="button" class="btn btn-sm" (click)="pending.set({ kind: 'promote', version: v })">
-              {{ 'CONTROLS.VERSIONS.PROMOTE' | translate }}
-            </button>
+            @if (store.canPromote()) {
+              <button type="button" class="btn btn-sm" (click)="pending.set({ kind: 'promote', version: v })">
+                {{ 'CONTROLS.VERSIONS.PROMOTE' | translate }}
+              </button>
+            } @else {
+              <span class="muted small">{{ 'CONTROLS.VERSIONS.PROMOTE_RESERVED' | translate }}</span>
+            }
             <button
               type="button"
               class="btn btn-sm btn-icon btn-ghost"

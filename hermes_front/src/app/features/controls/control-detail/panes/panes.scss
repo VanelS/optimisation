@@ -373,3 +373,34 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Draft of the categorization rules: what changed, and the one button that saves it all as a version. */
+.draft-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--violet-300);
+  border-radius: var(--radius);
+  background: var(--violet-50);
+}
+.draft-bar.outdated {
+  border-color: var(--warn-brd, var(--warn));
+  background: var(--warn-bg);
+}
+.draft-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 320px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.draft-parts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}

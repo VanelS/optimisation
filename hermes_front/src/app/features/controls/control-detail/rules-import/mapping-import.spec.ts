@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { Api } from '../../../../core/api';
-import { AuthService } from '../../../../services/auth.service';
 import { MappingImport } from './mapping-import';
 import { CategorizationImportPreview, ImportMode, RulesImportApi } from './rules-import-api';
 
@@ -35,7 +34,6 @@ describe('MappingImport', () => {
       providers: [
         provideTranslateService(),
         { provide: Api, useValue: { uploadInputChunked: () => of({ name: 'stored.xlsx' }) } },
-        { provide: AuthService, useValue: { hasRole: () => false } },
         {
           provide: RulesImportApi,
           useValue: {
@@ -54,6 +52,8 @@ describe('MappingImport', () => {
     const fixture = TestBed.createComponent(MappingImport);
     fixture.componentRef.setInput('controlId', 'manual_entries_categorization');
     fixture.componentRef.setInput('champion', 'v003');
+    // The reader's role may not promote (administration console): the import saves a version that waits.
+    fixture.componentRef.setInput('canPromote', false);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;

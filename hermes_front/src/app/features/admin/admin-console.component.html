@@ -372,6 +372,37 @@
             }
           </section>
 
+          @if (d.promotion; as promotion) {
+            <section class="card promotion">
+              <div class="card-head">
+                <div>
+                  <h2>{{ 'CONSOLE.PROMOTION.TITLE' | translate }}</h2>
+                  <p class="sub">{{ 'CONSOLE.PROMOTION.HINT' | translate }}</p>
+                </div>
+              </div>
+              <div class="promotion-roles" role="group" [attr.aria-label]="'CONSOLE.PROMOTION.TITLE' | translate">
+                @for (role of promotionRoles; track role) {
+                  <label class="promotion-role">
+                    <input
+                      type="checkbox"
+                      [checked]="promotion.roles.includes(role)"
+                      [disabled]="role === 'admin' || saving() === 'promotion'"
+                      (change)="togglePromotionRole(role)"
+                    />
+                    {{ 'CONSOLE.PROMOTION.ROLE.' + role | translate }}
+                  </label>
+                }
+              </div>
+              <p class="sub">
+                @if (lastPromotionChange(); as change) {
+                  {{ 'CONSOLE.PROMOTION.LAST_CHANGE' | translate: { by: change.by || '—', at: (change.at | hDateTime) } }}
+                } @else {
+                  {{ 'CONSOLE.PROMOTION.NEVER_CHANGED' | translate }}
+                }
+              </p>
+            </section>
+          }
+
           <section class="card">
             <div class="card-head">
               <div>

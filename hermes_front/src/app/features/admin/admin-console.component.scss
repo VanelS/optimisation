@@ -141,3 +141,22 @@ tr.off td:first-child .link-btn {
     columns: 1;
   }
 }
+
+.promotion-roles {
+  display: flex;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  margin: var(--space-3) 0 var(--space-2);
+}
+.promotion-role {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.promotion-role input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--violet-600);
+}

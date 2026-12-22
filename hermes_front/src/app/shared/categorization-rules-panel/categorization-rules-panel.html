@@ -41,8 +41,17 @@
     }
   </div>
   <div class="row">
-    <button type="button" class="btn btn-sm" [disabled]="state === 'loading'" (click)="previewRequested.emit(null)">
-      <hermes-icon name="eye" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW' | translate }}
+    <label class="filter">
+      <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.RUN_LABEL' | translate }}</span>
+      <select class="input run-select" [disabled]="state === 'loading'" (change)="run.set($any($event.target).value)">
+        <option value="" [selected]="!run()">{{ 'CONTROLS.CATEGORIZATION_RULES.RUN_LATEST' | translate }}</option>
+        @for (r of runs(); track r.run_id) {
+          <option [value]="r.run_id" [selected]="r.run_id === run()">{{ r.label }}</option>
+        }
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm update-hits" [disabled]="state === 'loading'" (click)="updateHits()">
+      <hermes-icon name="refresh" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.PREVIEW' | translate }}
     </button>
     <button type="button" class="btn btn-sm" [disabled]="checkingColumns()" (click)="columnsCheckRequested.emit()">
       <hermes-icon name="check" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.CHECK_COLUMNS' | translate }}
@@ -69,32 +78,6 @@
     <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.SEARCH' | translate }}</span>
     <input type="search" class="input" [placeholder]="'CONTROLS.CATEGORIZATION_RULES.SEARCH_PLACEHOLDER' | translate" [value]="query()" (input)="query.set($any($event.target).value)" />
   </label>
-  <label class="filter">
-    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.FILTER_MACRO' | translate }}</span>
-    <select class="input filter-macro" (change)="setMacro($any($event.target).value)">
-      <option value="" [selected]="!macro()">{{ 'CONTROLS.CATEGORIZATION_RULES.ALL_MACROS' | translate }}</option>
-      @for (m of macros(); track m) {
-        <option [value]="m" [selected]="m === macro()">{{ m }}</option>
-      }
-    </select>
-  </label>
-  <label class="filter">
-    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.FILTER_SUBMACRO' | translate }}</span>
-    <select class="input filter-submacro" (change)="submacro.set($any($event.target).value)">
-      <option value="" [selected]="!submacro()">{{ 'CONTROLS.CATEGORIZATION_RULES.ALL_SUBMACROS' | translate }}</option>
-      @for (s of submacros(); track s) {
-        <option [value]="s" [selected]="s === submacro()">{{ s }}</option>
-      }
-    </select>
-  </label>
-  <label class="filter">
-    <span class="sr-only">{{ 'CONTROLS.CATEGORIZATION_RULES.FILTER_STATUS' | translate }}</span>
-    <select class="input filter-status" (change)="status.set($any($event.target).value)">
-      <option value="all" [selected]="status() === 'all'">{{ 'CONTROLS.CATEGORIZATION_RULES.ALL_STATUSES' | translate }}</option>
-      <option value="active" [selected]="status() === 'active'">{{ 'CONTROLS.RULES.ACTIVE' | translate }}</option>
-      <option value="inactive" [selected]="status() === 'inactive'">{{ 'CONTROLS.RULES.INACTIVE' | translate }}</option>
-    </select>
-  </label>
   <button type="button" class="btn btn-sm btn-ghost reset-filters" [disabled]="!filtering()" (click)="resetFilters()">
     <hermes-icon name="x" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.RESET_FILTERS' | translate }}
   </button>
@@ -105,80 +88,167 @@
     {{ 'CONTROLS.CATEGORIZATION_RULES.COUNT' | translate: { enabled: enabledCount(), total: rules().length } }}
   </span>
   <div class="toolbar-actions">
+    <details class="column-menu">
+      <summary class="btn btn-sm"><hermes-icon name="list" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.COLUMNS' | translate }}</summary>
+      <div class="column-list" role="group" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.COLUMNS' | translate">
+        @for (column of optionalColumns; track column) {
+          <label class="check">
+            <input type="checkbox" [checked]="shows(column)" (change)="toggleColumn(column)" />{{ columnLabels[column] | translate }}
+          </label>
+        }
+      </div>
+    </details>
     <button
       type="button"
       class="btn btn-sm export-rules"
-      [disabled]="exporting() || !filtered().length"
-      [title]="'CONTROLS.CATEGORIZATION_RULES.EXPORT_HINT' | translate"
+      [disabled]="exporting() || draftActive() || !filtered().length"
+      [title]="(draftActive() ? 'CONTROLS.CATEGORIZATION_RULES.EXPORT_AFTER_SAVE' : 'CONTROLS.CATEGORIZATION_RULES.EXPORT_HINT') | translate"
       (click)="exportShown()"
     >
       <hermes-icon name="download" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.EXPORT' | translate: { count: filtered().length } }}
     </button>
-    <button type="button" class="btn btn-primary btn-sm add-rule" (click)="addRequested.emit()">
+    <button type="button" class="btn btn-primary btn-sm add-rule" (click)="open(null)">
       <hermes-icon name="plus" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.ADD' | translate }}
     </button>
   </div>
 </div>
 
+<!-- Active filters, as above the results table: a chip reopens its filter, its cross removes it. -->
+@if (columnFilters().length) {
+  <div class="active-filters" role="list" [attr.aria-label]="'EXECUTIONS.EXPLORER.ACTIVE_FILTERS' | translate">
+    @for (f of columnFilters(); track f.column) {
+      <span class="fchip" role="listitem">
+        <button type="button" class="fchip-body" aria-haspopup="dialog" (click)="openFilter(f.column, $event)">
+          <strong>{{ labelOf(f.column) | translate }}</strong>
+          <span class="truncate">{{ chipText(f) }}</span>
+        </button>
+        <button type="button" class="fchip-x" [attr.aria-label]="'EXECUTIONS.EXPLORER.REMOVE_FILTER' | translate: { column: (labelOf(f.column) | translate) }" (click)="applyFilter(f.column, null)">
+          <hermes-icon name="x" [size]="12" />
+        </button>
+      </span>
+    }
+  </div>
+}
+
+@if (selectedShown().length) {
+  <div class="batch" role="region" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.BATCH_LABEL' | translate">
+    <span class="batch-count">{{ 'CONTROLS.CATEGORIZATION_RULES.SELECTED' | translate: { count: selectedShown().length } }}</span>
+    <button type="button" class="btn btn-sm batch-enable" (click)="setSelectedStatus(true)">{{ 'CONTROLS.CATEGORIZATION_RULES.BATCH_ENABLE' | translate }}</button>
+    <button type="button" class="btn btn-sm batch-disable" (click)="setSelectedStatus(false)">{{ 'CONTROLS.CATEGORIZATION_RULES.BATCH_DISABLE' | translate }}</button>
+    <button type="button" class="btn btn-sm btn-danger batch-delete" (click)="removeSelected()">
+      <hermes-icon name="trash" [size]="14" />{{ 'CONTROLS.CATEGORIZATION_RULES.BATCH_DELETE' | translate }}
+    </button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-ghost" (click)="clearSelection()">{{ 'CONTROLS.CATEGORIZATION_RULES.CLEAR_SELECTION' | translate }}</button>
+  </div>
+}
+
 <div class="table-wrap">
-  <table class="table">
+  <table class="table rules-table">
     <thead>
       <tr>
-        <th scope="col" class="num">{{ 'CONTROLS.CATEGORIZATION_RULES.ID' | translate }}</th>
-        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.MACRO' | translate }}</th>
-        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.SUBMACRO' | translate }}</th>
-        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.CONDITIONS' | translate }}</th>
-        <th scope="col" class="num">{{ 'CONTROLS.CATEGORIZATION_RULES.HITS' | translate }}</th>
-        <th scope="col">{{ 'CONTROLS.CATEGORIZATION_RULES.ENABLED' | translate }}</th>
-        <th scope="col"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+        <th scope="col" class="select">
+          <input
+            type="checkbox"
+            class="select-all"
+            [checked]="allShownSelected()"
+            [indeterminate]="selectedShown().length > 0 && !allShownSelected()"
+            [disabled]="!filtered().length"
+            [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.SELECT_ALL' | translate"
+            (change)="toggleAllShown()"
+          />
+        </th>
+        @for (c of headerColumns(); track c.key) {
+          <th scope="col" [class.num]="c.numeric">
+            <div class="th">
+              <span>{{ c.label | translate }}</span>
+              <button
+                type="button"
+                [class]="'funnel funnel-' + c.key"
+                [class.on]="!!filterOf(c.key)"
+                [attr.aria-pressed]="!!filterOf(c.key)"
+                aria-haspopup="dialog"
+                [attr.aria-label]="'EXECUTIONS.EXPLORER.FILTER' | translate: { column: (c.label | translate) }"
+                (click)="openFilter(c.key, $event)"
+              >
+                <hermes-icon name="filter" [size]="12" />
+              </button>
+            </div>
+          </th>
+        }
+        <th scope="col" class="actions"><span class="sr-only">{{ 'COMMON.ACTIONS' | translate }}</span></th>
       </tr>
     </thead>
     <tbody>
       @for (r of filtered(); track r.rule_id) {
         @let h = hits().get(r.rule_id);
-        <tr [class.disabled]="r.enabled === false">
-          <td class="num mono">{{ r.rule_id }}</td>
-          <td>{{ r.macro_category }}</td>
-          <td>{{ r.submacro_category }}</td>
-          <td class="conds">
-            @for (c of r.conditions; track $index) {
-              <code class="cond truncate" [title]="format(c)">{{ format(c) }}</code>
-            }
+        @let change = changes().get(r.rule_id);
+        <tr [class.disabled]="r.enabled === false" [class.selected]="selected().has(r.rule_id)">
+          <td class="select">
+            <input type="checkbox" [checked]="selected().has(r.rule_id)" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.SELECT_LABEL' | translate: { id: r.rule_id }" (change)="toggleSelected(r.rule_id)" />
           </td>
-          <td class="num">
-            @if (h) {
-              {{ h.hits | hNumber }}
-              @if (h.conflicts) {
-                <span class="chip chip-ko" [title]="'CONTROLS.CATEGORIZATION_RULES.CONFLICT_HINT' | translate: { n: h.conflicts }">{{ 'CONTROLS.CATEGORIZATION_RULES.CONFLICT' | translate }}</span>
+          <td class="num mono">
+            @if (change) {
+              <span class="chip" [class.chip-info]="change === 'added'" [class.chip-warn]="change === 'changed'">{{ 'CONTROLS.CATEGORIZATION_RULES.CHANGE.' + change | translate }}</span>
+            }
+            {{ r.rule_id }}
+          </td>
+          @if (shows('macro')) {
+            <td>{{ r.macro_category }}</td>
+          }
+          @if (shows('submacro')) {
+            <td>
+              @if (r.macro_only) {
+                <span class="chip chip-info" [title]="'CONTROLS.RULE_BUILDER.SECOND_PASS_HELP' | translate">{{ 'CONTROLS.RULE_BUILDER.SECOND_PASS' | translate }}</span>
+              } @else {
+                {{ r.submacro_category }}
               }
-            } @else {
-              <span class="muted">—</span>
-            }
-          </td>
-          <td>
-            <button
-              type="button"
-              class="chip chip-btn"
-              [class.chip-ok]="r.enabled !== false"
-              [attr.aria-pressed]="r.enabled !== false"
-              [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.TOGGLE_LABEL' | translate: { id: r.rule_id }"
-              (click)="toggled.emit({ ruleId: r.rule_id, enabled: r.enabled === false })"
-            >
-              {{ (r.enabled !== false ? 'CONTROLS.RULES.ACTIVE' : 'CONTROLS.RULES.INACTIVE') | translate }}
-            </button>
-          </td>
+            </td>
+          }
+          @if (shows('conditions')) {
+            <td>
+              @let summary = summaries().get(r.rule_id);
+              <div class="conds" [title]="summary?.expression ?? ''">{{ summary?.text }}</div>
+            </td>
+          }
+          @if (shows('hits')) {
+            <td class="num">
+              @if (h) {
+                @if (h.conflicts) {
+                  <span class="chip chip-ko" [title]="'CONTROLS.CATEGORIZATION_RULES.CONFLICT_HINT' | translate: { n: h.conflicts }">{{ 'CONTROLS.CATEGORIZATION_RULES.CONFLICT' | translate }}</span>
+                }
+                {{ h.hits | hNumber }}
+              } @else {
+                <span class="muted">—</span>
+              }
+            </td>
+          }
+          @if (shows('status')) {
+            <td>
+              <button
+                type="button"
+                class="chip chip-btn"
+                [class.chip-ok]="r.enabled !== false"
+                [attr.aria-pressed]="r.enabled !== false"
+                [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.TOGGLE_LABEL' | translate: { id: r.rule_id }"
+                (click)="toggled.emit({ ruleIds: [r.rule_id], enabled: r.enabled === false })"
+              >
+                {{ (r.enabled !== false ? 'CONTROLS.RULES.ACTIVE' : 'CONTROLS.RULES.INACTIVE') | translate }}
+              </button>
+            </td>
+          }
           <td class="actions">
-            <button type="button" class="btn btn-sm btn-icon btn-ghost edit-rule" (click)="editRequested.emit(r)" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.EDIT_LABEL' | translate: { id: r.rule_id }" [title]="'COMMON.EDIT' | translate">
+            <button type="button" class="btn btn-sm btn-icon btn-ghost edit-rule" (click)="open(r)" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.EDIT_LABEL' | translate: { id: r.rule_id }" [title]="'COMMON.EDIT' | translate">
               <hermes-icon name="edit" [size]="14" />
             </button>
-            <button type="button" class="btn btn-sm btn-icon btn-ghost" (click)="removed.emit(r)" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.DELETE_LABEL' | translate: { id: r.rule_id }" [title]="'COMMON.DELETE' | translate">
+            <button type="button" class="btn btn-sm btn-icon btn-ghost delete-rule" (click)="removed.emit([r.rule_id])" [attr.aria-label]="'CONTROLS.CATEGORIZATION_RULES.DELETE_LABEL' | translate: { id: r.rule_id }" [title]="'COMMON.DELETE' | translate">
               <hermes-icon name="trash" [size]="14" />
             </button>
           </td>
         </tr>
       } @empty {
         <tr>
-          <td colspan="7" class="empty">
+          <td [attr.colspan]="columnCount()" class="empty">
             {{ (rules().length ? 'CONTROLS.CATEGORIZATION_RULES.NO_MATCH' : 'CONTROLS.CATEGORIZATION_RULES.EMPTY') | translate }}
           </td>
         </tr>
@@ -186,3 +256,33 @@
     </tbody>
   </table>
 </div>
+
+<!-- One popover for every column filter: in the top layer, never clipped by the table or the card. -->
+<div #popover popover="auto" class="pop" (toggle)="onPopToggle($event)">
+  @if (pop(); as p) {
+    <hermes-rule-column-filter
+      [column]="p.column"
+      [label]="labelOf(p.column) | translate"
+      [options]="popOptions()"
+      [current]="filterOf(p.column)"
+      (applied)="applyFilter(p.column, $event)"
+      (cancelled)="closePop()"
+    />
+  }
+</div>
+
+@if (editing(); as e) {
+  <hermes-rule-builder-dialog
+    [rule]="e.rule"
+    [rules]="rules()"
+    [columns]="builderColumns()"
+    [samples]="builderSamples()"
+    [previewState]="state"
+    [previewError]="previewError()"
+    [previewHits]="editingHits()"
+    [coverage]="coverage()"
+    (saved)="keep($event)"
+    (closed)="editing.set(null)"
+    (previewRequested)="previewRule($event)"
+  />
+}

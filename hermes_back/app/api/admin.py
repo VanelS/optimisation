@@ -3,6 +3,7 @@
 import re
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 import httpx
@@ -18,6 +19,7 @@ from app.core import admin_settings, budget, control_store, database, progress, 
 from app.core.openai_compatible import LLMError, OpenAICompatibleLLM
 from app.domain.scheduling.schedules import ScheduleRead
 from app.infrastructure.activity_logger import log_service
+from app.services import promotion_rights
 from app.services.ai import assistant_provider
 from app.services.ai.assistant_oauth_cache import TOKEN_CACHE
 from app.services.ai.assistant_service import AssistantError
@@ -80,8 +82,24 @@ class LogEntry(BaseModel):
     description: str | None
 
 
+class PromotionChange(BaseModel):
+    at: str
+    by: str
+    roles: list[str]
+
+
+class PromotionRights(BaseModel):
+    roles: list[str]  # roles qui passent une version en champion ; `admin` en fait toujours partie
+    changes: list[PromotionChange] = []  # derniers changements du reglage, du plus ancien au plus recent
+
+
+class PromotionRolesUpdate(BaseModel):
+    roles: list[str]
+
+
 class Overview(ModelsState):
     controls: list[AdminControl]
+    promotion: PromotionRights | None = None
     switches: dict[str, bool]  # lecture seule : poses par l'environnement au demarrage
     llm_mode: str
     llm_environment: str
@@ -156,6 +174,10 @@ def _controls(ctx: AppContext) -> list[AdminControl]:
     return result
 
 
+def _promotion(data_dir: Path | None) -> PromotionRights:
+    return PromotionRights(**promotion_rights.state(data_dir))
+
+
 def _spend(ctx: AppContext) -> list[SpendRow]:
     database.initialize_raw_db(ctx.db_path)
     since = (datetime.now(UTC) - timedelta(days=SPEND_DAYS)).date().isoformat()
@@ -194,6 +216,7 @@ def overview(ctx: Context) -> Overview:
     return Overview(
         **_models_state().model_dump(),
         controls=_controls(ctx),
+        promotion=_promotion(ctx.controls_root.parent),
         switches={
             "llm": settings.hermes_llm_enabled,
             "assistant": flags.enabled,
@@ -224,6 +247,17 @@ def set_control_enabled(control_id: str, payload: ControlToggle, ctx: Context, u
     admin_settings.update(data_dir, disabled_controls=sorted(disabled))
     logger.info("Administration : controle {} {} par {}", control_id, "active" if payload.enabled else "desactive", user.sub)
     return next(item for item in _controls(ctx) if item.control_id == control_id)
+
+
+@router.put("/promotion-roles", response_model=PromotionRights)
+def set_promotion_roles(payload: PromotionRolesUpdate, ctx: Context, user: Admin) -> PromotionRights:
+    """Roles qui passent une version en champion. Un administrateur garde toujours ce droit."""
+    try:
+        promotion_rights.set_roles(payload.roles, user, ctx.controls_root.parent)
+    except ValueError as error:
+        raise HTTPException(422, detail=str(error)) from error
+    logger.info("Administration : promotion en champion ouverte a {} par {}", payload.roles, user.sub)
+    return _promotion(ctx.controls_root.parent)
 
 
 @router.put("/models", response_model=ModelsState)
