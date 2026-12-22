@@ -148,6 +148,8 @@ class ControlSummary(Body):
     source_names: list[str] = Field(default_factory=list)
     optional_source_names: list[str] = Field(default_factory=list)
     last_execution: dict[str, Any] | None = None
+    can_promote: bool | None = None
+    """`GET /api/controls/{id}` : le lecteur peut passer une version en champion (réglage par rôle de la console)."""
     # ── Champs maquette ───────────────────────────────────────────────────
     manager: str | None = None
     """Responsable du contrôle (ex : H. Tanaka)."""
@@ -401,6 +403,8 @@ class ResolveResponse(Body):
     version: str
     cost_eur: float
     sources: dict[str, dict[str, Any]]
+    #: False quand le rôle de l'appelant ne passe pas une version en champion : la version créée attend.
+    is_champion: bool | None = None
 class DryRunRequest(Body):
     """`POST /api/controls/{id}/dry-run` — exécution à blanc sur échantillon."""
     sources: dict[Identifier, str] = Field(min_length=1)
@@ -639,6 +643,21 @@ class UpsertCategorizationRuleRequest(Body):
     """
     rule: CategorizationRule
     make_champion: bool = False
+class SaveCategorizationRulesRequest(Body):
+    """`POST /api/controls/{id}/categorization-rules/save` : le brouillon de l'écran des règles devient UNE version.
+    `rules` porte toutes les règles voulues ; une règle absente est supprimée.
+    """
+    rules: list[CategorizationRule]
+    base_version: str | None = None
+    """Champion sur lequel le brouillon a commencé ; 409 s'il a changé depuis. None : enregistrer sans cette vérification."""
+    make_champion: bool = False
+    """Promouvoir la nouvelle version (rôles réglés dans la console d'administration)."""
+    @field_validator("rules")
+    @classmethod
+    def unique_rule_ids(cls, rules: list[CategorizationRule]) -> list[CategorizationRule]:
+        if len({rule.rule_id for rule in rules}) != len(rules):
+            raise ValueError("Les rule_id doivent etre uniques, y compris les regles desactivees.")
+        return rules
 class CategorizationRuleActivityRequest(Body):
     """Replay champion or draft rules without AI or persistence."""
     run_id: Identifier | None = None
