@@ -9,8 +9,11 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, metadata, version
 from pathlib import Path
 from typing import Final, Literal
+from urllib.parse import urlsplit
 from pydantic import AliasChoices, Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.local_clients import Network, is_loopback_host, parse_trusted_clients
 logger = logging.getLogger(__name__)
 # Constante de chemin ancrée sur CE fichier, jamais sur le cwd.
 PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
@@ -31,6 +34,9 @@ class Settings(BaseSettings):
     app_name: str = "HERMES"
     app_origins: str = "http://localhost:4200"
     is_dev_mode: bool = False
+    # En mode développement, seuls les clients locaux sont servis (app/api/dev_mode_guard.py). Adresses ou plages
+    # ouvertes en plus, séparées par des virgules : ces clients deviennent administrateurs sans connexion.
+    dev_mode_trusted_clients: str = ""
     secret_key: str = "change-me-in-production"
     draft_encryption_key: str = ""
     draft_encryption_key_version: str = "v1"
@@ -40,7 +46,10 @@ class Settings(BaseSettings):
     previous_token_encryption_keys: str = ""
     session_pepper: str = ""
     session_cookie_name: str = "hermes_session"
+    # Vide : le cookie de session reste propre à l'hôte de l'API (aucun attribut Domain).
     session_cookie_domain: str = ""
+    # lax (défaut), strict ou none. « none » n'est utile que si le front et l'API ne partagent pas le même site.
+    session_cookie_samesite: str = "lax"
     session_idle_timeout_seconds: int = 1_800
     session_touch_interval_seconds: int = 30
     session_absolute_timeout_seconds: int = 28_800
@@ -138,6 +147,9 @@ class Settings(BaseSettings):
     openai_base_url: str = ""  # ex. https://api.openai.com/v1, http://localhost:11434/v1
     openai_api_key: str = ""  # peut rester vide pour un serveur local ; jamais journalisée
     openai_model: str = ""  # vide = le modèle déjà configuré par l'appelant (HERMES_LLM_MODEL, etc.)
+    # Hors mode développement, OPENAI_BASE_URL doit viser la machine elle-même ou l'un de ces hôtes (séparés par des
+    # virgules) : une variable ne suffit plus à envoyer les données vers un fournisseur externe.
+    openai_allowed_hosts: str = ""
     temperature: float = 0.0
     seed: int = 42
     # --- Audit (pilote manual_entries_categorization@v001) ---
@@ -205,14 +217,29 @@ class Settings(BaseSettings):
         utilisateur fictif admin est injecté — écouter sur une interface
         réseau dans cet état rend toute l'API ouverte sans mot de passe.
         """
-        _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+        # 0.0.0.0 n'est pas la boucle locale : c'est l'écoute sur toutes les interfaces, réseau compris.
+        _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
         if self.is_dev_mode and self.api_host not in _LOOPBACK_HOSTS:
             raise ValueError(
                 f"IS_DEV_MODE=True avec API_HOST={self.api_host!r} : refusé. "
                 "Le mode développement court-circuite l'authentification — "
-                "L'écoute doit rester sur localhost (127.0.0.1, ::1 ou 0.0.0.0)."
+                "L'écoute doit rester sur la boucle locale (127.0.0.1, ::1 ou localhost)."
             )
         return self
+
+    @model_validator(mode="after")
+    def _validate_dev_mode_trusted_clients(self) -> "Settings":
+        """Une liste illisible, ou qui couvre toutes les adresses, arrête le démarrage plutôt que d'ouvrir l'API."""
+        parse_trusted_clients(self.dev_mode_trusted_clients)
+        return self
+
+    @field_validator("session_cookie_samesite", mode="before")
+    @classmethod
+    def _parse_session_cookie_samesite(cls, value: object) -> str:
+        samesite = str(value).strip().lower()
+        if samesite not in {"lax", "strict", "none"}:
+            raise ValueError("SESSION_COOKIE_SAMESITE doit valoir lax, strict ou none.")
+        return samesite
     @model_validator(mode="after")
     def _validate_secret_key(self) -> "Settings":
         """Refuse le secret par défaut en dehors du mode développement."""
@@ -231,6 +258,11 @@ class Settings(BaseSettings):
             raise ValueError("DRAFT_ENCRYPTION_KEY est requis hors mode développement.")
         if not self.is_dev_mode and not self.token_encryption_key:
             raise ValueError("TOKEN_ENCRYPTION_KEY est requis hors mode développement.")
+        if not self.is_dev_mode:
+            # « [TO_CHANGE] » est la valeur du fichier .env.example : connue de tous, elle ne protège rien.
+            for name in ("secret_key", "session_pepper", "draft_encryption_key", "token_encryption_key"):
+                if getattr(self, name).strip() == "[TO_CHANGE]":
+                    raise ValueError(f"{name.upper()} est resté à la valeur d'exemple « [TO_CHANGE] » : renseignez un vrai secret.")
         return self
     @model_validator(mode="after")
     def _validate_llm_credentials(self) -> "Settings":
@@ -261,6 +293,15 @@ class Settings(BaseSettings):
         """Le mode OpenAI-compatible sans URL de base ne peut joindre personne : refus au démarrage."""
         if self.use_openai_compatible and not self.openai_base_url.strip():
             raise ValueError("OPENAI_BASE_URL is required when USE_OPENAI_COMPATIBLE=true")
+        if self.use_openai_compatible and not self.is_dev_mode:
+            # Ce mode envoie TOUS les appels au modèle, donc des données comptables, vers OPENAI_BASE_URL.
+            host = (urlsplit(self.openai_base_url.strip()).hostname or "").lower()
+            allowed = {entry.strip().lower() for entry in self.openai_allowed_hosts.split(",") if entry.strip()}
+            if not is_loopback_host(host) and host not in allowed:
+                raise ValueError(
+                    f"USE_OPENAI_COMPATIBLE=true hors mode développement : l'hôte {host!r} de OPENAI_BASE_URL n'est pas "
+                    "dans OPENAI_ALLOWED_HOSTS. Ajoutez-le à cette liste s'il s'agit d'un service interne."
+                )
         return self
     @model_validator(mode="after")
     def _validate_chat_default_model(self) -> "Settings":
@@ -285,6 +326,11 @@ class Settings(BaseSettings):
     # -----------------------------------------------------------------------
     # Computed fields — visibles dans model_dump() et la doc OpenAPI.
     # -----------------------------------------------------------------------
+    @property
+    def dev_mode_trusted_networks(self) -> tuple[Network, ...]:
+        """Plages de DEV_MODE_TRUSTED_CLIENTS, déjà validées au démarrage."""
+        return parse_trusted_clients(self.dev_mode_trusted_clients)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def cors_origins(self) -> list[str]:
