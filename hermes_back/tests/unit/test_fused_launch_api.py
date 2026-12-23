@@ -17,6 +17,7 @@ from fused_run_support import (
     enrichment_definition,
     make_workspace,
     save_controls,
+    through_the_gate,
 )
 
 from app.api import controls
@@ -57,7 +58,8 @@ def _launch(ctx: SimpleNamespace, **request) -> dict:
         control_id=CATEGORIZATION, payload=ExecutionRequest(**({"sources": dict(FUSED_SOURCES)} | request)), ctx=ctx, user=USER
     )
     ctx.runner.wait(accepted.run_id, timeout=120)
-    return repository.get_execution(ctx.db_path, accepted.run_id) or {}
+    # Un run sans KO s'arrête pour le choix des étapes : il est repris avec toutes celles que sa porte permet.
+    return through_the_gate(ctx.runner, ctx.db_path, accepted.run_id)
 
 
 # --- résumé du contrôle : ce que le tiroir de lancement demande --------------------------------------------------------

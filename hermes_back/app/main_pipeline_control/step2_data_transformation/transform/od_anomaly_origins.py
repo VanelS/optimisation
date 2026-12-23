@@ -49,6 +49,24 @@ ORIGIN_LABELS = {
     SAME_OPERATOR: "validateur identique à l'opérateur",
 }
 
+#: Qui doit agir sur chaque cause : le métier sur ses fichiers, l'équipe Hermes quand le manque vient du traitement,
+#: ou personne sur un fichier quand la donnée est présente et seulement à vérifier. Même partage que l'écran.
+BUSINESS = "business"
+PIPELINE = "pipeline"
+REVIEW = "review"
+ACTORS = {
+    KEY_EMPTY: BUSINESS,
+    KEY_ABSENT: BUSINESS,
+    VALUE_EMPTY: BUSINESS,
+    KEY_FORMAT: PIPELINE,
+    PROCESSING_RULE: PIPELINE,
+    UNEXPLAINED: PIPELINE,
+    BUSINESS_VALUE: REVIEW,
+    VALIDATOR_EMPTY: REVIEW,
+    SAME_OPERATOR: REVIEW,
+}
+ACTOR_LABELS = {BUSINESS: "métier", PIPELINE: "équipe Hermes", REVIEW: "à vérifier"}
+
 DETAIL_COLUMNS = [
     "Controlled_Column",
     "Origin",
@@ -60,6 +78,7 @@ DETAIL_COLUMNS = [
     "Value",
     "Found_Value",
     "Nb_Entries",
+    "Actor",
 ]
 
 #: Une ligne par écriture en anomalie : sa cause et ce qui permet de la corriger.
@@ -150,7 +169,7 @@ def _summary(counted: pd.DataFrame) -> dict[str, Any]:
         origins = []
         for (code, rule, source, source_column, key_column), group in rows.groupby(_ORIGIN_FIELDS[:5], sort=False):
             named = group.loc[group["value"].ne("")].sort_values(["n_rows", "value"], ascending=[False, True])
-            origin: dict[str, Any] = {"code": code}
+            origin: dict[str, Any] = {"code": code, "actor": ACTORS.get(str(code), PIPELINE)}
             if rule:
                 origin["rule"] = rule
             origin |= {
@@ -188,6 +207,7 @@ def _detail(counted: pd.DataFrame) -> pd.DataFrame:
             "Value": counted["value"],
             "Found_Value": counted["found"],
             "Nb_Entries": counted["n_rows"].astype("int64"),
+            "Actor": counted["code"].map(ACTORS).map(ACTOR_LABELS).fillna(ACTOR_LABELS[PIPELINE]),
         },
         columns=DETAIL_COLUMNS,
     )
@@ -235,6 +255,27 @@ def _department(synthesis: pd.DataFrame, users: pd.DataFrame | None) -> pd.DataF
         value_column="Department",
         source="mapping_user_department",
         entries_column="Operator_ID",
+        exact=lambda values: _text(values).str.lower(),
+    )
+    found.loc[found["source_column"].eq("ID"), "source_column"] = " / ".join(identifiers)
+    return found
+
+
+def _person_name(synthesis: pd.DataFrame, users: pd.DataFrame | None, *, column: str, identifier: str) -> pd.DataFrame | None:
+    """Nom d'une personne : son identifiant, cherché en minuscules dans les identifiants du fichier des utilisateurs."""
+    identifiers = [name for name in ("ID_Letter", "ID_Number") if _has(users, name)]
+    if not _has(synthesis, column, identifier) or users is None or not identifiers or "Operator_Name" not in users:
+        return None
+    reference = pd.concat(
+        [pd.DataFrame({"ID": users[name], "Operator_Name": users["Operator_Name"]}) for name in identifiers], ignore_index=True
+    )
+    found = lookup_origins(
+        _missing(synthesis, column)[identifier],
+        reference,
+        key_column="ID",
+        value_column="Operator_Name",
+        source="mapping_user_department",
+        entries_column=identifier,
         exact=lambda values: _text(values).str.lower(),
     )
     found.loc[found["source_column"].eq("ID"), "source_column"] = " / ".join(identifiers)
@@ -389,6 +430,10 @@ def diagnose(synthesis: pd.DataFrame, sources: Mapping[str, pd.DataFrame]) -> tu
             source="mapping_app_description",
         ),
         "Validator_ID": _four_eyes(synthesis),
+        "Operator_Name": _person_name(synthesis, sources.get("mapping_user_department"), column="Operator_Name", identifier="Operator_ID"),
+        "Validator_Name": _person_name(
+            synthesis, sources.get("mapping_user_department"), column="Validator_Name", identifier="Validator_ID"
+        ),
     }
     counted = _counted(found)
     return _summary(counted), _detail(counted)

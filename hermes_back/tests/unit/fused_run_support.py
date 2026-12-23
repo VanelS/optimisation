@@ -113,8 +113,13 @@ def make_workspace(
 FUSED_SOURCES = {"entries_od": "entries.csv", "synthese_od_q1": "q1.csv"}
 
 
-def launch(workspace: dict[str, Path], *, sources: dict[str, str] | None = None, run: bool = True, **options: Any) -> dict[str, Any]:
+def launch(
+    workspace: dict[str, Path], *, sources: dict[str, str] | None = None, run: bool = True, choose: Any = "available", **options: Any
+) -> dict[str, Any]:
     """Lance le contrôle fusionné et rend sa ligne d'exécution.
+
+    Un run sans KO s'arrête pour le choix des étapes : par défaut il est repris avec toutes les étapes que sa porte
+    permet (`choose="available"`), ou avec `choose` ; `choose=None` le laisse arrêté.
 
     `run=False` : le worker ne s'exécute pas (ligne `queued`) ; ses arguments sont rendus sous la clé `_worker_args`.
     """
@@ -130,20 +135,41 @@ def launch(workspace: dict[str, Path], *, sources: dict[str, str] | None = None,
     finally:
         runner.shutdown(wait=True)
     execution = repository.get_execution(workspace["db"], submitted.run_id) or {}
+    gate = ((execution.get("transform_metrics") or {}).get("fusion") or {}).get("gate") or {}
+    if run and choose is not None and execution.get("status") == repository.STATUS_HALTED and gate.get("reason") == "choice":
+        chosen = {step: True for step, possible in gate["available"].items() if possible} if choose == "available" else choose
+        execution = resume(workspace, submitted.run_id, steps=chosen)
     if worker_args:
         execution["_worker_args"] = worker_args[0]
     return execution
 
 
-def resume(workspace: dict[str, Path], run_id: str, *, author_id: str | None = "sub:u1", launched_by: str | None = "Ada") -> dict[str, Any]:
+def resume(
+    workspace: dict[str, Path], run_id: str, *, author_id: str | None = "sub:u1", launched_by: str | None = "Ada", steps: Any = None
+) -> dict[str, Any]:
     """Reprend un run arrêté (nouveau serveur : autre `ExecutionRunner`) et rend sa ligne d'exécution à la fin."""
     runner = ExecutionRunner(db_path=workspace["db"], controls_root=workspace["controls"], isolation="thread")
     try:
-        runner.resume(run_id, author_id=author_id, launched_by=launched_by)
+        runner.resume(run_id, author_id=author_id, launched_by=launched_by, steps=steps)
         runner.wait(run_id, timeout=120)
     finally:
         runner.shutdown(wait=True)
     return repository.get_execution(workspace["db"], run_id) or {}
+
+
+def through_the_gate(runner: ExecutionRunner, db_path: Path, run_id: str) -> dict[str, Any]:
+    """Run arrêté pour le choix des étapes : le reprend avec toutes celles que sa porte permet, et rend sa ligne.
+
+    Un run arrêté pour un KO de cohérence reste arrêté : c'est au test de décider de le reprendre.
+    """
+    execution = repository.get_execution(db_path, run_id) or {}
+    gate = ((execution.get("transform_metrics") or {}).get("fusion") or {}).get("gate") or {}
+    if execution.get("status") == repository.STATUS_HALTED and gate.get("reason") == "choice":
+        chosen = {step: True for step, possible in gate["available"].items() if possible}
+        runner.resume(run_id, author_id="sub:u1", launched_by="Ada", steps=chosen)
+        runner.wait(run_id, timeout=120)
+        execution = repository.get_execution(db_path, run_id) or {}
+    return execution
 
 
 def steps(workspace: dict[str, Path], run_id: str) -> dict[str, str]:

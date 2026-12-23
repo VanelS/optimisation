@@ -6,7 +6,12 @@ from typing import Any
 import pandas as pd
 from rapidfuzz import fuzz
 from app.core.data_issues import MAX_CONCERNED_KEYS, DataIssue, IssueCode
-from app.main_pipeline_control.step2_data_transformation.transform import od_anomaly_origins
+from app.main_pipeline_control.step2_data_transformation.transform import (
+    filter_report,
+    od_anomaly_origins,
+    od_coherence_checks,
+    od_person_names,
+)
 from app.main_pipeline_control.step2_data_transformation.transform.registry import register
 _logger = logging.getLogger(__name__)
 MISSING = "Missing"
@@ -524,10 +529,12 @@ def _enrich_entries(
         )
         if c in users
     ]
+    user_names: list[dict[str, str]] = []
     for key, suffix in (("ID_Letter", "_letter"), ("ID_Number", "_number")):
         if key not in users:
             continue
         keyed_users = _user_lookup(users, key, user_columns)
+        user_names.append(od_person_names.mapping(keyed_users, key, "Operator_Name"))
         selected = keyed_users[[key, *user_columns]].rename(columns={c: f"{c}{suffix}" for c in user_columns})
         result = result.merge(selected, how="left", left_on="Operator_ID", right_on=key).drop(columns=key, errors="ignore")
     directory = _directory(sources.get("directory_windows"), sources.get("directory_people"))
@@ -558,6 +565,16 @@ def _enrich_entries(
             )
         else:
             _coalesce(result, column, [f"{column}_letter", f"{column}_number"], MISSING)
+    # Nom du validateur : mêmes sources et même ordre que le nom de l'opérateur, sans jointure de plus.
+    result["Validator_Name"] = od_person_names.names(
+        result["Validator_ID"],
+        [
+            od_person_names.mapping(directory, "windowsaccount", "displayname"),
+            od_person_names.mapping(directory, "iup", "displayname"),
+            *user_names,
+        ],
+        default=MISSING,
+    )
     non_manual = _text(result.get("Entry_Type", pd.Series("", index=result.index))).ne("Manu.")
     result.loc[non_manual, "Department"] = _text(result.loc[non_manual, "Management_Application"])
     app_description = sources["mapping_app_description"]
@@ -635,16 +652,25 @@ def _enrich_entries(
     contains_encours = pci_desc.str.contains("En-cours/Emprunt", case=True, na=False)
     result.loc[exception_root.eq("") & contains_ift & contains_encours, "Is_PCI_Excluded"] = MISSING
     return result
+def _business_filters(df: pd.DataFrame) -> list[tuple[str, pd.Series]]:
+    """Filtres métier, dans l'ordre du rapport des filtres : (clé, écritures que ce filtre retire)."""
+    account_allowed = _text(df["PCI_Classification"]).eq("PnL") | _text(df["Account_Typology"]).isin(["STANDARD", MISSING])
+    return [
+        ("section_nt", _text(df["Section_T_NT"]).eq("NT")),
+        ("entry_type_auto", _text(df["Entry_Type"]).eq("Auto.")),
+        ("pci_excluded", _text(df["Is_PCI_Excluded"]).eq("True")),
+        ("account_typology", ~account_allowed),
+        ("normative_code", _text(df["Normative_Code"]).isin(["INT", "LOC"])),
+    ]
+def _kept(filters: list[tuple[str, pd.Series]], index: pd.Index) -> pd.Series:
+    """Écritures qu'aucun de ces filtres ne retire."""
+    kept = pd.Series(True, index=index)
+    for _key, removed in filters:
+        kept &= ~removed
+    return kept
 def _business_mask(df: pd.DataFrame) -> pd.Series:
     """C5 — Filtre métier SANS restriction aux entités (iso EasyMorph Check OD unicity)."""
-    account_allowed = _text(df["PCI_Classification"]).eq("PnL") | _text(df["Account_Typology"]).isin(["STANDARD", MISSING])
-    return (
-        _text(df["Section_T_NT"]).ne("NT")
-        & ~_text(df["Is_PCI_Excluded"]).eq("True")
-        & ~_text(df["Normative_Code"]).isin(["INT", "LOC"])
-        & _text(df["Entry_Type"]).ne("Auto.")
-        & account_allowed
-    )
+    return _kept(_business_filters(df), df.index)
 def _synthesis_mask(df: pd.DataFrame, entities: tuple[str, ...] | None) -> pd.Series:
     """Filtre métier, restreint aux ``entities`` seulement si une liste est donnée (``None`` : toutes les entités)."""
     mask = _business_mask(df)
@@ -775,7 +801,10 @@ def build(
     # C5 — Contrôle d'unicité OD avant restriction d'entités (iso EasyMorph
     # "Check OD unicity" qui applique le filtre métier SANS restriction aux
     # 12 entités).
-    business_filtered = full_data.loc[_business_mask(full_data)]
+    # Les masques des filtres sont calculés une fois : ils servent au filtre, à la synthèse et au rapport.
+    business_filters = _business_filters(full_data)
+    business_mask = _kept(business_filters, full_data.index)
+    business_filtered = full_data.loc[business_mask]
     duplicate_keys = business_filtered[business_filtered.duplicated("Key", keep=False)]
     if not duplicate_keys.empty:
         sample = sorted(duplicate_keys["Key"].astype(str).unique())[:5]
@@ -795,7 +824,13 @@ def build(
     # Préfiltrage par liste d'entités : désactivé par défaut (retour métier, une entité absente de la liste
     # avait été retirée à tort), activable par le paramètre `filter_synthesis_entities` du contrôle.
     entities = tuple(synthesis_entities or DEFAULT_ENTITIES) if filter_synthesis_entities else None
-    synthesis = full_data.loc[_synthesis_mask(full_data, entities)].copy()
+    entity_filters = [] if entities is None else [("entity", ~_text(full_data["Entity"]).isin(entities))]
+    synthesis = full_data.loc[_kept(entity_filters, full_data.index) & business_mask].copy()
+    n_entries = len(sources["entries_od"])
+    filters = filter_report.chained(
+        filter_report.from_counts(n_entries, [("empty_rows", n_entries - len(full_data))]),
+        filter_report.cascade(len(full_data), [*entity_filters, *business_filters]),
+    )
     if synthesis.empty:
         message = "Le filtre de Synthèse OD a produit 0 ligne."
         empty_context = {"n_rows_full_data": len(full_data), "n_rows_after_business_filter": len(business_filtered)}
@@ -861,7 +896,10 @@ def build(
         "n_rows_full_data": len(full_data),
         "n_rows_synthese_od": len(synthesis),
         "synthesis_entity_filter": entities is not None,
+        "filter_report": filters,
     }
+    # Contrôles de cohérence déclarés (`od_coherence_checks`) : volume et statut de chacun, pour l'écran d'arrêt.
+    metrics["coherence_checks"] = od_coherence_checks.summary(synthesis)
     # D'où vient chaque anomalie : résumé dans les métriques, valeurs à corriger dans `anomaly_origins.csv`.
     origins = _anomaly_origins(synthesis, sources)
     if origins is not None:

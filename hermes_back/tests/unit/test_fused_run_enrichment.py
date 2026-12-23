@@ -20,6 +20,7 @@ from app.core import repository
 from app.core.utils_hash import sha256_file, sha256_text
 from app.main_pipeline_control.orchestrator import fused_run
 from app.main_pipeline_control.orchestrator.runner import ExecutionRunner
+from app.main_pipeline_control.step2_data_transformation.transform.categorization_steps import ORDER
 
 
 @pytest.fixture
@@ -135,15 +136,18 @@ def test_a_halted_run_did_not_start_the_categorization(workspace: dict[str, Path
     assert not any(_phase_dir(workspace, CATEGORIZATION, run["run_id"]).glob("*.parquet"))
 
 
-def test_pending_rules_do_not_halt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_pending_rules_stop_for_the_choice_and_not_for_a_ko(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     workspace = make_workspace(tmp_path, monkeypatch, enrichment=enrichment_definition(transform_ref=ENRICH, rule_status="pending"))
 
-    run = launch(workspace)
+    run = launch(workspace, choose=None)
 
-    assert run["status"] != "halted"
+    # Le run s'arrête toujours pour le choix des étapes ; un statut « à vérifier » n'en fait pas un arrêt pour KO.
+    assert run["status"] == "halted"
+    gate = run["transform_metrics"]["fusion"]["gate"]
+    assert (gate["reason"], gate["ko"]) == ("choice", 0)
     counts = run["transform_metrics"]["enrichment"]["status_counts"]
     assert counts.get("pending") == 1 and not counts.get("ko")
-    assert ("execution", "halted") not in history(workspace, run["run_id"])
+    assert history(workspace, run["run_id"]).count(("execution", "halted")) == 1
 
 
 def test_an_enrichment_error_fails_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -184,6 +188,8 @@ def test_public_metrics_hide_paths_and_launch_data(workspace: dict[str, Path]):
 
     public = fused_run.public_metrics(run["transform_metrics"])
 
+    gate = public["fusion"].pop("gate")
+    assert (gate["reason"], gate["ko"]) == ("ko", 1) and set(gate["available"]) == set(ORDER)
     assert public["fusion"] == {
         "enrichment_control_id": OD,
         "enrichment_version": "v001",

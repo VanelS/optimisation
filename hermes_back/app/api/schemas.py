@@ -53,6 +53,10 @@ class ExecutionRequest(Body):
     )
     source_options: dict[Identifier, SourceReadOptions] = Field(default_factory=dict)
     """Séparateur ou encodage choisis pour une source ; tracés dans l'historique du run."""
+class ContinueRequest(Body):
+    """Corps facultatif de la reprise d'un run arrêté : les étapes de catégorisation à jouer."""
+    steps: dict[str, bool] | None = None
+    """`étape -> cochée` ; absent, seule la passe 1 tourne. La passe 1 ne se décoche pas."""
 class ExecutionAccepted(Body):
     """Réponse 202 : un accusé, jamais un résultat."""
     run_id: str
@@ -983,6 +987,16 @@ class PreexistingReview(Body):
     status_counts: dict[str, int]
     ai_requested: int
     ai_requested_by_reason: dict[str, int]
+class FilterStep(Body):
+    """Un filtre de périmètre : les écritures qu'il retire et celles qui restent après lui."""
+    key: str
+    removed: int
+    remaining: int
+class FilterReport(Body):
+    """Rapport des filtres (`filter_report.py`) : volume de départ, filtres dans l'ordre, volume final."""
+    start: int
+    filters: list[FilterStep]
+    final: int
 class CampaignSummary(Body):
     """Synthèse de campagne calculée par le back (`categorization_summary.py`).
     Version 2 uniquement ; `null` pour les anciennes synthèses.
@@ -999,12 +1013,17 @@ class CampaignSummary(Body):
     rule_activity: RuleActivity | None = None
     preexisting_review: PreexistingReview | None = None
     ml: dict[str, Any] | None = None
+    step_selection: dict[str, bool] | None = None
+    """Étapes choisies à la reprise d'un run fusionné (`étape -> cochée`) ; absent sans sélection."""
+    filters: FilterReport | None = None
+    """Écritures retirées par les filtres de la catégorisation (hors FDI, sans clé) ; absent sans sélection."""
     @model_serializer(mode="wrap")
     def omit_unset_ml(self, handler: Any) -> dict[str, Any]:
         data = handler(self)
-        # Optional ML block: absent unless the frozen-model step contributed (historical summaries unchanged).
-        if "ml" not in self.model_fields_set:
-            data.pop("ml", None)
+        # Optional blocks: absent unless the run wrote them (historical summaries keep their exact keys).
+        for optional in ("ml", "step_selection", "filters"):
+            if optional not in self.model_fields_set:
+                data.pop(optional, None)
         return data
 class ExecutionAudit(Body):
     """Synthèse d'audit de `GET /api/executions/{run_id}/audit`.

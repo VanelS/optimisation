@@ -21,6 +21,7 @@ from app.core.utils_io import confine, now_iso
 from app.main_pipeline_control.graph.builder import InvalidDefinitionError, validate_static
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams, SourceParams
+from app.main_pipeline_control.step2_data_transformation.transform.categorization_steps import Q1_SOURCE
 from app.services.audit_settings import AuditResourceLimits, capture_audit_settings, load_audit_settings
 from app.services.execution_manifest import CONTROL_ID as CATEGORIZATION_CONTROL_ID
 from app.services.execution_manifest import capture_execution_inputs, discard_execution_capture
@@ -409,6 +410,15 @@ def capture_categorization(
     run_id = str(execution["run_id"])
     prepared = params.model_copy(deep=True)
     prepared.data_ingestion.sources[SYNTHESIS_SOURCE] = prepared.data_ingestion.sources[SYNTHESIS_SOURCE].model_copy(update=SYNTHESIS_READ)
+    selection = (fusion.get("steps") or {}).get("selection")
+    if selection is not None:
+        # Étapes choisies à la reprise : figées dans les options du run, donc rejouées à l'identique.
+        prepared.data_transformation.params["steps"] = dict(selection)
+        history = prepared.data_ingestion.sources.get(Q1_SOURCE)
+        if not selection.get("q1") and history is not None and not history.required:
+            # Q-1 décoché : son historique, facultatif, n'est ni archivé ni lu par la catégorisation.
+            sources.pop(Q1_SOURCE, None)
+            references.pop(Q1_SOURCE, None)
     capture = capture_execution_inputs(
         prepared,
         sources,

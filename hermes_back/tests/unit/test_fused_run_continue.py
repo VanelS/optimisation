@@ -355,3 +355,64 @@ def test_a_continue_sent_before_the_launch_process_ended_keeps_one_audit_slot(wo
         assert runner._audit_slots._active == 0 and not runner._process_slots
     finally:
         runner.shutdown(wait=False)
+
+
+# --- la route reçoit le choix des étapes (ticket NXHMD75-3185) ---------------------------------------------------------
+
+
+def _continue(workspace: dict[str, Path], run_id: str, monkeypatch: pytest.MonkeyPatch, payload) -> dict:
+    monkeypatch.setattr(executions, "ensure_in_scope", lambda *args, **kwargs: None)
+    runner = ExecutionRunner(db_path=workspace["db"], controls_root=workspace["controls"], isolation="thread")
+    try:
+        executions.continue_execution(run_id, _context(workspace, runner), USER, scope=None, payload=payload)
+        runner.wait(run_id, timeout=120)
+    finally:
+        runner.shutdown(wait=True)
+    return repository.get_execution(workspace["db"], run_id) or {}
+
+
+def test_the_continue_route_passes_the_chosen_steps(workspace: dict[str, Path], halted: dict, monkeypatch: pytest.MonkeyPatch):
+    from app.api.schemas import ContinueRequest
+
+    done = _continue(workspace, halted["run_id"], monkeypatch, ContinueRequest(steps={"rules_pass2": True}))
+
+    chosen = done["transform_metrics"]["fusion"]["steps"]
+    assert chosen["selection"]["rules_pass2"] is True and chosen["selection"]["q1"] is False
+    assert (chosen["by"], chosen["by_name"]) == ("sub:u1", "Ada")
+
+
+def test_the_continue_route_without_body_keeps_pass_one_only(workspace: dict[str, Path], halted: dict, monkeypatch: pytest.MonkeyPatch):
+    done = _continue(workspace, halted["run_id"], monkeypatch, None)
+
+    selection = done["transform_metrics"]["fusion"]["steps"]["selection"]
+    assert [step for step, checked in selection.items() if checked] == ["rules_pass1"]
+
+
+@pytest.mark.parametrize("steps_requested", [{"rules_pass1": False}, {"etape_inconnue": True}])
+def test_the_continue_route_answers_422_for_an_invalid_choice(
+    workspace: dict[str, Path], halted: dict, monkeypatch: pytest.MonkeyPatch, steps_requested: dict
+):
+    from app.api.schemas import ContinueRequest
+
+    with pytest.raises(HTTPException) as refused:
+        _continue(workspace, halted["run_id"], monkeypatch, ContinueRequest(steps=steps_requested))
+
+    assert refused.value.status_code == 422
+    assert repository.get_execution(workspace["db"], halted["run_id"])["status"] == "halted"
+
+
+def test_the_continue_route_answers_409_for_a_step_the_gate_does_not_allow(
+    workspace: dict[str, Path], halted: dict, monkeypatch: pytest.MonkeyPatch
+):
+    from app.api.schemas import ContinueRequest
+    from app.main_pipeline_control.orchestrator import fused_gate
+
+    monkeypatch.setattr(fused_gate.settings, "categorization_ml_enabled", False)
+    monkeypatch.setattr(fused_gate.settings, "categorization_ml_mode", "off")
+    gate = halted["transform_metrics"]["fusion"]["gate"]
+    assert gate["available"]["ml"] is False
+
+    with pytest.raises(HTTPException) as refused:
+        _continue(workspace, halted["run_id"], monkeypatch, ContinueRequest(steps={"ml": True}))
+
+    assert refused.value.status_code == 409 and "ml" in refused.value.detail

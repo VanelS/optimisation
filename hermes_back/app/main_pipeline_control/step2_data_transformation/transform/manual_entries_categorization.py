@@ -118,6 +118,14 @@ import pyarrow.parquet as pq
 from app.config import resolve_manual_entries_reevaluation
 from app.core import progress
 from app.domain import audit_rule_misses
+from app.main_pipeline_control.step2_data_transformation.transform import categorization_steps, filter_report
+from app.main_pipeline_control.step2_data_transformation.transform.categorization_ml_batches import (
+    _ML_BATCH_ROWS,
+    _assistance_from_trace,
+    _contextualize_in_batches,
+    _valid_ml_decision,
+)
+from app.main_pipeline_control.step2_data_transformation.transform.categorization_priority import Pass2Proposals
 from app.main_pipeline_control.step2_data_transformation.transform.categorization_summary import (
     COL_MACRO,
     COL_RULE_CONFLICT,
@@ -152,8 +160,6 @@ _VECTORIZED_RULES_ENABLED = True
 # Formules du mapping évaluées par colonne : lignes éligibles recalculées ligne à ligne, par règle, pour
 # vérifier le résultat ; à la moindre différence la règle repasse au ligne à ligne.
 _SHADOW_SAMPLE = 16
-# Rows per `contextualize_batch` call: the model contexts refuse more than MAX_ROWS (20 000).
-_ML_BATCH_ROWS = 20_000
 _PASS_LABELS = {"rules_pass1": "Passe 1 – règles", "rules_pass2": "Passe 2 – règles macro seules"}
 _RULES_PATH = Path(__file__).resolve().parents[4] / "data" / "controls" / "manual_entries_categorization" / "categorization_rules.json"
 # Colonnes ajoutées par la transformation.
@@ -194,7 +200,7 @@ FDI_VALUE = "FDI"
 # Par défaut, AlternativeKey (PCI + Account_Typology + Section + Accounting_Ccy)
 # est stable d'une clôture à l'autre, contrairement à Key (contient Document_Nb).
 # q1_key_columns permet de choisir une autre clé, sans repli sur AlternativeKey.
-Q1_SOURCE_NAME = "synthese_od_q1"
+Q1_SOURCE_NAME = categorization_steps.Q1_SOURCE
 Q1_KEY_COL = "AlternativeKey"
 Q1_MACRO_COL = "Macro_Category_Q1"
 Q1_SUBMACRO_COL = "Submacro_Category_Q1"
@@ -1993,6 +1999,7 @@ def apply_rules(
     ml_campaign_id: str | None = None,
     ml_prediction_period: str | None = None,
     ml_prediction_date: str | None = None,
+    steps: Any | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Catégorise chaque écriture manuelle selon les règles JSON.
 
@@ -2091,6 +2098,18 @@ def apply_rules(
     et le check ``result.empty`` qui dépendent de ``len(result)``.
     """
     reevaluate_preexisting = resolve_manual_entries_reevaluation(reevaluate_preexisting)
+    # Étapes choisies (`categorization_steps`) : sans sélection, le comportement historique est inchangé.
+    selection = categorization_steps.parse(steps)
+    pass2_selected = selection is None or selection.rules_pass2
+    q1_selected = selection is None or selection.q1
+    ml_selected = selection is None or selection.ml
+    keep_preexisting = selection is None or selection.preexisting
+    if selection is not None:
+        # Le workflow repart de Missing ; le repli sur le préexistant ne joue que si son étape est cochée.
+        reevaluate_preexisting = True
+        enable_ai_fallback = enable_ai_fallback and selection.ai
+        ml_context = ml_context if ml_selected else None
+    proposals: Pass2Proposals | None = None
     df_all = sources["synthese_od"].copy()
     total_rows = len(df_all)
     original_positions = list(range(total_rows)) if audit_context is not None else []
@@ -2177,7 +2196,7 @@ def apply_rules(
     ml_traces: dict[int, dict[str, Any]] = {}
     arbitration_service: Any | None = None
     from app.config import settings
-    if ml_context is None and settings.categorization_ml_enabled:
+    if ml_context is None and ml_selected and settings.categorization_ml_enabled:
         try:
             campaign_id = ml_campaign_id or getattr(audit_context, "execution_id", None)
             if not isinstance(campaign_id, str) or not campaign_id:
@@ -2213,7 +2232,7 @@ def apply_rules(
             _logger.exception("Categorization ML context unavailable; current workflow retained", exc_info=False)
             ml_summary = {"status": "unavailable", "error_code": "CONTEXT_UNAVAILABLE", "predictions": []}
             arbitration_service = None
-    elif ml_context is None and settings.categorization_ml_mode != "off":
+    elif ml_context is None and ml_selected and settings.categorization_ml_mode != "off":
         # Frozen bundle on a mounted volume: shadow only, usable outside dev mode, no registry.
         try:
             from app.services.ai.categorization_arbitration_service import CategorizationArbitrationService as _TaxonomyService
@@ -2240,6 +2259,15 @@ def apply_rules(
     def finish_stage(identifier: str, origin: str, eligible: list[bool], reasons: list[str], details: dict[str, Any]) -> None:
         before = stages[-1]["snapshot"] if stages else ([default_category] * n, [default_category] * n)
         snapshot = (result_macro.copy(), result_submacro.copy())
+        if selection is not None:
+            details = {**details, "selected": selection.as_dict().get(identifier, True)}
+        if proposals is not None:
+            # Une étape vient de donner une macro à une ligne que la passe 2 proposait : elle la remplace.
+            for idx in proposals.settle(result_macro, origin):
+                macro_resolved_by[idx] = origin
+                if audit_observer is not None:
+                    audit_observer.withdraw(idx, "macro", "pass2_replacement")
+            snapshot = (proposals.overlay(snapshot[0]), snapshot[1])
         for categories, previous, origins in (
             (snapshot[0], before[0], macro_resolved_by),
             (snapshot[1], before[1], submacro_resolved_by),
@@ -2325,8 +2353,8 @@ def apply_rules(
                 executed = eligible.copy()
             audit_observer.stage_boundary(
                 identifier,
-                result_macro,
-                result_submacro,
+                snapshot[0],
+                snapshot[1],
                 eligible,
                 reasons,
                 entry_reasons,
@@ -2483,20 +2511,25 @@ def apply_rules(
     # EasyMorph qui n'a pas de table Add_SubMacro_Category en Pass 2).
     stage_started_at = datetime.now(UTC).isoformat()
     stage_started = time.monotonic()
-    eligible_pass2 = [eligible_pass1[idx] and result_macro[idx] == default_category for idx in range(n)]
-    pass2_context = df.copy()
-    pass2_context["Macro_Category"] = result_macro
-    pass2_context["Submacro_Category"] = result_submacro
-    if pass2_rules:
+    eligible_pass2 = [pass2_selected and eligible_pass1[idx] and result_macro[idx] == default_category for idx in range(n)]
+    # Avec une sélection, la passe 2 écrit à part : Q-1, le ML et l'IA ne la voient pas et peuvent la remplacer.
+    held = selection is not None
+    p2_macro, p2_rule_id = (result_macro.copy(), result_rule_id.copy()) if held else (result_macro, result_rule_id)
+    p2_conflict = result_conflict.copy() if held else result_conflict
+    p2_macro_conflict = result_macro_conflict.copy() if held else result_macro_conflict
+    if pass2_rules and pass2_selected:
+        pass2_context = df.copy()
+        pass2_context["Macro_Category"] = result_macro
+        pass2_context["Submacro_Category"] = result_submacro
         _evaluate_pass(
             pass2_context,
             pass2_rules,
             eligible_pass2,
-            result_macro,
+            p2_macro,
             result_submacro,
-            result_rule_id,
-            result_conflict,
-            result_macro_conflict,
+            p2_rule_id,
+            p2_conflict,
+            p2_macro_conflict,
             result_submacro_conflict,
             default_category,
             macro_only_pass=True,
@@ -2504,12 +2537,15 @@ def apply_rules(
             applied_categories=(rule_macros, rule_submacros),
             **cast(dict[str, Any], {"audit_observer": audit_observer} if audit_observer is not None else {}),
         )
+    if held:
+        proposals = Pass2Proposals(n, default_category)
+        proposals.record(eligible_pass2, p2_macro, p2_rule_id, p2_conflict, p2_macro_conflict)
     finish_stage(
         "rules_pass2",
         "RULES_2",
         eligible_pass2,
         [
-            ("conflict" if result_conflict[idx] else "no_match") if eligible_pass2[idx] and result_macro[idx] == default_category else ""
+            ("conflict" if p2_conflict[idx] else "no_match") if eligible_pass2[idx] and p2_macro[idx] == default_category else ""
             for idx in range(n)
         ],
         {"reconciliation_dimension": "macro", "rules_count": len(pass2_rules)},
@@ -2518,23 +2554,26 @@ def apply_rules(
     stage_started_at = datetime.now(UTC).isoformat()
     stage_started = time.monotonic()
     reliable_macro = [result_macro[idx] not in ("", default_category) and not result_macro_conflict[idx] for idx in range(n)]
-    q1_eligible = [eligible_pass1[idx] and not reliable_macro[idx] for idx in range(n)]
+    q1_eligible = [q1_selected and eligible_pass1[idx] and not reliable_macro[idx] for idx in range(n)]
     q1_completion = [
-        (eligible_pass1[idx] or completion_candidates[idx])
+        q1_selected
+        and (eligible_pass1[idx] or completion_candidates[idx])
         and reliable_macro[idx]
         and (result_submacro[idx] == default_category or result_submacro_conflict[idx])
         for idx in range(n)
     ]
     q1_df = sources.get(Q1_SOURCE_NAME, df_all)
     q1_history_available = _is_q1_history_available(q1_df, key_columns)
-    if audit_observer is not None and q1_history_available:
+    # Étape décochée : l'historique n'est ni indexé ni capturé.
+    q1_usable = q1_history_available and q1_selected
+    if audit_observer is not None and q1_usable:
         audit_observer.capture_history(
             Q1_SOURCE_NAME if Q1_SOURCE_NAME in sources else "synthese_od",
             _q1_keys(q1_df, key_columns),
             q1_df[Q1_MACRO_COL].tolist(),
             q1_df[Q1_SUBMACRO_COL].tolist(),
         )
-    q1_mapping, q1_ambiguous_keys = _build_q1_mapping_with_stats(q1_df, key_columns) if q1_history_available else ({}, frozenset())
+    q1_mapping, q1_ambiguous_keys = _build_q1_mapping_with_stats(q1_df, key_columns) if q1_usable else ({}, frozenset())
     q1_resolved, q1_macros, q1_submacros, q1_rationales = _apply_q1_resolution(df, q1_mapping, default_category, q1_eligible, key_columns)
     for idx in range(n):
         if q1_resolved[idx]:
@@ -2549,7 +2588,7 @@ def apply_rules(
                 audit_observer.withdraw(idx, "sous_macro", "history_replacement")
     completion_q1_resolved = _apply_q1_submacro_completion(
         df,
-        _build_q1_submacro_mapping(q1_df, key_columns) if q1_history_available else {},
+        _build_q1_submacro_mapping(q1_df, key_columns) if q1_usable else {},
         q1_completion,
         result_macro,
         result_submacro,
@@ -3124,6 +3163,12 @@ def apply_rules(
     ]
     finish_stage("ai", "AI", ai_eligible, ai_reasons, {"reconciliation_dimension": "pair"})
     ai_stats["duration_s"] = stages[-1]["duration_s"]
+    if proposals is not None:
+        # Ce qui reste de la passe 2 après Q-1, le ML et l'IA entre dans les résultats ; le reste a été remplacé.
+        for idx in proposals.apply(result_macro, result_rule_id, result_conflict, result_macro_conflict):
+            result_source[idx], result_confidence[idx] = "RULE", 1.0
+            result_rationale[idx] = f"Matched rule {result_rule_id[idx]}"
+        next(stage for stage in stages if stage["id"] == "rules_pass2")["details"].update(proposals.summary())
     # Résultat du workflow avant tout repli sur l'initial, dans tous les modes.
     # En mode préservation, la valeur préexistante est pré-remplie dans result_* avec
     # l'origine PREEXISTING : elle n'a pas été calculée, donc computed_* reste Missing.
@@ -3162,6 +3207,9 @@ def apply_rules(
                     if result_macro[idx] == default_category and result_submacro[idx] == default_category
                     else "WORKFLOW_INCOMPLETE"
                 )
+                if not keep_preexisting:
+                    preexisting_status.append(status)
+                    continue
                 fallback[idx] = True
                 result_macro[idx] = existing_macros[idx]
                 result_submacro[idx] = existing_submacros[idx]
@@ -3213,6 +3261,9 @@ def apply_rules(
     df["ai_sub_macro"] = ai_submacros
     df["ai_solicited"] = solicited
     df["ai_outcome"] = ai_outcome
+    if proposals is not None:
+        df["pass2_macro"] = proposals.macro
+        df["pass2_replaced_by"] = proposals.replaced_by
     df[OUT_MACRO] = result_macro
     df[OUT_SUBMACRO] = result_submacro
     df[OUT_RULE_ID] = pd.array(result_rule_id, dtype=pd.Int64Dtype())
@@ -3348,6 +3399,10 @@ def apply_rules(
         steps=stages,
         **({"reevaluate_preexisting": True} if reevaluate_preexisting else {}),
     )
+    if selection is not None:
+        fdi_stats["campaign_summary"]["step_selection"] = selection.as_dict()
+        counted = [("not_fdi", fdi_stats["not_fdi_rows"]), ("blank_key", blank_rows)]
+        fdi_stats["campaign_summary"]["filters"] = filter_report.from_counts(total_rows, counted)
     fdi_stats["campaign_summary"]["rule_activity"] = compute_rule_activity(
         _rule_refs(pass1_rules, pass2_rules),
         hit_collector.hits_by_line(),
@@ -3401,63 +3456,6 @@ def apply_rules(
         except (OSError, ValueError, TypeError, RuntimeError, KeyError):
             _logger.warning("Categorization output link unavailable without audit")
     return df, fdi_stats
-def _valid_ml_decision(decision: Any) -> bool:
-    """A frozen-model decision is applied only if it is a finite score for a (macro, submacro) pair."""
-    return (
-        isinstance(decision, dict)
-        and isinstance(decision.get("macro"), str)
-        and isinstance(decision.get("submacro"), str)
-        and bool(decision["macro"])
-        and bool(decision["submacro"])
-        and type(decision.get("score")) in (int, float)
-        and math.isfinite(decision["score"])
-        and 0 <= decision["score"] <= 1
-    )
-_ML_RESULT_KEYS = ("traces", "contexts", "decisions")
-def _contextualize_in_batches(
-    ml_context: Any, rows: list[dict[str, Any]], row_ids: list[int], imposed_macros: dict[int, str], **kwargs: Any
-) -> dict[str, Any]:
-    """Call ``contextualize_batch`` on consecutive slices of at most ``_ML_BATCH_ROWS`` rows and merge.
-
-    Exact only because both contexts are row-local: every result key is a row ID, and
-    `predict` builds features row by row from a frozen transform (no batch statistic).
-    Campaign counters accumulate inside the context across calls.
-    """
-    from app.domain.categorization_ml_data import BatchMisalignedError, BatchResultIncompleteError
-    if len(rows) != len(row_ids) or len(set(row_ids)) != len(row_ids):
-        raise BatchMisalignedError("ML rows and row IDs are misaligned")
-    merged: dict[str, dict[Any, Any]] = {}
-    # An empty residual still makes one call, as before, so every result key is present.
-    for start in range(0, max(len(rows), 1), _ML_BATCH_ROWS):
-        batch_ids = row_ids[start : start + _ML_BATCH_ROWS]
-        allowed = set(batch_ids)
-        result = ml_context.contextualize_batch(
-            rows[start : start + _ML_BATCH_ROWS],
-            batch_ids,
-            imposed_macros={idx: imposed_macros[idx] for idx in batch_ids if idx in imposed_macros},
-            **kwargs,
-        )
-        if set(result) - set(_ML_RESULT_KEYS):
-            raise BatchResultIncompleteError("Unexpected batch-level ML result key")
-        for key, values in result.items():
-            if not isinstance(values, dict) or set(values) - allowed:
-                raise BatchResultIncompleteError("ML result is not indexed by the batch row IDs")
-            merged.setdefault(key, {}).update(values)
-    if set(merged.get("traces", {})) != set(row_ids):
-        raise BatchResultIncompleteError("ML result misses eligible rows")
-    return merged
-def _assistance_from_trace(trace: dict[str, Any]) -> dict[str, Any] | None:
-    """Top 3 model candidates as LLM assistance (non-exclusive, untrusted), or None when there are none."""
-    candidates = [dict(item) for item in trace.get("candidates", [])[:3]]
-    if not candidates:
-        return None
-    return {
-        "suggestions": candidates,
-        "score_kind": trace.get("score_kind"),
-        "neighbors": [],
-        "data_untrusted": True,
-        "non_exclusive": True,
-    }
 def _computed_categories(values: list[str], origins: list[str], default_category: str) -> list[str]:
     """Catégories produites par le workflow, sans les valeurs préexistantes conservées."""
     return [default_category if origin == "PREEXISTING" else value for value, origin in zip(values, origins, strict=True)]

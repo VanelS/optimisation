@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from fused_run_support import CATEGORIZATION, CLEAN_ENTRIES, ENTRIES, FUSED_SOURCES, OD, Q1, launch, make_workspace
+from fused_run_support import CATEGORIZATION, CLEAN_ENTRIES, ENTRIES, FUSED_SOURCES, OD, Q1, launch, make_workspace, through_the_gate
 
 from app.api import controls, executions, reruns
 from app.api.rows_explorer_models import ExplorerJudgeRequest
@@ -224,7 +224,8 @@ def _rerun(case: SimpleNamespace, **choices: RerunSourceChoice) -> dict:
     )
     accepted = reruns.submit(case.run_id, request, case.ctx, USER)
     case.ctx.runner.wait(accepted.run_id, timeout=120)
-    return repository.get_execution(case.ctx.db_path, accepted.run_id) or {}
+    # Une relance sans KO s'arrête elle aussi pour le choix des étapes : elle est reprise avec celles que sa porte permet.
+    return through_the_gate(case.ctx.runner, case.ctx.db_path, accepted.run_id)
 
 
 def test_the_rerun_context_of_a_fused_run_proposes_the_launch_sources(case: SimpleNamespace):

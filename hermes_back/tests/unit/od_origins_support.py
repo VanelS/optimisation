@@ -53,7 +53,9 @@ def sources(**frames: pd.DataFrame) -> dict[str, pd.DataFrame]:
         "mapping_section_exception": pd.DataFrame({"Section": []}),
         "mapping_bu_agr": pd.DataFrame({"BU3_BU5_FullName": ["Rates"], "BU3_BU5_ShortName": ["RAT"]}),
         "mapping_app_passage": pd.DataFrame({"Accounting_Application": ["SAP"], "Writing_Output_Typology": ["W"], "Entry_Type": ["Manu."]}),
-        "mapping_user_department": pd.DataFrame({"ID_Letter": ["jope"], "Operator_Name": ["Jo Pe"], "Department": ["FDI"]}),
+        "mapping_user_department": pd.DataFrame(
+            {"ID_Letter": ["jope", "vali"], "Operator_Name": ["Jo Pe", "Va Li"], "Department": ["FDI", "FDI"]}
+        ),
         "mapping_app_description": pd.DataFrame({"Management_Application": ["MGT"], "Management_Application_Description": ["Appli"]}),
     }
     return clean | frames

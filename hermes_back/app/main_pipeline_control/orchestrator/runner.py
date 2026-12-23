@@ -47,7 +47,7 @@ from app.main_pipeline_control.graph.execute import _next_node, execute_control
 from app.main_pipeline_control.graph.nodes import NodeFailureError
 from app.main_pipeline_control.graph.state import ControlState
 from app.main_pipeline_control.models.control_params import ControlParams
-from app.main_pipeline_control.orchestrator import fused_run
+from app.main_pipeline_control.orchestrator import fused_gate, fused_run
 from app.services.audit_publication import AuditPublicationError, publish_audit
 from app.services.audit_runtime import AuditRuntime, RuntimeSource
 from app.services.audit_settings import AuditResourceLimits, AuditSettingsError, audit_capture_eligible, load_audit_flag
@@ -507,8 +507,10 @@ class ExecutionRunner:
         )
         logger.debug("[submit] ✅ Fin — retour : {}", vars(result))
         return result
-    def resume(self, run_id: str, *, author_id: str | None = None, launched_by: str | None = None) -> SubmittedExecution:
-        """Reprend un run fusionné arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
+    def resume(
+        self, run_id: str, *, author_id: str | None = None, launched_by: str | None = None, steps: Any = None
+    ) -> SubmittedExecution:
+        """Reprend un run fusionné arrêté après l'enrichissement : sa catégorisation part avec les étapes choisies.
 
         Même run, mêmes paramètres qu'au lancement. Une seule reprise : les demandes passent une à une, et la
         transition `halted → queued` est atomique. Tout refus est une `FusedRunError` et laisse le run `halted`. Une
@@ -520,6 +522,7 @@ class ExecutionRunner:
             params, sources = fused_run.resume_inputs(execution, config.get_untracked_dir())
             assert execution is not None
             fusion = fused_run.state(execution) or {}
+            chosen = fused_gate.choice(fused_gate.selection(fusion.get("gate"), steps), author_id=author_id, launched_by=launched_by)
             # Comme au lancement : la capacité d'audit se compte ici, pas dans le processus de calcul. Si le processus
             # du lancement n'a pas encore rendu la sienne, le run la garde : une seule par run.
             acquired = False
@@ -530,9 +533,10 @@ class ExecutionRunner:
                     raise fused_run.FusedRunError(f"Reprise impossible pour le moment : {error}") from None
                 if acquired:
                     self._process_slots.add(run_id)
-            accepted = fused_run.acceptance(execution, author_id=author_id, launched_by=launched_by)
+            # L'acceptation des écarts n'existe que s'il y a des KO ; le choix des étapes est toujours tracé.
+            accepted = fused_gate.acceptance(fused_run.acceptance(execution, author_id=author_id, launched_by=launched_by), fusion.get("gate"))
             try:
-                reserved = repository.reserve_continue(self.db_path, run_id, accepted=accepted)
+                reserved = repository.reserve_continue(self.db_path, run_id, accepted=accepted, steps=chosen)
             except Exception:
                 if acquired:
                     self._release_process_slot(run_id)
@@ -560,7 +564,17 @@ class ExecutionRunner:
                     self._futures.pop(_rid, None)
 
             future.add_done_callback(_cleanup)
-        self._record_acceptance(run_id, params, execution, accepted, author_id=author_id, launched_by=launched_by)
+        fused_gate.record(
+            self.db_path,
+            run_id,
+            control_id=params.control_id,
+            control_version=params.version,
+            parent_run_id=execution.get("parent_run_id"),
+            accepted=accepted,
+            chosen=chosen,
+            author_id=author_id,
+            launched_by=launched_by,
+        )
         return SubmittedExecution(run_id, params.control_id, params.version, repository.STATUS_QUEUED)
 
     def _cancel_resume(self, run_id: str, execution: dict[str, Any]) -> None:
@@ -569,37 +583,6 @@ class ExecutionRunner:
             repository.release_continue(self.db_path, run_id, ended_at=execution.get("ended_at"))
         except Exception as error:  # noqa: BLE001 - l'appelant signale déjà l'envoi refusé ; le balayage du démarrage rattrape
             logger.critical("exécution {} : reprise non annulée après un envoi refusé ({})", run_id, error)
-
-    def _record_acceptance(
-        self,
-        run_id: str,
-        params: ControlParams,
-        execution: dict[str, Any],
-        accepted: dict[str, Any],
-        *,
-        author_id: str | None,
-        launched_by: str | None,
-    ) -> None:
-        """Historique de la décision de continuer. La reprise est partie et `fusion.accepted` la porte déjà."""
-        try:
-            conn = get_connection(self.db_path)
-            append_event(
-                conn,
-                control_id=params.control_id,
-                action_type="enrichment_gaps_accepted",
-                description="Écarts d'enrichissement acceptés : l'exécution continue",
-                result="succeeded",
-                user={"sub": author_id, "full_name": launched_by} if author_id or launched_by else None,
-                system=not (author_id or launched_by),
-                operation_id=f"{run_id}:continue",
-                run_id=run_id,
-                parent_run_id=execution.get("parent_run_id"),
-                control_version=params.version,
-                metadata={"ko": accepted["ko"]},
-            )
-            conn.commit()
-        except Exception as error:  # noqa: BLE001 - la reprise ne doit pas échouer sur sa trace
-            logger.error("exécution {} : acceptation des écarts non tracée dans l'historique ({})", run_id, error)
 
     # -- calcul dans des processus séparés ---------------------------------
     def _process_pool(self) -> ProcessPoolExecutor:
@@ -1109,11 +1092,12 @@ class ExecutionRunner:
             run_directory(config.get_untracked_dir(), enrichment.control_id, run_id),
             duration_s=time.monotonic() - started,
         )
-        repository.set_run_metrics(self.db_path, run_id, {fused_run.PHASE_ENRICHMENT: result})
-        if not fused_run.blocked(result):
-            return None
+        # La porte : le run s'arrête toujours ici, pour ses KO s'il y en a et pour le choix des étapes.
+        options = (fused_run.launch_of(fusion).get("run_params") or {}).get("data_transformation", {}).get("params") or {}
+        gate = fused_gate.gate(result, fusion.get("frozen_sources") or (), options)
+        repository.set_run_metrics(self.db_path, run_id, {fused_run.PHASE_ENRICHMENT: result, "fusion": {"gate": gate}})
         repository.mark_halted(self.db_path, run_id, duration_s=time.monotonic() - started, node_durations=phases.durations())
-        self._record_history_transition(run_id, "halted", "Exécution arrêtée : enrichissement incomplet", system=True)
+        self._record_history_transition(run_id, "halted", fused_gate.HALT_MESSAGES[gate["reason"]], system=True)
         logger.info("exécution {} arrêtée à l'enrichissement : {}", run_id, result["status_counts"])
         return final
 
@@ -1129,7 +1113,7 @@ class ExecutionRunner:
         if execution is None or fusion is None or fusion.get("phase") != fused_run.PHASE_ENRICHMENT:
             return 0.0
         earlier = 0.0
-        if fusion.get("accepted"):
+        if fusion.get("accepted") or fusion.get("steps"):
             phases.restore(execution.get("node_durations") or {})
             earlier = float((execution["transform_metrics"].get(fused_run.PHASE_ENRICHMENT) or {}).get("duration_s") or 0.0)
         fused_run.capture_categorization(
