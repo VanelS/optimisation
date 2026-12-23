@@ -42,13 +42,22 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
-import { OriginsView, causesByFile, originsView, reviewOrigins, ruleOrigins, splitCauses } from './anomaly-origins';
+import {
+  OriginsView,
+  blockingOrigins,
+  causesByFile,
+  originsView,
+  reviewOrigins,
+  ruleOrigins,
+  splitCauses,
+  withoutCause,
+} from './anomaly-origins';
 import { AnomalyOrigins } from './anomaly-origins.component';
 import { OriginsByFile } from './origins-by-file.component';
 import { CategorizationSteps } from './categorization-steps.component';
 import { CoherenceChecks, checkLabel } from './coherence-checks.component';
 import { FilterReportTable } from './filter-report.component';
-import { chosenSteps, coherenceChecks, filterReport, fusedGate, runPass2 } from './fused-gate';
+import { chosenSteps, coherenceChecks, filterReport, fusedGate, rulesByCheck, runPass2 } from './fused-gate';
 import { FusedPhase, fusedRun, haltRules, phaseGroups, timelineItems } from './fused-run';
 import { FusedRunApi } from './fused-run-api';
 import { HaltCard } from './halt-card';
@@ -239,6 +248,15 @@ export class ExecutionDetail {
   protected readonly byFile = computed(() => this.originsView() === 'file' && this.fileOrigins().length > 0);
   /** One view at a time: by file, the checks to review keep their line without their causes under it. */
   protected readonly tableOrigins = computed(() => (this.byFile() ? {} : this.checkOrigins()));
+  /**
+   * Listed by check, each check that blocks has its causes right under it (those of a check to review that blocks
+   * this run come with the checks to review), and the rule of the control that judged its entries KO beside them:
+   * the declared check and that rule are the same entries under two names, said in one place.
+   */
+  protected readonly blockingTableOrigins = computed(() => ({ ...blockingOrigins(this.exec(), this.checks()), ...this.checkOrigins() }));
+  protected readonly checkRules = computed(() => rulesByCheck(this.blockingChecks(), this.topRules()));
+  /** Checks that block and that the run ties to no file: listed by file, they are named on their own. */
+  protected readonly unlocatedChecks = computed(() => withoutCause(this.blockingChecks(), this.blockingTableOrigins()));
   /** Link to the file that lists every value to fix, when the run wrote it. */
   protected readonly originsHref = computed(() => {
     const exec = this.exec();

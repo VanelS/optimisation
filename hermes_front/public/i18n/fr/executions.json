@@ -245,6 +245,7 @@
     },
     "FUSED": {
       "HALT_RULES": "KO par contrôle de cohérence",
+      "HALT_OTHER_RULES": "Autres règles en KO",
       "RERUN": "Relancer avec d’autres sources",
       "CONTINUE": "Continuer quand même",
       "CONFIRM_TEXT": "La catégorisation partira avec {{ko}} KO de cohérence. La décision est enregistrée à votre nom et ne se prend qu’une fois.",
@@ -578,7 +579,8 @@
           "LABEL": "Libellé de l’application de gestion manquant",
           "ACTION": "Le libellé n’entre pas dans la catégorisation. Ajoutez l’application dans mapping_app_description."
         }
-      }
+      },
+      "JUDGED_BY": "Jugées KO par la règle :"
     },
     "FILTERS": {
       "TITLE": "Rapport des filtres",
@@ -627,7 +629,9 @@
       "REVIEW_TITLE": "À vérifier, sans urgence",
       "REVIEW_TEXT": "Rien ne bloque ici. Contrôles à vérifier : {{checks}}.",
       "SHOW": "Afficher",
-      "HIDE": "Masquer"
+      "HIDE": "Masquer",
+      "UNLOCATED": "Sans fichier identifié",
+      "UNLOCATED_HELP": "Le traitement n’a pas rattaché ces écritures à un fichier. « Que faire » dit où regarder ; la règle ouvre les écritures concernées."
     }
   },
   "DISPOSITION": {

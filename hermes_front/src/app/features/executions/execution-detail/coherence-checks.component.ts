@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { FORMAT_PIPES } from '../../../shared/format.pipes';
 import { AnomalyOrigin } from './anomaly-origins';
@@ -29,7 +29,8 @@ export function checkLabel(key: string): string | null {
 /**
  * Coherence checks of the enrichment that found entries: which ones block the run and which are only to review,
  * for how many entries, and what to do about each. The causes the page gives for a check (file to open, values)
- * open right under it.
+ * open right under it, with the rule of the control that judged its entries KO: the check and that rule are the
+ * same anomaly under two names, said here in one place.
  */
 @Component({
   selector: 'hermes-coherence-checks',
@@ -66,9 +67,34 @@ export function checkLabel(key: string): string | null {
               <td class="num">{{ c.rows | hNumber }}</td>
               <td class="action">{{ c.action | translate }}</td>
             </tr>
-            @if (origins()[c.key]; as causes) {
+            @let causes = origins()[c.key];
+            @let judged = rules()[c.key] ?? [];
+            @if (causes || judged.length) {
               <tr class="causes" [attr.data-causes]="c.key">
-                <td colspan="4"><hermes-anomaly-origins [origins]="causes" [moreHref]="moreHref()" /></td>
+                <td colspan="4">
+                  @if (causes) {
+                    <hermes-anomaly-origins [origins]="causes" [moreHref]="moreHref()" />
+                  }
+                  @if (judged.length) {
+                    <p class="judged small">
+                      <span class="muted">{{ 'EXECUTIONS.CHECKS.JUDGED_BY' | translate }}</span>
+                      @for (rule of judged; track rule.rule_name) {
+                        <span class="rule">
+                          <button
+                            type="button"
+                            class="link-btn mono"
+                            [attr.data-rule]="rule.rule_name"
+                            [attr.title]="'EXECUTIONS.DETAIL.RULE_ROWS' | translate: { rule: rule.rule_name }"
+                            (click)="ruleRows.emit(rule.rule_name)"
+                          >
+                            {{ rule.rule_name }}
+                          </button>
+                          <span class="chip chip-ko">{{ rule.n_ko | hNumber }} {{ 'STATUS.KO' | translate }}</span>
+                        </span>
+                      }
+                    </p>
+                  }
+                </td>
               </tr>
             }
           }
@@ -101,6 +127,20 @@ export function checkLabel(key: string): string | null {
     .causes td {
       padding: 0;
     }
+    /* The rule that judged the entries of the check: its name is data, read after the causes. */
+    .judged {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-3);
+      margin: 0;
+      padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--space-2));
+    }
+    .rule {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
   `,
 })
 export class CoherenceChecks {
@@ -110,6 +150,11 @@ export class CoherenceChecks {
   readonly origins = input<Record<string, AnomalyOrigin[]>>({});
   /** Link to the file that lists every value, when the run has it. */
   readonly moreHref = input<string | null>(null);
+  /** Rules of the control that judged the entries of a check KO, by check key (`rulesByCheck`). */
+  readonly rules = input<Record<string, { rule_name: string; n_ko: number }[] | undefined>>({});
+
+  /** The user asks for the rows a rule judged KO: the page shows them. */
+  readonly ruleRows = output<string>();
 
   protected readonly rows = computed(() =>
     this.checks().map((check) => {

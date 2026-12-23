@@ -78,6 +78,25 @@ describe('CoherenceChecks', () => {
     expect(causes[0].querySelector('hermes-anomaly-origins')?.textContent).toContain('EXECUTIONS.ORIGINS.KEY_ABSENT.LINE');
   });
 
+  it('names under a check the rule of the control that judged its entries KO, and opens the rows of that rule', async () => {
+    const asked: string[] = [];
+    fixture.componentInstance.ruleRows.subscribe((name) => asked.push(name));
+    fixture.componentRef.setInput('rules', { typology_missing: [{ rule_name: 'pci_manquant', n_ko: 2710 }] });
+    await show([
+      { key: 'typology_missing', columns: ['Account_Typology'], status: 'ko', rows: 2710, escalated: false },
+      { key: 'department_missing', columns: ['Department'], status: 'ko', rows: 23, escalated: false },
+    ]);
+
+    // Only the check a rule accounts for gets the line: the other one stays a single row.
+    expect([...el.querySelectorAll('tr.causes')].map((tr) => tr.getAttribute('data-causes'))).toEqual(['typology_missing']);
+    const judged = el.querySelector('tr[data-causes="typology_missing"] .judged')!;
+    expect(judged.textContent).toContain('EXECUTIONS.CHECKS.JUDGED_BY');
+    expect(judged.textContent?.replace(/\s+/g, ' ')).toMatch(/pci_manquant 2.710 STATUS\.KO/);
+
+    judged.querySelector<HTMLButtonElement>('button[data-rule="pci_manquant"]')!.click();
+    expect(asked).toEqual(['pci_manquant']);
+  });
+
   it('draws nothing when no check found an entry', async () => {
     await show([]);
 

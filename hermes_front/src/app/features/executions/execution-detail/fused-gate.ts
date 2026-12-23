@@ -97,6 +97,23 @@ export function coherenceChecks(exec: Pick<ExecutionSummary, 'transform_metrics'
     .sort((a, b) => Number(b.status === 'ko') - Number(a.status === 'ko') || b.rows - a.rows);
 }
 
+/**
+ * The rules of the control that judged entries KO, put under the declared checks that read one of their columns.
+ * A check and such a rule say the same anomaly under two names (the check is declared by the enrichment, the rule
+ * belongs to the version of the control that ran): read together, the anomaly is said once. `others` are the rules
+ * no check accounts for; they stay listed on their own, so nothing a rule found is lost.
+ */
+export function rulesByCheck<R extends { rule_name: string; columns?: string[] }>(
+  checks: Pick<CoherenceCheck, 'key' | 'columns'>[],
+  rules: R[],
+): { byCheck: Record<string, R[]>; others: R[] } {
+  const reads = (check: Pick<CoherenceCheck, 'columns'>, rule: R) => (rule.columns ?? []).some((column) => check.columns.includes(column));
+  const byCheck = Object.fromEntries(
+    checks.map((check) => [check.key, rules.filter((rule) => reads(check, rule))] as const).filter(([, found]) => found.length > 0),
+  );
+  return { byCheck, others: rules.filter((rule) => !checks.some((check) => reads(check, rule))) };
+}
+
 export interface FilterReport {
   start: number;
   filters: { key: string; removed: number; remaining: number }[];

@@ -160,16 +160,40 @@
                 <div class="card flush">
                   <hermes-origins-by-file [files]="split.blocking" [moreHref]="originsHref()" />
                 </div>
-              } @else {
-                @if (blockingChecks().length) {
-                  <div class="card flush">
-                    <hermes-coherence-checks [checks]="blockingChecks()" [origins]="tableOrigins()" [moreHref]="originsHref()" />
+                <!-- A check the run ties to no file is not lost with the view: named here, with what to do. -->
+                @if (unlocatedChecks().length) {
+                  <div class="card unlocated" id="unlocated">
+                    <h3 class="halt-rules">{{ 'EXECUTIONS.FIX.UNLOCATED' | translate }}</h3>
+                    <p class="small muted halt-note">{{ 'EXECUTIONS.FIX.UNLOCATED_HELP' | translate }}</p>
+                    <hermes-coherence-checks
+                      [checks]="unlocatedChecks()"
+                      [rules]="checkRules().byCheck"
+                      [moreHref]="originsHref()"
+                      (ruleRows)="showRule($event)"
+                    />
                   </div>
                 }
-                @if (topRules().length) {
-                  <div class="card">
-                    <h3 class="halt-rules">{{ 'EXECUTIONS.FUSED.HALT_RULES' | translate }}</h3>
-                    <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
+              } @else {
+                <!-- One list: each check with its causes and the rule that judged it KO. Only the rules no check accounts
+                     for are listed after it (all of them on a run that declares no check). -->
+                @let declared = blockingChecks().length > 0;
+                @let extra = declared ? checkRules().others : topRules();
+                @let extraLabel = declared ? 'EXECUTIONS.FUSED.HALT_OTHER_RULES' : 'EXECUTIONS.FUSED.HALT_RULES';
+                @if (declared) {
+                  <div class="card flush">
+                    <hermes-coherence-checks
+                      [checks]="blockingChecks()"
+                      [origins]="blockingTableOrigins()"
+                      [rules]="checkRules().byCheck"
+                      [moreHref]="originsHref()"
+                      (ruleRows)="showRule($event)"
+                    />
+                  </div>
+                }
+                @if (extra.length) {
+                  <div class="card" id="other-rules">
+                    <h3 class="halt-rules">{{ extraLabel | translate }}</h3>
+                    <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: extraLabel, meter: false, rules: extra }" />
                   </div>
                 }
               }
@@ -387,9 +411,9 @@
 
     <!-- Rules with KO, worst first: the synthesis of the Rules card, and the coherence checks of a halted run (without
          the share of KO: a few percent on every check, it says nothing there that the count does not). -->
-    <ng-template #topRulesList let-label="label" let-meter="meter">
+    <ng-template #topRulesList let-label="label" let-meter="meter" let-listed="rules">
       <ul class="top-rules" id="rules-body" [attr.aria-label]="label | translate">
-        @for (r of topRules(); track r.rule_name) {
+        @for (r of listed ?? topRules(); track r.rule_name) {
           <li>
             <button
               type="button"

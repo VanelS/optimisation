@@ -245,6 +245,7 @@
     },
     "FUSED": {
       "HALT_RULES": "KO by coherence check",
+      "HALT_OTHER_RULES": "Other rules with KO",
       "RERUN": "Rerun with other sources",
       "CONTINUE": "Continue anyway",
       "CONFIRM_TEXT": "The categorization will start with {{ko}} coherence KO. The decision is recorded under your name and can be taken only once.",
@@ -578,7 +579,8 @@
           "LABEL": "Management application description missing",
           "ACTION": "The description is not used by the categorization. Add the application to mapping_app_description."
         }
-      }
+      },
+      "JUDGED_BY": "Judged KO by the rule:"
     },
     "FILTERS": {
       "TITLE": "Filter report",
@@ -627,7 +629,9 @@
       "REVIEW_TITLE": "To review, no hurry",
       "REVIEW_TEXT": "Nothing blocks here. Checks to review: {{checks}}.",
       "SHOW": "Show",
-      "HIDE": "Hide"
+      "HIDE": "Hide",
+      "UNLOCATED": "No file identified",
+      "UNLOCATED_HELP": "The processing did not tie these entries to a file. “What to do” says where to look; the rule opens the entries concerned."
     }
   },
   "DISPOSITION": {
