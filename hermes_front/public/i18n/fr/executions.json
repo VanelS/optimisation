@@ -237,12 +237,13 @@
       "FILES_ALL": "Causes par fichier source",
       "CHECK_REVIEW": "Contrôle à vérifier :",
       "CHECKS_REVIEW": "Contrôles à vérifier :",
-      "REVIEW": "Non bloquant"
+      "REVIEW": "Non bloquant",
+      "UNIT_ONE": "écriture",
+      "UNIT_MANY": "écritures",
+      "SHOW_VALUES": "Voir les valeurs",
+      "HIDE_VALUES": "Masquer les valeurs"
     },
     "FUSED": {
-      "HALT_TITLE": "Arrêtée à l’enrichissement",
-      "HALT_TEXT": "Les contrôles de cohérence signalent {{ko}} KO sur {{rows}} écritures enrichies. La catégorisation n’a pas démarré.",
-      "HALT_CHOICE": "Corrigez les sources puis relancez, ou continuez avec ces écarts.",
       "HALT_RULES": "KO par contrôle de cohérence",
       "RERUN": "Relancer avec d’autres sources",
       "CONTINUE": "Continuer quand même",
@@ -267,8 +268,6 @@
         "CATEGORIZATION__PROCESS_CONTROL": "Contrôle",
         "CATEGORIZATION__ACTION": "Restitution"
       },
-      "GATE_TITLE": "Enrichissement terminé : choisissez les étapes de catégorisation",
-      "GATE_TEXT": "{{rows}} écritures enrichies, sans KO de cohérence. La catégorisation démarre quand vous la lancez, avec les étapes cochées.",
       "HALT_TEXT_ESCALATED": "Aucune des {{rows}} écritures enrichies n’est en KO, mais un contrôle « à vérifier » bloque cette exécution : une règle de catégorisation lit sa colonne. La catégorisation n’a pas démarré.",
       "CONFIRM_TEXT_ESCALATED": "La catégorisation partira alors qu’un contrôle « à vérifier » porte sur une colonne que ses règles lisent. La décision est enregistrée à votre nom et ne se prend qu’une fois.",
       "STEPS_LEGEND": "Étapes de catégorisation à jouer",
@@ -290,6 +289,14 @@
         "AI": "L’IA arbitre les écritures que les étapes précédentes n’ont pas résolues.",
         "PREEXISTING": "En dernier recours, garde la catégorie déjà présente dans le fichier. Décochée, ces écritures restent sans catégorie."
       },
+      "STEP_BRIEF": {
+        "RULES_PASS1": "Toujours jouée.",
+        "RULES_PASS2": "Moins fiables : la suite peut les remplacer.",
+        "Q1": "Catégorie du trimestre précédent.",
+        "ML": "Propose une catégorie pour ce qui reste.",
+        "AI": "Arbitre ce qui reste.",
+        "PREEXISTING": "Garde la catégorie déjà dans le fichier."
+      },
       "STEP_UNAVAILABLE": {
         "RULES_PASS1": "Indisponible pour cette exécution.",
         "RULES_PASS2": "Indisponible pour cette exécution.",
@@ -305,7 +312,16 @@
       "NOT_PLAYED": "(non jouée)",
       "PASS2_OUTCOME": "Passe 2 : {{proposed}} propositions, {{kept}} gardées",
       "PASS2_REPLACED": "{{count}} remplacées par « {{step}} »",
-      "PHASE_DURATION": "Durée de la phase, de sa première étape à sa dernière"
+      "PHASE_DURATION": "Durée de la phase, de sa première étape à sa dernière",
+      "DECISION": "Votre décision",
+      "FIX": "Corriger et relancer",
+      "FIX_TEXT": "Vous déposez les fichiers corrigés et l’enrichissement repart.",
+      "CONTINUE_WITH": "Continuer avec {{ko}} KO",
+      "STEPS_TITLE": "Choisissez les étapes à jouer",
+      "ORDER": "Ordre joué",
+      "ORDER_SAVED": "Ordre joué, enregistré à votre nom",
+      "ORDER_THEN": ", puis ",
+      "TRACED": "La décision de continuer et les étapes choisies sont tracées dans l’audit de l’exécution."
     },
     "NODES": {
       "ARIA": "Avancement du pipeline",
@@ -585,6 +601,33 @@
         "BLANK_KEY": "Lignes FDI sans clé",
         "PHASE_GAP": "Écart entre l’enrichissement et la catégorisation, à signaler à l’équipe Hermès"
       }
+    },
+    "VERDICT": {
+      "TITLE": "Bilan de l’enrichissement",
+      "BLOCKED_ONE": "1 écriture bloque la catégorisation",
+      "BLOCKED_MANY": "{{ko}} écritures bloquent la catégorisation",
+      "BLOCKED_TEXT_ONE": "Son KO porte sur une donnée qui peut changer son périmètre ou sa catégorie.",
+      "BLOCKED_TEXT_MANY": "Leur KO porte sur une donnée qui peut changer leur périmètre ou leur catégorie.",
+      "ESCALATED": "Un contrôle à vérifier bloque la catégorisation",
+      "READY_ONE": "1 écriture prête à catégoriser",
+      "READY_MANY": "{{rows}} écritures prêtes à catégoriser",
+      "READY_UNKNOWN": "Écritures prêtes à catégoriser",
+      "READY_TEXT": "Aucun KO bloquant. Choisissez les étapes à jouer, puis lancez.",
+      "ENRICHED": "Écritures enrichies",
+      "READY": "Prêtes",
+      "BLOCKED": "Bloquées",
+      "REVIEW": "Contrôles à vérifier, sans rien bloquer :",
+      "BAR": "Écritures prêtes : {{ready}}. Écritures bloquées : {{ko}}.",
+      "WAITING_DECISION": "attend votre décision",
+      "WAITING_CHOICE": "attend votre choix"
+    },
+    "FIX": {
+      "TITLE": "Ce qu’il faut corriger",
+      "HELP": "Du fichier le plus touché au moins touché. Corrigez le fichier, puis relancez avec sa nouvelle version. Les écarts qui viennent de notre traitement sont signalés « Équipe Hermès ».",
+      "REVIEW_TITLE": "À vérifier, sans urgence",
+      "REVIEW_TEXT": "Rien ne bloque ici. Contrôles à vérifier : {{checks}}.",
+      "SHOW": "Afficher",
+      "HIDE": "Masquer"
     }
   },
   "DISPOSITION": {

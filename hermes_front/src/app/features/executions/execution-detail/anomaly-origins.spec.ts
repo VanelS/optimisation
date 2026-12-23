@@ -1,5 +1,5 @@
 import { ExecutionDetail } from '../../../core/models';
-import { causesByFile, hasOrigins, originText, originsByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
+import { AnomalyOrigin, causesByFile, hasOrigins, originText, originsByFile, originsView, reviewOrigins, ruleOrigins, splitCauses } from './anomaly-origins';
 
 const ORIGINS = {
   version: 1,
@@ -201,11 +201,48 @@ describe('originText', () => {
 });
 
 describe('originsView', () => {
-  it('lists by check unless the user chose by file, whatever the storage holds', () => {
+  it('lists by file, the view of the one who corrects, unless the user chose by check, whatever the storage holds', () => {
     expect(originsView('file')).toBe('file');
     expect(originsView('check')).toBe('check');
-    expect(originsView(null)).toBe('check');
-    expect(originsView({ view: 'file' })).toBe('check');
+    expect(originsView(null)).toBe('file');
+    expect(originsView({ view: 'check' })).toBe('file');
+  });
+});
+
+describe('splitCauses', () => {
+  const cause = (rows: number, review = false): AnomalyOrigin => ({
+    column: 'PCI_Classification',
+    code: 'key_absent',
+    rule: null,
+    source: 'accounts',
+    file: null,
+    sourceColumn: 'Code',
+    keyColumn: 'PCI',
+    rows,
+    valueCount: 0,
+    values: [],
+    more: 0,
+    owner: 'business',
+    ...(review ? { review: true } : {}),
+  });
+  const shape = (files: { source: string; origins: AnomalyOrigin[] }[]) => files.map((file) => [file.source, file.origins.map((o) => o.rows)]);
+
+  it('separates what blocks from what is only to review, file by file, without losing a cause', () => {
+    const { blocking, review } = splitCauses([
+      { source: 'accounts', file: 'a.xlsx', origins: [cause(90), cause(12, true)] },
+      { source: 'users', file: 'u.xlsx', origins: [cause(57, true)] },
+      { source: 'perimeters', file: null, origins: [cause(24)] },
+    ]);
+
+    expect(shape(blocking)).toEqual([['accounts', [90]], ['perimeters', [24]]]);
+    // Each side keeps the order of the one who corrects: the file with the most entries first.
+    expect(shape(review)).toEqual([['users', [57]], ['accounts', [12]]]);
+    expect(blocking[0].file).toBe('a.xlsx');
+  });
+
+  it('has nothing on a side no cause belongs to', () => {
+    expect(splitCauses([{ source: 'users', file: null, origins: [cause(3, true)] }]).blocking).toEqual([]);
+    expect(splitCauses([])).toEqual({ blocking: [], review: [] });
   });
 });
 

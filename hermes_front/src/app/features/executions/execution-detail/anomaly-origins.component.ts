@@ -7,19 +7,27 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
 /**
  * Where the anomalies of a coherence check come from, under the check or under the file to act on: one line per
  * cause, saying what to do, in which file and for how many entries. The values and the reason open under the line, on demand: the list stays a
- * to-do list a controller reads at a glance, biggest cause first.
+ * to-do list a controller reads at a glance, biggest cause first. Listed as what to fix (`prominent`), each cause
+ * leads with its count, written large: the size of the work is read before the instruction.
  */
 @Component({
   selector: 'hermes-anomaly-origins',
   imports: [TranslatePipe, ...FORMAT_PIPES, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (views().length) {
-    <ul class="origins" [attr.aria-label]="'EXECUTIONS.ORIGINS.HEADING' | translate">
+    <ul class="origins" [class.lead]="prominent()" [attr.aria-label]="'EXECUTIONS.ORIGINS.HEADING' | translate">
       @for (v of views(); track $index) {
         <li class="origin">
           <details>
             <summary>
-              <hermes-icon name="chevron-right" [size]="14" class="caret" />
+              @if (prominent()) {
+                <span class="count" [class.review]="v.origin.review">
+                  <strong>{{ v.origin.rows | hNumber }}</strong>
+                  <span class="unit">{{ v.unitKey | translate }}</span>
+                </span>
+              } @else {
+                <hermes-icon name="chevron-right" [size]="14" class="caret" />
+              }
               <span class="what">
                 <span class="line">{{ v.text.line | translate: v.text.params }}</span>
                 @if (showFile()) {
@@ -32,7 +40,15 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
               @if (v.owner; as owner) {
                 <span class="owner chip">{{ owner | translate }}</span>
               }
-              <span class="rows">{{ v.rowsKey | translate: { count: (v.origin.rows | hNumber) } }}</span>
+              @if (prominent()) {
+                <!-- The whole line opens the values: this only says so, where a button is expected. -->
+                <span class="toggle btn btn-sm" aria-hidden="true">
+                  <span class="show">{{ 'EXECUTIONS.ORIGINS.SHOW_VALUES' | translate }}</span>
+                  <span class="hide">{{ 'EXECUTIONS.ORIGINS.HIDE_VALUES' | translate }}</span>
+                </span>
+              } @else {
+                <span class="rows">{{ v.rowsKey | translate: { count: (v.origin.rows | hNumber) } }}</span>
+              }
             </summary>
             <div class="detail">
               @if (v.origin.values.length) {
@@ -113,6 +129,52 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
     summary:focus-visible {
       outline: 2px solid var(--violet-600);
       outline-offset: -2px;
+    }
+    /* Listed as what to fix: the count first and large, then the instruction, then the way in to the values. */
+    .origins.lead {
+      padding: 0;
+    }
+    .lead summary {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: var(--space-4);
+      row-gap: var(--space-2);
+      padding: var(--space-3) var(--space-4);
+    }
+    .lead .what {
+      flex: 1 1 260px;
+      min-width: 0;
+      color: var(--ink);
+      font-size: var(--text-base);
+    }
+    .count {
+      flex: 0 0 76px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .count strong {
+      color: var(--ko);
+      font: 700 30px / 1 var(--font-brand);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+    .count.review strong {
+      color: var(--warn);
+    }
+    .count .unit {
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .toggle {
+      pointer-events: none;
+    }
+    details[open] > summary .toggle .show,
+    details:not([open]) > summary .toggle .hide {
+      display: none;
+    }
+    .lead .detail {
+      padding: var(--space-2) var(--space-4) var(--space-4) calc(76px + var(--space-4) * 2);
     }
     .caret {
       color: var(--muted);
@@ -200,8 +262,12 @@ export class AnomalyOrigins {
   readonly moreHref = input<string | null>(null);
   /** Off when the list already sits under its file (the view by file). */
   readonly showFile = input(true);
+  /** The list is what to fix on a halted run: each cause leads with its count, written large. */
+  readonly prominent = input(false);
 
-  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string | null; rowsKey: string; checksKey: string }[]>(
+  protected readonly views = computed<
+    { origin: AnomalyOrigin; text: OriginText; owner: string | null; rowsKey: string; unitKey: string; checksKey: string }[]
+  >(
     () =>
       this.origins().map((origin) => ({
         origin,
@@ -209,6 +275,7 @@ export class AnomalyOrigins {
         // Correcting their own files is the usual case: only a finding to check or a gap for the team is labelled.
         owner: origin.owner === 'business' ? null : `EXECUTIONS.ORIGINS.OWNER.${origin.owner.toUpperCase()}`,
         rowsKey: origin.rows <= 1 ? 'EXECUTIONS.ORIGINS.ROW' : 'EXECUTIONS.ORIGINS.ROWS',
+        unitKey: origin.rows <= 1 ? 'EXECUTIONS.ORIGINS.UNIT_ONE' : 'EXECUTIONS.ORIGINS.UNIT_MANY',
         // Listed by file: the checks the cause explains are KO checks, or checks to review that block nothing.
         checksKey: `EXECUTIONS.ORIGINS.CHECK${(origin.checks?.length ?? 0) > 1 ? 'S' : ''}${origin.review ? '_REVIEW' : ''}`,
       })),

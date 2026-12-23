@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
-import { CoherenceChecks } from './coherence-checks.component';
+import { CoherenceChecks, checkLabel } from './coherence-checks.component';
 import { CoherenceCheck } from './fused-gate';
 
 describe('CoherenceChecks', () => {
@@ -82,5 +82,12 @@ describe('CoherenceChecks', () => {
     await show([]);
 
     expect(el.querySelector('table')).toBeNull();
+  });
+});
+
+describe('checkLabel', () => {
+  it('names a check that has its own texts, and leaves any other key the back declares to be shown as it is', () => {
+    expect(checkLabel('pci_missing')).toBe('EXECUTIONS.CHECKS.ITEM.PCI_MISSING.LABEL');
+    expect(checkLabel('a_check_added_later')).toBeNull();
   });
 });

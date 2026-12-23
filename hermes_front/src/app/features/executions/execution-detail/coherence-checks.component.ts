@@ -21,6 +21,11 @@ const DESCRIBED = new Set([
   'app_description_missing',
 ]);
 
+/** Translation key of the name of a check that has its own texts; null for any other key the back declares. */
+export function checkLabel(key: string): string | null {
+  return DESCRIBED.has(key) ? `EXECUTIONS.CHECKS.ITEM.${key.toUpperCase()}.LABEL` : null;
+}
+
 /**
  * Coherence checks of the enrichment that found entries: which ones block the run and which are only to review,
  * for how many entries, and what to do about each. The causes the page gives for a check (file to open, values)
@@ -111,7 +116,7 @@ export class CoherenceChecks {
       const base = `EXECUTIONS.CHECKS.ITEM.${check.key.toUpperCase()}`;
       const described = DESCRIBED.has(check.key);
       const fallback = check.status === 'ko' ? 'EXECUTIONS.CHECKS.ACTION_BLOCKING' : 'EXECUTIONS.CHECKS.ACTION_TO_REVIEW';
-      return { ...check, label: described ? `${base}.LABEL` : null, action: described ? `${base}.ACTION` : fallback };
+      return { ...check, label: checkLabel(check.key), action: described ? `${base}.ACTION` : fallback };
     }),
   );
 }

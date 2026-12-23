@@ -8,6 +8,7 @@ const TEXTS = {
     ORIGINS: {
       FILES: 'KO par fichier source',
       ROWS: '{{count}} écritures',
+      UNIT_MANY: 'écritures',
       KEY_ABSENT: { LINE: 'Ajoutez les valeurs manquantes à la colonne {{sourceColumn}}', OPERATION: 'Absentes.' },
       PROCESSING_RULE: { PCI_566: { LINE: 'Renseignez {{sourceColumn}} des comptes 566', OPERATION: 'Règle.' } },
     },
@@ -66,5 +67,12 @@ describe('OriginsByFile', () => {
     expect(texts('.files > li:first-child summary .line')).toEqual(['Ajoutez les valeurs manquantes à la colonne Code']);
     expect(texts('.files > li:last-child summary .line')).toEqual(['Renseignez PCI_Classification des comptes 566']);
     expect(el.querySelectorAll('summary .file').length).toBe(0);
+  });
+
+  it('gives each cause its count first: the list is read as what to fix, biggest first', async () => {
+    await render([{ source: 'accounts', file: 'Comptes_2026-12.xlsx', origins: [absent] }]);
+
+    expect(texts('.files > li summary > :first-child strong')).toEqual(['120']);
+    expect(texts('.files > li summary .count .unit')).toEqual(['écritures']);
   });
 });
