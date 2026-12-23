@@ -946,6 +946,8 @@ SQL registry (`transform/sql_registry.py`, `sql/<name>/vNNN.sql` + `CHAMPION`): 
 
 **Categorization review family**: `categorization_evaluations.py`, `categorization_evaluation_source.py`, `categorization_evaluation_processed_rows.py`, `categorization_evaluation_taxonomy.py`, `categorization_evaluation_operators.py`, `categorization_evaluation_excel.py` (re-importable exchange workbooks), `categorization_evaluation_full_export.py` (background export, 2000-row chunks, 2 h TTL), `categorization_bulk_by_filter.py` (bulk edits, 100-row chunks), `categorization_workflow.py` (profiles `ccc`/`datr`, states `a_traiter`/`proposee_ccc`/`validee`, close and reopen).
 
+Source of these routes (`categorization_evaluation_source.select_mode`): the audit publication when the run has one, otherwise the run outputs, that is a complete `control-trace/` whose manifest declares `categorization_link: verified`. Without audit the link (`categorization-output-link.json`) is written during the run at **every version** of `manual_entries_categorization`: the audit allow-list guards the audit only, and each mapping import or rule save creates a version. A run without either source answers 409 `audit_unavailable`; the link is written while the run executes, so such a run has to be launched again.
+
 **ML family**: `categorization_ml_bundle.py` (frozen JSON bundle, optional pinned SHA-256), `categorization_ml_registry.py` (local SQLite catalogue plus the training worker), `categorization_ml_sources.py` (campaign inputs).
 
 **Other services**:
