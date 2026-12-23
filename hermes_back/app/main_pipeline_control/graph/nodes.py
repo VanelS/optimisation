@@ -429,12 +429,13 @@ def node_data_transformation(state: ControlState, config: RunnableConfig) -> dic
                 )
             elif (
                 params.control_id == CATEGORIZATION_CONTROL_ID
-                and audit_capture_eligible(params.control_id, params.version)
                 and transformation.engine == "python"
                 and transformation.transform_ref == "manual_entries_categorization.apply_rules@v1"
                 and (link_scope := unaudited_link_scope((config.get("configurable") or {}).get("execution_manifest"))) is not None
             ):
                 # Without audit the row link is still written, with row_uid recomputed from the source rows.
+                # At every version of the control: the audit allowlist guards the audit only, and each mapping
+                # import or rule save creates a version the evaluation screen must keep reading.
                 transformation = transformation.model_copy(
                     update={
                         "params": {
@@ -613,7 +614,7 @@ def node_process_control(state: ControlState, config: RunnableConfig) -> dict[st
             if trace is not None:
                 link = (
                     read_output_link(run_dir, state["run_id"], df)
-                    if audit_capture_eligible(params.control_id, params.version)
+                    if params.control_id == CATEGORIZATION_CONTROL_ID
                     and params.data_transformation.engine == "python"
                     and (state.get("transform_metrics") or {}).get("grain") == "row"
                     else None
