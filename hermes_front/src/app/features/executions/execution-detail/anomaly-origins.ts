@@ -38,8 +38,19 @@ export interface AnomalyOrigin {
    * when the cause is a finding to check (the data is there).
    */
   owner: 'business' | 'team' | 'check';
-  /** Checks whose KO this cause explains, when the causes are listed by file rather than under their check. */
+  /** Checks this cause explains, when the causes are listed by file rather than under their check. */
   checks?: string[];
+  /** Listed by file: the cause only explains checks to review, so it blocks nothing. */
+  review?: boolean;
+}
+
+/** The causes listed under one check, for the grouping by file. */
+export interface CheckCauses {
+  /** Name of the check, as the run names it. */
+  name: string;
+  origins: AnomalyOrigin[];
+  /** A check to review: its causes block nothing. */
+  review?: boolean;
 }
 
 /** The causes to deal with in one file: what the business opens once to fix them all. */
@@ -79,6 +90,8 @@ const TEAM_CAUSES = new Set(['key_format', 'unexplained']);
 /** Findings: the data is present, there is something to check, not a file to complete. */
 const CHECK_CAUSES = new Set(['business_value', 'validator_empty', 'same_operator']);
 const NOTED_COLUMNS = new Set(['Section_T_NT', 'Department', 'BU3_BU5_ShortName']);
+/** Who acts, as the back says it for each cause (`actor`); runs older than that field fall back on the sets above. */
+const ACTOR_OWNERS: Record<string, AnomalyOrigin['owner']> = { business: 'business', pipeline: 'team', review: 'check' };
 const KEYS = 'EXECUTIONS.ORIGINS';
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -120,7 +133,7 @@ function origin(column: string, raw: Record<string, unknown>, sources: Record<st
     valueCount,
     values,
     more: valueCount - values.length,
-    owner: TEAM_CAUSES.has(code) ? 'team' : CHECK_CAUSES.has(code) ? 'check' : 'business',
+    owner: ACTOR_OWNERS[text(raw['actor']) ?? ''] ?? (TEAM_CAUSES.has(code) ? 'team' : CHECK_CAUSES.has(code) ? 'check' : 'business'),
   };
 }
 
@@ -145,6 +158,30 @@ export function ruleOrigins(exec: Exec, columns: string[] | null | undefined): A
     .sort((a, b) => b.rows - a.rows);
 }
 
+/** A declared coherence check, as far as its causes go (`CoherenceCheck`). */
+interface ReviewedCheck {
+  key: string;
+  columns: string[];
+  status: 'ko' | 'pending';
+  escalated: boolean;
+}
+
+/**
+ * Causes to list under the checks to review, by check key: the checks that block have theirs under the rule that
+ * judged them KO. A check takes the causes of its columns; when a blocking check reads the same columns, the one to
+ * review keeps the findings only (the data is there, to check): a gap in a file explains the blocking one.
+ */
+export function reviewOrigins(exec: Exec, checks: ReviewedCheck[]): Record<string, AnomalyOrigin[]> {
+  const columnsOf = (check: ReviewedCheck) => [...check.columns].sort().join('|');
+  const toReview = (check: ReviewedCheck) => check.status === 'pending' || check.escalated;
+  const blocked = new Set(checks.filter((check) => !toReview(check)).map(columnsOf));
+  const found = checks.filter(toReview).map((check) => {
+    const origins = ruleOrigins(exec, check.columns);
+    return [check.key, blocked.has(columnsOf(check)) ? origins.filter((origin) => origin.owner === 'check') : origins] as const;
+  });
+  return Object.fromEntries(found.filter(([, origins]) => origins.length > 0));
+}
+
 /** How the causes are listed: under their check (as the coherence checks read), or under the file to open. */
 export type OriginsView = 'check' | 'file';
 
@@ -158,13 +195,26 @@ export function originsView(stored: unknown): OriginsView {
  * the files with the most entries first. The same causes as under the checks, arranged for the one who corrects.
  */
 export function originsByFile(exec: Exec, rules: Pick<RuleSummary, 'rule_name' | 'columns'>[]): FileOrigins[] {
+  return causesByFile(rules.map((rule) => ({ name: rule.rule_name, origins: ruleOrigins(exec, rule.columns) })));
+}
+
+/**
+ * Causes grouped by the file to act on, whatever checks list them: the KO checks and the checks to review. Each
+ * cause once, with the checks it explains; it is marked `review` only when no KO check explains it, so a cause that
+ * blocks is never shown as one that does not.
+ */
+export function causesByFile(checks: CheckCauses[]): FileOrigins[] {
   const causes = new Map<string, AnomalyOrigin & { checks: string[] }>();
-  for (const rule of rules) {
-    for (const found of ruleOrigins(exec, rule.columns)) {
+  for (const check of checks) {
+    for (const found of check.origins) {
       const key = [found.column, found.code, found.rule, found.source].join('|');
       const known = causes.get(key);
-      if (!known) causes.set(key, { ...found, checks: [rule.rule_name] });
-      else if (!known.checks.includes(rule.rule_name)) known.checks.push(rule.rule_name);
+      if (!known) {
+        causes.set(key, { ...found, checks: [check.name], ...(check.review ? { review: true } : {}) });
+        continue;
+      }
+      if (!known.checks.includes(check.name)) known.checks.push(check.name);
+      if (!check.review) delete known.review;
     }
   }
   const files = new Map<string, FileOrigins>();

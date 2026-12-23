@@ -201,6 +201,10 @@ export interface CampaignSummary {
   rule_activity?: RuleActivity | null;
   preexisting_review?: PreexistingReview | null;
   ml?: Record<string, unknown> | null;
+  /** Steps chosen when a fused run was resumed (`step -> checked`); absent without a choice. */
+  step_selection?: Record<string, boolean> | null;
+  /** Entries the filters of the categorization removed; absent without a choice. */
+  filters?: { start: number; filters: { key: string; removed: number; remaining: number }[]; final: number } | null;
 }
 
 // ---------- Rules snapshot (process_control.rules) ----------

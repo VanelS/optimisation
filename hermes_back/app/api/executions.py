@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from ulid import ULID
 
-from app.api import categorization_evaluations
+from app.api import categorization_evaluations, execution_gate
 from app.api.deps import AppContext, context
 from app.api.rows_explorer_models import (
     ExplorerColumn,
@@ -39,6 +39,7 @@ from app.api.schemas import (
     AuditDataResponse,
     CampaignCheck,
     CampaignSummary,
+    ContinueRequest,
     ExecutionAccepted,
     ExecutionAudit,
     ExecutionDetail,
@@ -74,7 +75,6 @@ from app.core.scope import Scope, ensure_in_scope, get_scope, get_user_responsib
 from app.core.utils_io import PathOutsideScopeError, confine, now_iso, validate_identifier
 from app.domain.audit_queries import AuditIncompleteError, AuditQueryError, AuditQueryInputError, AuditQueryIntegrityError, LineSearch
 from app.main_pipeline_control.orchestrator import fused_run
-from app.main_pipeline_control.orchestrator.runner import PoolSubmissionError
 from app.main_pipeline_control.step4_action.postprocess import rows_view
 from app.main_pipeline_control.step4_action.postprocess.perimeter_outputs import (
     PERIMETER_WRITE_ERRORS,
@@ -158,37 +158,22 @@ def continue_execution(
     ctx: Context,
     user: Annotated[dict, Depends(get_current_user)],
     scope: Scope = Depends(get_scope),
+    payload: ContinueRequest | None = None,
 ) -> ExecutionAccepted:
-    """Reprend un run arrêté à l'enrichissement : sa catégorisation part malgré les KO de cohérence.
+    """Reprend un run arrêté après l'enrichissement : sa catégorisation part avec les étapes choisies (`payload.steps`).
 
-    Même run, une seule fois : la décision et son auteur sont tracés (`fusion.accepted`, événement
-    `enrichment_gaps_accepted`). 409 si le run n'est pas arrêté ou si la synthèse a changé depuis l'arrêt ; 503 si
-    la reprise n'a pas pu partir (le run reste arrêté).
+    Même run, une seule fois : le choix et son auteur sont tracés (`fusion.steps`), ainsi que l'acceptation des KO
+    s'il y en avait (`fusion.accepted`). 422 pour un choix invalide, 409 si le run n'est pas arrêté, si la synthèse
+    a changé ou si une étape n'est pas disponible, 503 si la reprise n'a pas pu partir (le run reste arrêté).
     Route synchrone : FastAPI l'exécute hors de la boucle d'événements.
     """
-    from app.api.reruns import launcher_name
-
     found = repository.get_execution(ctx.db_path, run_id)
     ensure_in_scope(found, scope, ctx.controls_root)
     assert found is not None
     # Comme la relance : seul l'administrateur agit sur un contrôle désactivé.
     if user.get("role") != "admin" and admin_settings.is_control_disabled(found["control_id"], ctx.controls_root.parent):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"contrôle inconnu : {found['control_id']!r}")
-    try:
-        author = user.get("sub") or user.get("email")
-        submitted = ctx.runner.resume(
-            run_id,
-            author_id=author.strip().lower() if isinstance(author, str) and author.strip() else None,
-            launched_by=launcher_name(user),
-        )
-    except fused_run.FusedRunError as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
-    except PoolSubmissionError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"code": "POOL_SUBMISSION_FAILED", "message": str(error), "run_id": error.run_id},
-        ) from error
-    return ExecutionAccepted(**vars(submitted))
+    return execution_gate.continue_run(run_id, ctx.runner, user, payload.steps if payload else None)
 
 
 @router.get("", response_model=list[ExecutionSummary], status_code=status.HTTP_200_OK)

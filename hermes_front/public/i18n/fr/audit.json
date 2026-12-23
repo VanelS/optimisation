@@ -260,6 +260,10 @@
       "LOAD_ERROR": "Impossible de charger cette étape.",
       "RANGE": "Lignes {{from}}–{{to}} sur {{total}}",
       "EMPTY": "Cette étape ne contient aucune ligne."
+    },
+    "STEP_CHOICE": {
+      "TITLE": "Étapes de catégorisation choisies",
+      "SUB": "Choisies à l’arrêt qui suit l’enrichissement ; la passe 1 est toujours jouée."
     }
   }
 }

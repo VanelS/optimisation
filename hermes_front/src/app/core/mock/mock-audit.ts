@@ -69,6 +69,22 @@ function buildAudit(run: ExecutionSummary): AuditSummary {
       }
     : null;
 
+  // Fused run: what its gate recorded travels with the audit, and with chosen steps the campaign summary carries
+  // the selection, the filters of the categorization and what became of the proposals of pass 2.
+  const recorded = run.transform_metrics ?? {};
+  const fused = Object.fromEntries(['fusion', 'enrichment'].flatMap((key) => (recorded[key] ? [[key, recorded[key]]] : [])));
+  const selection = (recorded['fusion'] as { steps?: { selection?: Record<string, boolean> } } | undefined)?.steps?.selection;
+  const chosen = recorded['campaign_summary'] as Pick<CampaignSummary, 'filters' | 'steps'> | undefined;
+  if (campaign && selection && chosen) {
+    const pass2 = chosen.steps.find((stage) => stage.id === 'rules_pass2')?.details ?? {};
+    Object.assign(campaign, {
+      step_selection: selection,
+      filters: chosen.filters,
+      steps: campaign.steps.map((stage) => (stage.id === 'rules_pass2' ? { ...stage, details: { ...stage.details, ...pass2 } } : stage)),
+    });
+  }
+  const hasMetrics = metrics !== null || Object.keys(fused).length > 0;
+
   return {
     run_id: run.run_id,
     control_id: run.control_id,
@@ -77,7 +93,7 @@ function buildAudit(run: ExecutionSummary): AuditSummary {
     ended_at: run.ended_at,
     status: run.status,
     sources,
-    transform_metrics: metrics ? { ...metrics, campaign_summary: campaign } : null,
+    transform_metrics: hasMetrics ? { ...fused, ...(metrics ?? {}), ...(campaign ? { campaign_summary: campaign } : {}) } : null,
     fdi_stats: metrics,
     campaign_summary: campaign,
     node_durations: nodeDurations(run, failedEarly),

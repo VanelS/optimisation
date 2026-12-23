@@ -70,6 +70,10 @@
   align-items: center;
   gap: 10px;
 }
+/* How long a finished phase took, beside its status. */
+.phase-time {
+  white-space: nowrap;
+}
 .phase .steps {
   margin-top: var(--space-2);
 }
@@ -356,6 +360,27 @@ h3.phase-files {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
+}
+/* Under a heading of the halt card: what the table below it says, in one line. */
+.halt-note {
+  max-width: 95ch;
+  margin: calc(-1 * var(--space-1)) 0 0;
+  text-wrap: pretty;
+}
+hermes-halt-card .halt-rules {
+  margin-top: var(--space-3);
+}
+/* The categorization steps chosen at the gate, under the phases of the run. */
+.chosen-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.chosen-steps h3 {
+  margin: 0;
+  font-size: var(--text-sm);
 }
 .origins-file {
   display: inline-flex;

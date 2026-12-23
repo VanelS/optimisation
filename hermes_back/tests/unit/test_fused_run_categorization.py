@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fused_run_support import CATEGORIZATION, CLEAN_ENTRIES, FUSED_SOURCES, OD, Q1, history, launch, make_workspace, steps
+from fused_run_support import CATEGORIZATION, CLEAN_ENTRIES, FUSED_SOURCES, OD, Q1, history, launch, make_workspace, resume, steps
 
 from app.core import repository
 from app.core.utils_hash import sha256_file, sha256_text
@@ -56,7 +56,9 @@ def test_a_clean_fused_run_goes_to_the_end(workspace: dict[str, Path]):
     assert metrics["enrichment"]["n_rows"] == 3 and metrics["enrichment"]["control_id"] == OD
     assert Path(run["processed_path"]).parent == workspace["untracked"] / "runs" / CATEGORIZATION / run["run_id"]
     assert history(workspace, run["run_id"]).count(("execution", "succeeded")) == 1
-    assert ("execution", "halted") not in history(workspace, run["run_id"])
+    # Un seul arrêt, celui du choix des étapes (le run n'a aucun KO), puis la reprise va au bout.
+    assert history(workspace, run["run_id"]).count(("execution", "halted")) == 1
+    assert run["transform_metrics"]["fusion"]["gate"]["reason"] == "choice"
 
 
 def test_the_archived_synthesis_has_the_bytes_of_phase_one(workspace: dict[str, Path]):
@@ -88,7 +90,8 @@ def test_a_synthesis_changed_before_capture_fails_the_run(workspace: dict[str, P
         for synthesis in (workspace["untracked"] / "runs" / OD).glob("*/synthese_od.csv"):
             synthesis.write_text(synthesis.read_text(encoding="utf-8-sig") + "K9;FDI;Classified;1\n", encoding="utf-8-sig")
 
-    _after(monkeypatch, "blocked", tamper)
+    # Entre la reprise acceptée et la capture faite par le worker : la fenêtre que la capture différée doit couvrir.
+    _after(monkeypatch, "resume_inputs", tamper)
 
     run = launch(workspace)
 
@@ -102,7 +105,7 @@ def test_a_frozen_source_changed_before_capture_fails_the_run(workspace: dict[st
         for frozen in (workspace["untracked"] / "runs" / CATEGORIZATION).glob("*/frozen_inputs/synthese_od_q1/q1.csv"):
             frozen.write_text("Key;Macro_Category\nK1;Autre\n", encoding="utf-8")
 
-    _after(monkeypatch, "blocked", tamper)
+    _after(monkeypatch, "resume_inputs", tamper)
 
     run = launch(workspace)
 
@@ -142,14 +145,17 @@ def test_a_plain_categorization_is_unchanged(workspace: dict[str, Path]):
 # --- isolation en processus --------------------------------------------------------------------------------------------
 
 
-def test_one_worker_call_runs_both_phases(workspace: dict[str, Path], monkeypatch: pytest.MonkeyPatch):
-    """Le point d'entrée d'un processus de calcul enchaîne les deux phases : rien ne repasse par le serveur."""
+def test_the_first_worker_call_stops_at_the_gate_and_the_resume_finishes(workspace: dict[str, Path], monkeypatch: pytest.MonkeyPatch):
+    """Le processus de calcul du lancement fait l'enrichissement et s'arrête à la porte ; la reprise fait la suite."""
     queued = launch(workspace, run=False)
     monkeypatch.setattr(runner_module, "_child_logging", lambda: None)
 
     runner_module._run_in_subprocess(workspace["db"], workspace["controls"], *queued["_worker_args"])
 
-    run = repository.get_execution(workspace["db"], queued["run_id"]) or {}
+    stopped = repository.get_execution(workspace["db"], queued["run_id"]) or {}
+    assert stopped["status"] == "halted", stopped.get("error")
+    assert stopped["transform_metrics"]["fusion"]["phase"] == "enrichment"
+    run = resume(workspace, queued["run_id"])
     assert run["status"] == "succeeded", run.get("error")
     assert run["transform_metrics"]["fusion"]["phase"] == "categorization" and run["n_rows"] == 2
 

@@ -20,6 +20,16 @@ describe('FusedRunApi', () => {
     http.verify();
   });
 
+  it('sends the chosen steps when the user made a choice', () => {
+    const { api, http } = setup();
+    const steps = { rules_pass1: true, rules_pass2: true, q1: false, ml: false, ai: false, preexisting: false };
+
+    api.continue('R1', steps).subscribe();
+
+    expect(http.expectOne((r) => r.url.endsWith('/executions/R1/continue')).request.body).toEqual({ steps });
+    http.verify();
+  });
+
   it('lists and addresses the files of one phase', () => {
     const { api, http } = setup();
 
@@ -40,6 +50,9 @@ describe('continueError', () => {
   });
 
   it('falls back on the screen message for any other failure', () => {
+    expect(continueError(new HttpErrorResponse({ status: 422, error: { detail: 'La passe 1 ne peut pas être décochée.' } }))).toBe(
+      'La passe 1 ne peut pas être décochée.',
+    );
     expect(continueError(new HttpErrorResponse({ status: 500 }))).toBe(CONTINUE_ERROR_KEY);
     expect(continueError(new HttpErrorResponse({ status: 409, error: { detail: { code: 'X' } } }))).toBe(CONTINUE_ERROR_KEY);
     expect(continueError(new HttpErrorResponse({ status: 503, error: { detail: 'pool' } }))).toBe(CONTINUE_ERROR_KEY);
