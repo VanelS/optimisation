@@ -42,7 +42,7 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
-import { OriginsView, originsByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
+import { OriginsView, causesByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
 import { AnomalyOrigins } from './anomaly-origins.component';
 import { OriginsByFile } from './origins-by-file.component';
 import { CategorizationSteps } from './categorization-steps.component';
@@ -212,9 +212,22 @@ export class ExecutionDetail {
     const origins = this.topRules().map((rule) => [rule.rule_name, ruleOrigins(this.exec(), rule.columns)] as const);
     return new Map(origins.filter(([, found]) => found.length > 0));
   });
-  /** The same causes grouped by the file to open, for the one who corrects. */
-  protected readonly fileOrigins = computed(() => originsByFile(this.exec(), this.topRules()));
+  /**
+   * The same causes grouped by the file to open, for the one who corrects: those of the KO rules, and at the gate of
+   * a fused run those of the checks to review, marked as blocking nothing (unless the check blocks this run).
+   */
+  protected readonly fileOrigins = computed(() => {
+    const review = this.checkOrigins();
+    return causesByFile([
+      ...this.topRules().map((rule) => ({ name: rule.rule_name, origins: ruleOrigins(this.exec(), rule.columns) })),
+      ...this.checks().flatMap((check) => (review[check.key] ? [{ name: check.key, origins: review[check.key], review: !check.escalated }] : [])),
+    ]);
+  });
   protected readonly originsView = signal<OriginsView>(originsView(this.storage.get(ORIGINS_VIEW_KEY)));
+  /** Causes shown under the file to open rather than under their check: the user's choice, when there are causes. */
+  protected readonly byFile = computed(() => this.originsView() === 'file' && this.fileOrigins().length > 0);
+  /** One view at a time: by file, the checks to review keep their line without their causes under it. */
+  protected readonly tableOrigins = computed(() => (this.byFile() ? {} : this.checkOrigins()));
   /** Link to the file that lists every value to fix, when the run wrote it. */
   protected readonly originsHref = computed(() => {
     const exec = this.exec();

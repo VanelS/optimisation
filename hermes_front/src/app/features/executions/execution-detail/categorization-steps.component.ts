@@ -70,8 +70,12 @@ export class CategorizationSteps {
 
   protected readonly states = computed(() => CATEGORIZATION_STEPS.map((step) => ({ step, played: this.steps().includes(step) })));
 
-  /** Label of the step that replaced a proposal; a step this screen does not know is named as the back names it. */
-  protected stepName(step: string): string {
-    return (CATEGORIZATION_STEPS as readonly string[]).includes(step) ? `EXECUTIONS.FUSED.STEP_CHOICE.${step.toUpperCase()}` : step;
+  /**
+   * Label of the step that replaced a proposal. The back names it by its origin, the step id in upper case (`Q1`,
+   * `ML`, `AI`); an origin this screen does not know is shown as the back names it.
+   */
+  protected stepName(origin: string): string {
+    const known = (CATEGORIZATION_STEPS as readonly string[]).includes(origin.toLowerCase());
+    return known ? `EXECUTIONS.FUSED.STEP_CHOICE.${origin.toUpperCase()}` : origin;
   }
 }

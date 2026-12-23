@@ -139,12 +139,13 @@ describe('filterReport', () => {
 
 describe('pass2Outcome', () => {
   it('reads the proposals of pass 2 and the steps that replaced them', () => {
-    expect(pass2Outcome({ selected: true, proposed: 40, kept: 25, replaced: { q1: 10, ai: 5, ml: 0 } })).toEqual({
+    // As the back writes them: the origin of the step that replaced, in upper case.
+    expect(pass2Outcome({ selected: true, proposed: 40, kept: 25, replaced: { Q1: 10, AI: 5, ML: 0 } })).toEqual({
       proposed: 40,
       kept: 25,
       replaced: [
-        { step: 'q1', rows: 10 },
-        { step: 'ai', rows: 5 },
+        { step: 'Q1', rows: 10 },
+        { step: 'AI', rows: 5 },
       ],
     });
   });

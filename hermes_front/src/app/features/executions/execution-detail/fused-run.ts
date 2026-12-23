@@ -35,6 +35,8 @@ export interface StepGroup {
   labelKey: string | null;
   status: string;
   children: StepView[];
+  /** Seconds a finished phase took, from its first step to its last; null while it runs or when the steps carry no time. */
+  durationS: number | null;
 }
 
 const NODES = ['data_ingestion', 'data_transformation', 'process_control', 'action'];
@@ -95,6 +97,19 @@ const view = (step: StepProgress, depth: number): StepView => ({
   labelKey: labelKey(step.step_key),
 });
 
+/**
+ * Seconds between the start of the first step right under a phase and the end of the last one, once all are over.
+ * Read on the steps and not on the phase itself: a fused run waits at its gate between its two phases, and that
+ * wait belongs to neither.
+ */
+function phaseDuration(children: StepView[]): number | null {
+  const direct = children.filter((s) => s.depth === 1);
+  const starts = direct.map((s) => Date.parse(s.started_at ?? ''));
+  const ends = direct.map((s) => Date.parse(s.ended_at ?? ''));
+  if (!direct.length || [...starts, ...ends].some(Number.isNaN)) return null;
+  return Math.max(0, Math.round((Math.max(...ends) - Math.min(...starts)) / 1000));
+}
+
 /** Status of a group that has no step of its own: failed, else running, else done when every child is, else pending. */
 function childrenStatus(children: StepProgress[]): string {
   if (children.some((s) => s.status === 'failed')) return 'failed';
@@ -118,7 +133,8 @@ export function groupSteps(steps: StepProgress[]): StepGroup[] {
       children.push(view(child, 1));
       for (const sub of inside.filter((s) => s.step_key.startsWith(`${child.step_key}/`))) children.push(view(sub, 2));
     }
-    groups.push({ key, label: root?.label || key, labelKey: labelKey(key), status: root?.status ?? childrenStatus(inside), children });
+    const status = root?.status ?? childrenStatus(inside);
+    groups.push({ key, label: root?.label || key, labelKey: labelKey(key), status, children, durationS: phaseDuration(children) });
   }
   return groups;
 }
@@ -137,9 +153,17 @@ export function phaseGroups(steps: StepProgress[]): StepGroup[] {
     const loading = group.children.filter((s) => s.step_key === LOADING_STEP || s.step_key.startsWith(`${LOADING_STEP}/`));
     if (group.key !== 'enrichment' || !loading.length) return [group];
     const read = loading.find((s) => s.step_key === LOADING_STEP);
+    const rest = group.children.filter((s) => !loading.includes(s));
     return [
-      { key: LOADING_KEY, label: LOADING_KEY, labelKey: 'EXECUTIONS.FUSED.STEP.LOADING', status: read?.status ?? childrenStatus(loading), children: loading },
-      { ...group, children: group.children.filter((s) => !loading.includes(s)) },
+      {
+        key: LOADING_KEY,
+        label: LOADING_KEY,
+        labelKey: 'EXECUTIONS.FUSED.STEP.LOADING',
+        status: read?.status ?? childrenStatus(loading),
+        children: loading,
+        durationS: phaseDuration(loading),
+      },
+      { ...group, children: rest, durationS: phaseDuration(rest) },
     ];
   });
 }

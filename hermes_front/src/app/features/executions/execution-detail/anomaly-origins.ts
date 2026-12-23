@@ -38,8 +38,19 @@ export interface AnomalyOrigin {
    * when the cause is a finding to check (the data is there).
    */
   owner: 'business' | 'team' | 'check';
-  /** Checks whose KO this cause explains, when the causes are listed by file rather than under their check. */
+  /** Checks this cause explains, when the causes are listed by file rather than under their check. */
   checks?: string[];
+  /** Listed by file: the cause only explains checks to review, so it blocks nothing. */
+  review?: boolean;
+}
+
+/** The causes listed under one check, for the grouping by file. */
+export interface CheckCauses {
+  /** Name of the check, as the run names it. */
+  name: string;
+  origins: AnomalyOrigin[];
+  /** A check to review: its causes block nothing. */
+  review?: boolean;
 }
 
 /** The causes to deal with in one file: what the business opens once to fix them all. */
@@ -184,13 +195,26 @@ export function originsView(stored: unknown): OriginsView {
  * the files with the most entries first. The same causes as under the checks, arranged for the one who corrects.
  */
 export function originsByFile(exec: Exec, rules: Pick<RuleSummary, 'rule_name' | 'columns'>[]): FileOrigins[] {
+  return causesByFile(rules.map((rule) => ({ name: rule.rule_name, origins: ruleOrigins(exec, rule.columns) })));
+}
+
+/**
+ * Causes grouped by the file to act on, whatever checks list them: the KO checks and the checks to review. Each
+ * cause once, with the checks it explains; it is marked `review` only when no KO check explains it, so a cause that
+ * blocks is never shown as one that does not.
+ */
+export function causesByFile(checks: CheckCauses[]): FileOrigins[] {
   const causes = new Map<string, AnomalyOrigin & { checks: string[] }>();
-  for (const rule of rules) {
-    for (const found of ruleOrigins(exec, rule.columns)) {
+  for (const check of checks) {
+    for (const found of check.origins) {
       const key = [found.column, found.code, found.rule, found.source].join('|');
       const known = causes.get(key);
-      if (!known) causes.set(key, { ...found, checks: [rule.rule_name] });
-      else if (!known.checks.includes(rule.rule_name)) known.checks.push(rule.rule_name);
+      if (!known) {
+        causes.set(key, { ...found, checks: [check.name], ...(check.review ? { review: true } : {}) });
+        continue;
+      }
+      if (!known.checks.includes(check.name)) known.checks.push(check.name);
+      if (!check.review) delete known.review;
     }
   }
   const files = new Map<string, FileOrigins>();

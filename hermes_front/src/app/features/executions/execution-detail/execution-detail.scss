@@ -70,6 +70,10 @@
   align-items: center;
   gap: 10px;
 }
+/* How long a finished phase took, beside its status. */
+.phase-time {
+  white-space: nowrap;
+}
 .phase .steps {
   margin-top: var(--space-2);
 }

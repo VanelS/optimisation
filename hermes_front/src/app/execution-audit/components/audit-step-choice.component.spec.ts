@@ -20,7 +20,7 @@ describe('AuditStepChoiceComponent', () => {
   it('shows the chosen steps, who chose, and what became of the proposals of pass 2', async () => {
     await show({
       fusion: { steps: { selection: { rules_pass1: true, rules_pass2: true, q1: true, ml: false, ai: false, preexisting: false }, by_name: 'Ada', at: '2026-12-23T10:00:00Z' } },
-      campaign_summary: { steps: [{ id: 'rules_pass2', details: { proposed: 40, kept: 30, replaced: { q1: 10 } } }] },
+      campaign_summary: { steps: [{ id: 'rules_pass2', details: { proposed: 40, kept: 30, replaced: { Q1: 10 } } }] },
     });
 
     const played = [...el.querySelectorAll<HTMLElement>('[data-block="steps"] li[data-played="true"]')].map((li) => li.dataset['step']);

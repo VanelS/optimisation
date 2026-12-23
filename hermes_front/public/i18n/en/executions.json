@@ -233,7 +233,11 @@
       "BY_CHECK": "By check",
       "BY_FILE": "By file",
       "CHECK": "KO check:",
-      "CHECKS": "KO checks:"
+      "CHECKS": "KO checks:",
+      "FILES_ALL": "Causes by source file",
+      "CHECK_REVIEW": "Check to review:",
+      "CHECKS_REVIEW": "Checks to review:",
+      "REVIEW": "Not blocking"
     },
     "FUSED": {
       "HALT_TITLE": "Halted at the enrichment",
@@ -300,7 +304,8 @@
       "PLAYED": "(played)",
       "NOT_PLAYED": "(not played)",
       "PASS2_OUTCOME": "Pass 2: {{proposed}} proposals, {{kept}} kept",
-      "PASS2_REPLACED": "{{count}} replaced by “{{step}}”"
+      "PASS2_REPLACED": "{{count}} replaced by “{{step}}”",
+      "PHASE_DURATION": "Duration of the phase, from its first step to its last"
     },
     "NODES": {
       "ARIA": "Pipeline progress",

@@ -1,5 +1,5 @@
 import { ExecutionDetail } from '../../../core/models';
-import { hasOrigins, originText, originsByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
+import { causesByFile, hasOrigins, originText, originsByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
 
 const ORIGINS = {
   version: 1,
@@ -243,5 +243,45 @@ describe('reviewOrigins', () => {
   it('has nothing for a check whose columns have no origin, or a run without origins', () => {
     expect(reviewOrigins(exec, [check('four_eyes', ['Operator_ID', 'Validator_ID'], 'pending')])).toEqual({});
     expect(reviewOrigins(run('halted', { fusion: {} }), [check('entry_type_seen', ['Entry_Type'], 'pending')])).toEqual({});
+  });
+});
+
+describe('causesByFile', () => {
+  const exec = run('halted', { fusion: { phase: 'enrichment' }, enrichment: { transform_metrics: { anomaly_origins: ORIGINS } } });
+  const pci = ruleOrigins(exec, ['PCI_Classification']);
+  const entryType = ruleOrigins(exec, ['Entry_Type']);
+
+  it('lists the causes of the checks to review with those of the KO checks, each under its file', () => {
+    const files = causesByFile([
+      { name: 'pci_manquant', origins: pci },
+      { name: 'entry_type_seen', origins: entryType, review: true },
+    ]);
+    const causes = files.flatMap((group) => group.origins);
+
+    expect(causes.length).toBe(pci.length + entryType.length);
+    expect(causes.filter((cause) => cause.review).map((cause) => [cause.column, cause.checks])).toEqual([['Entry_Type', ['entry_type_seen']]]);
+    expect(causes.filter((cause) => !cause.review).every((cause) => cause.checks?.[0] === 'pci_manquant')).toBe(true);
+  });
+
+  it('keeps a cause blocking when a KO check explains it too', () => {
+    const files = causesByFile([
+      { name: 'type_ecriture_ko', origins: entryType },
+      { name: 'entry_type_seen', origins: entryType, review: true },
+    ]);
+    const causes = files.flatMap((group) => group.origins);
+
+    expect(causes.map((cause) => [cause.checks, cause.review ?? false])).toEqual([[['type_ecriture_ko', 'entry_type_seen'], false]]);
+  });
+
+  it('gives the files of a run that only has checks to review, and nothing without causes', () => {
+    expect(causesByFile([{ name: 'entry_type_seen', origins: entryType, review: true }]).map((group) => group.source)).toEqual(['mapping_app_passage']);
+    expect(causesByFile([{ name: 'vide', origins: [], review: true }])).toEqual([]);
+    expect(causesByFile([])).toEqual([]);
+  });
+
+  it('gives what originsByFile gives for KO rules alone', () => {
+    const rules = [{ rule_name: 'pci_manquant', columns: ['PCI_Classification', 'Account_Typology'] }];
+
+    expect(causesByFile(rules.map((rule) => ({ name: rule.rule_name, origins: ruleOrigins(exec, rule.columns) })))).toEqual(originsByFile(exec, rules));
   });
 });

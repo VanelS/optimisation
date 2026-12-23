@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideTranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { CategorizationSteps } from './categorization-steps.component';
 
 describe('CategorizationSteps', () => {
@@ -42,13 +42,39 @@ describe('CategorizationSteps', () => {
     expect(text('.who')).toBe('EXECUTIONS.FUSED.CHOSEN_AT');
   });
 
-  it('says what became of the proposals of pass 2, step by step', async () => {
+  it('says what became of the proposals of pass 2, naming each step as the back names its origin', async () => {
     expect(el.querySelector('[data-pass2]')).toBeNull();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      EXECUTIONS: {
+        FUSED: {
+          PASS2_OUTCOME: 'Passe 2 : {{proposed}} propositions, {{kept}} gardées',
+          PASS2_REPLACED: '{{count}} remplacées par « {{step}} »',
+          STEP_CHOICE: { Q1: 'Historique Q-1', ML: 'Modèle ML', AI: 'Arbitrage IA' },
+        },
+      },
+    });
+    translate.use('fr');
 
-    fixture.componentRef.setInput('pass2', { proposed: 40, kept: 25, replaced: [{ step: 'q1', rows: 10 }, { step: 'etape_future', rows: 5 }] });
+    // The back counts the replacements by origin, in upper case: Q1, ML, AI.
+    fixture.componentRef.setInput('pass2', {
+      proposed: 40,
+      kept: 20,
+      replaced: [
+        { step: 'Q1', rows: 10 },
+        { step: 'AI', rows: 5 },
+        { step: 'ML', rows: 3 },
+        { step: 'ETAPE_FUTURE', rows: 2 },
+      ],
+    });
     await fixture.whenStable();
 
-    expect(text('[data-pass2]')).toContain('EXECUTIONS.FUSED.PASS2_OUTCOME');
-    expect(el.querySelectorAll('[data-pass2] .replaced').length).toBe(2);
+    expect(text('[data-pass2]')).toContain('Passe 2 : 40 propositions, 20 gardées');
+    expect([...el.querySelectorAll('[data-pass2] .replaced')].map((node) => node.textContent?.trim())).toEqual([
+      '10 remplacées par « Historique Q-1 »',
+      '5 remplacées par « Arbitrage IA »',
+      '3 remplacées par « Modèle ML »',
+      '2 remplacées par « ETAPE_FUTURE »',
+    ]);
   });
 });

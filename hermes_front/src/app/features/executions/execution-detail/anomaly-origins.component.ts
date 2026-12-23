@@ -26,6 +26,9 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
                   <span class="file">{{ v.origin.file ?? v.origin.source }}</span>
                 }
               </span>
+              @if (v.origin.review) {
+                <span class="review chip">{{ 'EXECUTIONS.ORIGINS.REVIEW' | translate }}</span>
+              }
               @if (v.owner; as owner) {
                 <span class="owner chip">{{ owner | translate }}</span>
               }
@@ -64,7 +67,7 @@ import { AnomalyOrigin, OriginText, originText } from './anomaly-origins';
               }
               @if (v.origin.checks?.length) {
                 <p class="checks">
-                  <span class="why-label">{{ (v.origin.checks!.length > 1 ? 'EXECUTIONS.ORIGINS.CHECKS' : 'EXECUTIONS.ORIGINS.CHECK') | translate }}</span
+                  <span class="why-label">{{ v.checksKey | translate }}</span
                   >{{ ' ' }}<span class="mono">{{ v.origin.checks!.join(', ') }}</span>
                 </p>
               }
@@ -198,13 +201,16 @@ export class AnomalyOrigins {
   /** Off when the list already sits under its file (the view by file). */
   readonly showFile = input(true);
 
-  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string | null; rowsKey: string }[]>(() =>
-    this.origins().map((origin) => ({
-      origin,
-      text: originText(origin),
-      // Correcting their own files is the usual case: only a finding to check or a gap for the team is labelled.
-      owner: origin.owner === 'business' ? null : `EXECUTIONS.ORIGINS.OWNER.${origin.owner.toUpperCase()}`,
-      rowsKey: origin.rows <= 1 ? 'EXECUTIONS.ORIGINS.ROW' : 'EXECUTIONS.ORIGINS.ROWS',
-    })),
+  protected readonly views = computed<{ origin: AnomalyOrigin; text: OriginText; owner: string | null; rowsKey: string; checksKey: string }[]>(
+    () =>
+      this.origins().map((origin) => ({
+        origin,
+        text: originText(origin),
+        // Correcting their own files is the usual case: only a finding to check or a gap for the team is labelled.
+        owner: origin.owner === 'business' ? null : `EXECUTIONS.ORIGINS.OWNER.${origin.owner.toUpperCase()}`,
+        rowsKey: origin.rows <= 1 ? 'EXECUTIONS.ORIGINS.ROW' : 'EXECUTIONS.ORIGINS.ROWS',
+        // Listed by file: the checks the cause explains are KO checks, or checks to review that block nothing.
+        checksKey: `EXECUTIONS.ORIGINS.CHECK${(origin.checks?.length ?? 0) > 1 ? 'S' : ''}${origin.review ? '_REVIEW' : ''}`,
+      })),
   );
 }

@@ -208,6 +208,33 @@ describe('phaseGroups', () => {
     ]);
   });
 
+  it('gives each finished phase its duration, from its first step to its last, without the wait at the gate', () => {
+    const at = (time: string) => `2026-12-23T${time}Z`;
+    const groups = phaseGroups([
+      step('enrichment', 'done', 0, { started_at: at('10:00:00'), ended_at: at('10:07:10') }),
+      step('enrichment/data_ingestion', 'done', 1, { started_at: at('10:00:00'), ended_at: at('10:00:42') }),
+      step('enrichment/data_ingestion/read', 'done', 2, { started_at: at('10:00:01'), ended_at: at('10:00:40') }),
+      step('enrichment/data_transformation', 'done', 3, { started_at: at('10:00:42'), ended_at: at('10:06:00') }),
+      step('enrichment/process_control', 'done', 4, { started_at: at('10:06:00'), ended_at: at('10:07:10') }),
+      // The run waited twenty minutes for the choice of the steps: that wait belongs to no phase.
+      step('categorization', 'running', 5, { started_at: at('10:27:10') }),
+      step('categorization/data_ingestion', 'done', 6, { started_at: at('10:27:10'), ended_at: at('10:27:30') }),
+      step('categorization/data_transformation', 'running', 7, { started_at: at('10:27:30') }),
+    ]);
+
+    expect(groups.map((g) => [g.key, g.durationS])).toEqual([
+      ['loading', 42],
+      ['enrichment', 388],
+      ['categorization', null],
+    ]);
+  });
+
+  it('has no duration for a phase whose steps carry no time', () => {
+    const groups = phaseGroups([step('enrichment', 'done', 0), step('enrichment/data_ingestion', 'done', 1), step('enrichment/process_control', 'done', 4)]);
+
+    expect(groups.map((g) => g.durationS)).toEqual([null, null]);
+  });
+
   it('leaves a run that is not fused, or an enrichment without its reading step, as it is', () => {
     const plain = [step('data_ingestion', 'done', 0), step('data_transformation', 'running', 1)];
     expect(phaseGroups(plain)).toEqual(groupSteps(plain));

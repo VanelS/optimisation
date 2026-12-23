@@ -233,7 +233,11 @@
       "BY_CHECK": "Par contrôle",
       "BY_FILE": "Par fichier",
       "CHECK": "Contrôle KO :",
-      "CHECKS": "Contrôles KO :"
+      "CHECKS": "Contrôles KO :",
+      "FILES_ALL": "Causes par fichier source",
+      "CHECK_REVIEW": "Contrôle à vérifier :",
+      "CHECKS_REVIEW": "Contrôles à vérifier :",
+      "REVIEW": "Non bloquant"
     },
     "FUSED": {
       "HALT_TITLE": "Arrêtée à l’enrichissement",
@@ -300,7 +304,8 @@
       "PLAYED": "(jouée)",
       "NOT_PLAYED": "(non jouée)",
       "PASS2_OUTCOME": "Passe 2 : {{proposed}} propositions, {{kept}} gardées",
-      "PASS2_REPLACED": "{{count}} remplacées par « {{step}} »"
+      "PASS2_REPLACED": "{{count}} remplacées par « {{step}} »",
+      "PHASE_DURATION": "Durée de la phase, de sa première étape à sa dernière"
     },
     "NODES": {
       "ARIA": "Avancement du pipeline",

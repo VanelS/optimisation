@@ -415,7 +415,8 @@ export const mockChosenCampaign = (rows: number, kept: number) => {
       ],
       final: rows - notFdi - blank,
     },
-    steps: [{ id: 'rules_pass2', details: { selected: true, proposed: 214, kept: 151, replaced: { ai: 22, q1: 41 } } }],
+    // `replaced` is keyed by the origin of the step that replaced, as the engine writes it: Q1, ML, AI.
+    steps: [{ id: 'rules_pass2', details: { selected: true, proposed: 214, kept: 151, replaced: { AI: 22, Q1: 41 } } }],
   };
 };
 const fusion = (phase: 'enrichment' | 'categorization', more: Record<string, unknown> = {}) => ({
@@ -438,13 +439,15 @@ export const MOCK_EXECUTIONS: ExecutionSummary[] = [
     sources: MOCK_OD_FILES,
     transform_metrics: { fusion: fusion('enrichment', { gate: mockGate(162) }), enrichment: enrichment(4820, 162, 0) },
   }),
-  // This one has no coherence KO, only checks to review: it waits for the choice of the steps alone.
+  // This one has no coherence KO, only checks to review: it waits for the choice of the steps alone. Its entries
+  // are all counted OK: the rules of the demo are all KO rules, and its rule synthesis would count a pending entry
+  // as a KO of one of them. The checks to review come from the declared checks of the enrichment.
   exec('manual_entries_categorization', 'v004', '2026-12-09T13:20:00', 'halted', {
     run_id: '01M9FUSED003',
     duration_s: 398,
     send_status: null,
     sources: MOCK_OD_FILES,
-    transform_metrics: { fusion: fusion('enrichment', { gate: mockGate(0) }), enrichment: enrichment(4854, 0, 128) },
+    transform_metrics: { fusion: fusion('enrichment', { gate: mockGate(0) }), enrichment: enrichment(4982, 0, 0) },
   }),
   // The second was resumed despite 38 coherence KO, and went to the end of its categorization.
   exec('manual_entries_categorization', 'v004', '2026-12-09T12:10:00', 'succeeded', {

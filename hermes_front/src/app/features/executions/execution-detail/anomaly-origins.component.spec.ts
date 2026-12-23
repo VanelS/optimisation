@@ -12,6 +12,9 @@ const TEXTS = {
       WHY: 'Pourquoi :',
       CHECK: 'Contrôle KO :',
       CHECKS: 'Contrôles KO :',
+      CHECK_REVIEW: 'Contrôle à vérifier :',
+      CHECKS_REVIEW: 'Contrôles à vérifier :',
+      REVIEW: 'Non bloquant',
       FOUND: 'trouvé : {{found}}',
       VALUE_ROWS: '{{value}} : {{count}} écritures',
       MORE: 'et {{count}} autres valeurs',
@@ -91,6 +94,21 @@ describe('AnomalyOrigins', () => {
 
     expect(el.querySelectorAll('.origin summary .file').length).toBe(0);
     expect(texts('.origin .checks')).toEqual(['Contrôle KO : pci_manquant', 'Contrôles KO : pci_manquant, pci_bis']);
+  });
+
+  it('marks a cause that only explains checks to review: it blocks nothing', async () => {
+    await render(
+      [
+        { ...absent, checks: ['pci_manquant'] },
+        { ...absent, column: 'Operator_Name', checks: ['operator_name_missing'], review: true },
+      ],
+      null,
+      false,
+    );
+
+    const lines = [...el.querySelectorAll('.origin summary')];
+    expect(lines.map((line) => line.querySelector('.review')?.textContent?.trim() ?? null)).toEqual([null, 'Non bloquant']);
+    expect(texts('.origin .checks')).toEqual(['Contrôle KO : pci_manquant', 'Contrôle à vérifier : operator_name_missing']);
   });
 
   it('says one entry in the singular', async () => {

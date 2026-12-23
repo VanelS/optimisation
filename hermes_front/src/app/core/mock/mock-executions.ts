@@ -218,6 +218,9 @@ const FUSED_STEPS: [string, string][] = [
   ['categorization/action', 'Restitution'],
 ];
 
+/** Time a fused run of the demo waits at its gate before its categorization starts. */
+const GATE_WAIT_MS = 5 * 60_000;
+
 /** The ten planned steps of a fused run, from how far each phase has gone (0 to 1). */
 function fusedSteps(run: ExecutionSummary, enrichment: number, categorization: number): StepProgress[] {
   const started = run.started_at ?? null;
@@ -248,6 +251,23 @@ function fusedSteps(run: ExecutionSummary, enrichment: number, categorization: n
       message: null,
     });
   });
+  // Times of the pipeline nodes: each starts when the previous one ends, a share of the run's duration each; the
+  // categorization starts after the wait at the gate. Enough for the page to say how long each phase took.
+  const origin = Date.parse(started ?? '');
+  if (!Number.isNaN(origin)) {
+    const total = (run.duration_s ?? 420) * 1000;
+    const shares: Record<string, number> = { data_ingestion: 0.1, data_transformation: 0.6, process_control: 0.2, action: 0.1 };
+    const span = { enrichment: [0, total * 0.6], categorization: [total * 0.6 + GATE_WAIT_MS, total * 0.4] };
+    for (const phase of ['enrichment', 'categorization'] as const) {
+      let cursor = origin + span[phase][0];
+      for (const step of steps.filter((s) => s.parent_key === phase)) {
+        const end = cursor + span[phase][1] * shares[step.step_key.split('/')[1]];
+        if (step.status !== 'pending') step.started_at = step.updated_at = new Date(cursor).toISOString();
+        if (step.status === 'done') step.ended_at = new Date(end).toISOString();
+        cursor = end;
+      }
+    }
+  }
   const transformation = steps.find((s) => s.step_key === 'categorization/data_transformation')!;
   if (transformation.status !== 'pending')
     steps.push({
