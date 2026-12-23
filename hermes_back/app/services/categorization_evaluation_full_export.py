@@ -140,8 +140,8 @@ def _exchange_row(record: tuple, run_id: str) -> list[Any]:
         run_id if field == "run_id" else values["operator_name"] if field == "operator_label" else excel._cell_value(values.get(field))
         for field in excel.COLUMNS
     ]
-def _cleaned(column: tuple) -> pd.Series:
-    """``excel._cell_value`` of each cell, computed once per distinct text; other cells keep their exact Python type.
+def _cleaned(column: tuple, cell: Callable[[Any], Any] = excel._cell_value) -> pd.Series:
+    """``cell`` (``excel._cell_value`` by default) of each cell, computed once per distinct text; other cells keep their exact Python type.
 
     A column of amounts only (floats and empty cells) becomes a float64 column, non-finite values empty like
     ``excel._cell_value``: the fast writer then encodes each distinct amount once.
@@ -153,10 +153,10 @@ def _cleaned(column: tuple) -> pd.Series:
     codes, uniques = pd.factorize(pd.Series(column, dtype=object), use_na_sentinel=True)
     if all(type(value) is str for value in uniques):
         table = np.empty(len(uniques) + 1, dtype=object)
-        table[: len(uniques)] = [excel._cell_value(value) for value in uniques]
+        table[: len(uniques)] = [cell(value) for value in uniques]
         table[len(uniques)] = None
         return pd.Series(table[codes], dtype=object)
-    return pd.Series([excel._cell_value(value) for value in column], dtype=object)
+    return pd.Series([cell(value) for value in column], dtype=object)
 def _block(chunk: list[tuple], run_id: str, values: dict[str, tuple], uid_index: int, result_count: int) -> pd.DataFrame:
     """The cells of ``_exchange_row`` followed by the result cells, column by column, for the fast writer."""
     fields = [field for field in excel.COLUMNS if field not in ("run_id", "operator_label")]
@@ -170,7 +170,7 @@ def _block(chunk: list[tuple], run_id: str, values: dict[str, tuple], uid_index:
         else _cleaned(exchange[fields.index(field)])
         for field in excel.COLUMNS
     ]
-    series.extend(_cleaned(column) for column in results)
+    series.extend(_cleaned(column, excel._result_cell) for column in results)
     return pd.DataFrame(dict(enumerate(series)))
 def _result_chunk(processed: Path, links: pa.Table, chunk: list[tuple], uid_index: int, version_index: int, status_index: int):
     population = pa.Table.from_pylist(
@@ -226,7 +226,7 @@ def build(
                 header_written = True
             if append_block is None or not append_block(_block(chunk, run_id, values, uid_index, len(columns))):
                 for record in chunk:
-                    append([*_exchange_row(record, run_id), *(excel._cell_value(value) for value in values[record[uid_index]])])
+                    append([*_exchange_row(record, run_id), *(excel._result_cell(value) for value in values[record[uid_index]])])
             written += len(chunk)
             progress(written, total)
         if not header_written:
