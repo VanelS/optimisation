@@ -9,6 +9,10 @@ const TEXTS = {
       HEADING: 'D’où viennent ces anomalies',
       ROWS: '{{count}} écritures',
       ROW: '{{count}} écriture',
+      UNIT_ONE: 'écriture',
+      UNIT_MANY: 'écritures',
+      SHOW_VALUES: 'Voir les valeurs',
+      HIDE_VALUES: 'Masquer les valeurs',
       WHY: 'Pourquoi :',
       CHECK: 'Contrôle KO :',
       CHECKS: 'Contrôles KO :',
@@ -109,6 +113,20 @@ describe('AnomalyOrigins', () => {
     const lines = [...el.querySelectorAll('.origin summary')];
     expect(lines.map((line) => line.querySelector('.review')?.textContent?.trim() ?? null)).toEqual([null, 'Non bloquant']);
     expect(texts('.origin .checks')).toEqual(['Contrôle KO : pci_manquant', 'Contrôle à vérifier : operator_name_missing']);
+  });
+
+  it('leads each cause with its count, written large, when it lists what to fix', async () => {
+    await render([absent, { ...absent, code: 'key_format', rows: 1, review: true }]);
+    fixture.componentRef.setInput('prominent', true);
+    await fixture.whenStable();
+
+    expect(texts('.origin summary .count strong')[0]).toMatch(/^1\s?200$/);
+    expect(texts('.origin summary .count .unit')).toEqual(['écritures', 'écriture']);
+    // The count is said once: the line at the end of the row leaves its place to the way in to the values.
+    expect(el.querySelector('.origin summary .rows')).toBeNull();
+    expect(texts('.origin summary .toggle .show')).toEqual(['Voir les valeurs', 'Voir les valeurs']);
+    // What blocks is counted in the tone of a KO, what is only to review in the tone of a warning.
+    expect([...el.querySelectorAll('.origin summary .count')].map((count) => count.classList.contains('review'))).toEqual([false, true]);
   });
 
   it('says one entry in the singular', async () => {

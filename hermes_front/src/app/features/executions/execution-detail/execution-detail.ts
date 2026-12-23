@@ -42,16 +42,17 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
-import { OriginsView, causesByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
+import { OriginsView, causesByFile, originsView, reviewOrigins, ruleOrigins, splitCauses } from './anomaly-origins';
 import { AnomalyOrigins } from './anomaly-origins.component';
 import { OriginsByFile } from './origins-by-file.component';
 import { CategorizationSteps } from './categorization-steps.component';
-import { CoherenceChecks } from './coherence-checks.component';
+import { CoherenceChecks, checkLabel } from './coherence-checks.component';
 import { FilterReportTable } from './filter-report.component';
 import { chosenSteps, coherenceChecks, filterReport, fusedGate, runPass2 } from './fused-gate';
 import { FusedPhase, fusedRun, haltRules, phaseGroups, timelineItems } from './fused-run';
 import { FusedRunApi } from './fused-run-api';
 import { HaltCard } from './halt-card';
+import { HaltVerdict } from './halt-verdict.component';
 import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
 import { RunSource, RunSourcesApi, shortSha } from './run-sources-api';
 
@@ -113,6 +114,7 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     ExecutionChat,
     SectionSettingResults,
     HaltCard,
+    HaltVerdict,
     CoherenceChecks,
     FilterReportTable,
     CategorizationSteps,
@@ -178,6 +180,13 @@ export class ExecutionDetail {
   protected readonly checks = computed(() => (this.gate() ? coherenceChecks(this.exec()) : []));
   /** Causes of the checks to review: those of the blocking checks are under the rules that judged them KO. */
   protected readonly checkOrigins = computed(() => reviewOrigins(this.exec(), this.checks()));
+  /** The declared checks on each side of the gate: those that block the run, named for a glance, and those only to review. */
+  protected readonly blockingChecks = computed(() =>
+    this.checks()
+      .filter((check) => check.status === 'ko')
+      .map((check) => ({ ...check, label: checkLabel(check.key) })),
+  );
+  protected readonly reviewChecks = computed(() => this.checks().filter((check) => check.status !== 'ko'));
   /** Entries removed filter by filter, from the dropped file to what is categorized. */
   protected readonly filters = computed(() => (this.fused() ? filterReport(this.exec()) : null));
   /** Categorization steps chosen when the run was resumed, with what became of the proposals of pass 2. */
@@ -223,6 +232,8 @@ export class ExecutionDetail {
       ...this.checks().flatMap((check) => (review[check.key] ? [{ name: check.key, origins: review[check.key], review: !check.escalated }] : [])),
     ]);
   });
+  /** The same causes on each side of the gate: what blocks, to fix first, and what only explains checks to review. */
+  protected readonly causes = computed(() => splitCauses(this.fileOrigins()));
   protected readonly originsView = signal<OriginsView>(originsView(this.storage.get(ORIGINS_VIEW_KEY)));
   /** Causes shown under the file to open rather than under their check: the user's choice, when there are causes. */
   protected readonly byFile = computed(() => this.originsView() === 'file' && this.fileOrigins().length > 0);

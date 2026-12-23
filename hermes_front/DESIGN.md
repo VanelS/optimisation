@@ -464,6 +464,12 @@ Both sit on the dimmed overlay and are opaque white with the raised shadow. The 
 - **Toast:** one at a time, bottom centre, `ink` background with white 13px text and an 8px dot (soft green for success, soft red for error). It rises 20px while fading in over 0.2s.
 - **Empty state:** centred muted 13px text with 40px vertical padding.
 
+### Verdict Band, Decision Options and Switch (halted fused run)
+- **Verdict band:** the one dark surface of the product, on the page of a fused run stopped after its enrichment. Solid `midnight-plum` with a soft `iris-violet` light at its top-right corner, 18px radius, the raised shadow, white text and `lilac-haze` secondary text. It carries the phases of the run, one sentence in Schibsted 700 at a fluid 28 to 44px (the only place a heading goes above the display size), and a two-part bar of the enriched entries. On this surface the KO tone is `#ff9d8f` (8.2:1 on the plum) and the pending tone is `warn-border`; both are always paired with their label. It answers the question the page exists for; it is not a decoration, and no other screen uses it.
+- **Decision options:** two opaque white cards (14px radius, ambient shadow), one way out each, with a drawn radio. The chosen one takes a `signal-violet` outline and shows its action; only one action is in view at a time, so the view keeps a single primary button.
+- **Switch:** a native checkbox with `role="switch"`, drawn as a 38 by 22px pill. Off: `neutral-tint` with a `muted` 1.5px edge and a `muted` knob. On: `aubergine-violet` with a white knob. Locked on keeps its full colour; unavailable is faded to 45%. Used for the categorization steps, in a list beside the KO or on tiles when the steps are the whole decision.
+- **Waiting pulse:** the node of the phase that waits for the user pulses slowly (1.8s). Like the spinner of a running status, it shows a state that lasts; it stops under `prefers-reduced-motion`.
+
 ### Charts
 Hand-drawn inline SVG in `features/analytics/`: bars, a donut, a time series and a comparison chart, each backed by a data table. Series colours start from `aubergine-violet` and `iris-violet` and continue through a categorical palette that is local to the analytics feature and is not part of the token system.
 

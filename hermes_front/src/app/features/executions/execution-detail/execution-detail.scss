@@ -347,14 +347,161 @@ h3.phase-files {
 .top-rules li:last-child {
   border-bottom: none;
 }
-/* The coherence checks of a halted run, under the two ways out, with the choice of listing their causes by file. */
-.halt-rules-head {
+/*
+ * A halted fused run, under its verdict: what to fix on the left, the decision beside it and always in view. With
+ * nothing blocking, the choice of the steps takes the width and the details follow in one column.
+ */
+.halt-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+.halt-layout.split {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+}
+.halt-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+/* On a short screen the decision scrolls on its own: its last button is reached without going down the whole list. */
+.halt-side {
+  position: sticky;
+  top: var(--space-4);
+  /* Under the top bar, and above the floating assistant button so it never covers the last action. */
+  max-height: calc(100dvh - 58px - var(--space-4) - 80px);
+  /* Room for the outline of the chosen option and its shadow, which a scrolling box would clip. */
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+}
+@include c.below(c.$bp-lg) {
+  .halt-layout.split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .halt-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+.fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.fix-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.fix-head h2,
+.fix-sub {
+  margin: 0;
+}
+.fix-sub {
+  max-width: 80ch;
+  color: var(--body);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+.fix-tools {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.fix-tools .origins-file {
+  margin-top: 0;
+}
+.fix .card > .halt-rules {
+  margin-bottom: var(--space-2);
+}
+.check-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check-chips strong {
+  margin-left: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+/* A detail of the halted run, folded under one line that says what it holds. */
+.halt-fold {
+  padding: 0;
+}
+.halt-fold > summary {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-3);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  list-style: none;
+  cursor: pointer;
+}
+.halt-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.halt-fold > summary:focus-visible {
+  outline: 2px solid var(--violet-600);
+  outline-offset: 2px;
+}
+.halt-fold-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.halt-fold-title {
+  color: var(--ink);
+  font: 600 15px / 1.4 var(--font-brand);
+  letter-spacing: -0.01em;
+}
+.halt-fold-sub {
+  color: var(--body);
+  font-size: var(--text-sm);
+}
+.halt-fold-toggle {
+  flex: none;
+  pointer-events: none;
+}
+.halt-fold[open] > summary .show,
+.halt-fold:not([open]) > summary .hide {
+  display: none;
+}
+.halt-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-5) var(--space-5);
+}
+.halt-fold-body .halt-note {
+  margin: 0;
+}
+/* What is only to review: the tone of a warning on its one line, its content on the plain surface once open. */
+.halt-fold.review {
+  overflow: hidden;
+  border-color: var(--warn-brd);
+}
+.halt-fold.review > summary {
+  border-radius: 0;
+  background: var(--warn-bg);
+}
+.halt-fold.review .halt-fold-title,
+.halt-fold.review .halt-fold-sub {
+  color: var(--warn);
+}
+.halt-fold.review[open] > summary {
+  border-bottom: 1px solid var(--warn-brd);
+}
+.halt-fold.review .halt-fold-body {
+  padding-top: var(--space-4);
 }
 .halt-rules {
   margin: 0;
@@ -366,9 +513,6 @@ h3.phase-files {
   max-width: 95ch;
   margin: calc(-1 * var(--space-1)) 0 0;
   text-wrap: pretty;
-}
-hermes-halt-card .halt-rules {
-  margin-top: var(--space-3);
 }
 /* The categorization steps chosen at the gate, under the phases of the run. */
 .chosen-steps {

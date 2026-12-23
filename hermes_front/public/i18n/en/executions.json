@@ -237,12 +237,13 @@
       "FILES_ALL": "Causes by source file",
       "CHECK_REVIEW": "Check to review:",
       "CHECKS_REVIEW": "Checks to review:",
-      "REVIEW": "Not blocking"
+      "REVIEW": "Not blocking",
+      "UNIT_ONE": "entry",
+      "UNIT_MANY": "entries",
+      "SHOW_VALUES": "See the values",
+      "HIDE_VALUES": "Hide the values"
     },
     "FUSED": {
-      "HALT_TITLE": "Halted at the enrichment",
-      "HALT_TEXT": "The coherence checks report {{ko}} KO out of {{rows}} enriched entries. The categorization has not started.",
-      "HALT_CHOICE": "Fix the sources and rerun, or continue with these gaps.",
       "HALT_RULES": "KO by coherence check",
       "RERUN": "Rerun with other sources",
       "CONTINUE": "Continue anyway",
@@ -267,8 +268,6 @@
         "CATEGORIZATION__PROCESS_CONTROL": "Control",
         "CATEGORIZATION__ACTION": "Outputs"
       },
-      "GATE_TITLE": "Enrichment done: choose the categorization steps",
-      "GATE_TEXT": "{{rows}} enriched entries, with no coherence KO. The categorization starts when you launch it, with the checked steps.",
       "HALT_TEXT_ESCALATED": "None of the {{rows}} enriched entries is KO, but a check “to review” blocks this run: a categorization rule reads its column. The categorization has not started.",
       "CONFIRM_TEXT_ESCALATED": "The categorization will start although a check “to review” is on a column its rules read. The decision is recorded under your name and is taken only once.",
       "STEPS_LEGEND": "Categorization steps to play",
@@ -290,6 +289,14 @@
         "AI": "The AI arbitrates the entries the previous steps did not resolve.",
         "PREEXISTING": "As a last resort, keeps the category already in the file. Unchecked, these entries stay without a category."
       },
+      "STEP_BRIEF": {
+        "RULES_PASS1": "Always played.",
+        "RULES_PASS2": "Less reliable: later steps can replace them.",
+        "Q1": "Category of the previous quarter.",
+        "ML": "Proposes a category for what is left.",
+        "AI": "Arbitrates what is left.",
+        "PREEXISTING": "Keeps the category already in the file."
+      },
       "STEP_UNAVAILABLE": {
         "RULES_PASS1": "Unavailable for this run.",
         "RULES_PASS2": "Unavailable for this run.",
@@ -305,7 +312,16 @@
       "NOT_PLAYED": "(not played)",
       "PASS2_OUTCOME": "Pass 2: {{proposed}} proposals, {{kept}} kept",
       "PASS2_REPLACED": "{{count}} replaced by “{{step}}”",
-      "PHASE_DURATION": "Duration of the phase, from its first step to its last"
+      "PHASE_DURATION": "Duration of the phase, from its first step to its last",
+      "DECISION": "Your decision",
+      "FIX": "Fix and rerun",
+      "FIX_TEXT": "You drop the corrected files and the enrichment starts again.",
+      "CONTINUE_WITH": "Continue with {{ko}} KO",
+      "STEPS_TITLE": "Choose the steps to play",
+      "ORDER": "Order played",
+      "ORDER_SAVED": "Order played, recorded under your name",
+      "ORDER_THEN": ", then ",
+      "TRACED": "The decision to continue and the chosen steps are recorded in the audit of the execution."
     },
     "NODES": {
       "ARIA": "Pipeline progress",
@@ -585,6 +601,33 @@
         "BLANK_KEY": "FDI rows without a key",
         "PHASE_GAP": "Gap between the enrichment and the categorization, to report to the Hermès team"
       }
+    },
+    "VERDICT": {
+      "TITLE": "Outcome of the enrichment",
+      "BLOCKED_ONE": "1 entry blocks the categorization",
+      "BLOCKED_MANY": "{{ko}} entries block the categorization",
+      "BLOCKED_TEXT_ONE": "Its KO is on a value that can change its perimeter or its category.",
+      "BLOCKED_TEXT_MANY": "Their KO is on a value that can change their perimeter or their category.",
+      "ESCALATED": "A check to review blocks the categorization",
+      "READY_ONE": "1 entry ready to categorize",
+      "READY_MANY": "{{rows}} entries ready to categorize",
+      "READY_UNKNOWN": "Entries ready to categorize",
+      "READY_TEXT": "No blocking KO. Choose the steps to play, then start.",
+      "ENRICHED": "Enriched entries",
+      "READY": "Ready",
+      "BLOCKED": "Blocked",
+      "REVIEW": "Checks to review, blocking nothing:",
+      "BAR": "Ready entries: {{ready}}. Blocked entries: {{ko}}.",
+      "WAITING_DECISION": "waits for your decision",
+      "WAITING_CHOICE": "waits for your choice"
+    },
+    "FIX": {
+      "TITLE": "What to fix",
+      "HELP": "From the file with the most entries to the one with the fewest. Fix the file, then rerun with its new version. Gaps that come from our processing are marked “Hermès team”.",
+      "REVIEW_TITLE": "To review, no hurry",
+      "REVIEW_TEXT": "Nothing blocks here. Checks to review: {{checks}}.",
+      "SHOW": "Show",
+      "HIDE": "Hide"
     }
   },
   "DISPOSITION": {

@@ -6,7 +6,8 @@ import { AnomalyOrigins } from './anomaly-origins.component';
 
 /**
  * The causes of the KO checks arranged for the one who corrects: one group per file to open, its causes under it.
- * The same lines as under the checks, without the file (the group says it) and with the checks they explain.
+ * The same lines as under the checks, without the file (the group says it) and with the checks they explain. Each
+ * cause leads with its count: the list is what to fix, the file with the most entries first.
  */
 @Component({
   selector: 'hermes-origins-by-file',
@@ -17,9 +18,9 @@ import { AnomalyOrigins } from './anomaly-origins.component';
       <li>
         <h4 class="file-head">
           <hermes-icon name="file-sheet" [size]="16" />
-          <span class="truncate">{{ group.file ?? group.source }}</span>
+          <span class="truncate mono">{{ group.file ?? group.source }}</span>
         </h4>
-        <hermes-anomaly-origins [origins]="group.origins" [moreHref]="moreHref()" [showFile]="false" />
+        <hermes-anomaly-origins [origins]="group.origins" [moreHref]="moreHref()" [showFile]="false" [prominent]="true" />
       </li>
     }
   </ul>`,
@@ -38,15 +39,15 @@ import { AnomalyOrigins } from './anomaly-origins.component';
     .files > li:last-child {
       border-bottom: none;
     }
-    /* Same rhythm as a check heading its causes, in the other view. */
+    /* The file to open heads its causes: a name the user looks for, so written as data. */
     .file-head {
       display: flex;
       align-items: center;
       gap: var(--space-2);
       margin: 0;
-      padding: 9px var(--space-2);
+      padding: var(--space-4) var(--space-4) 0;
       color: var(--ink);
-      font-size: var(--text-sm);
+      font-size: var(--text-base);
       font-weight: 500;
     }
     .file-head .hermes-icon {

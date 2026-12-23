@@ -78,74 +78,153 @@
       </section>
     }
 
-    <!-- A fused run stopped after its enrichment: why, the steps to play and the ways out, before the facts. -->
+    <!-- A fused run stopped after its enrichment: the verdict first, then what to fix beside the decision, the details folded. -->
     @if (halted() && fused(); as f) {
-      <hermes-halt-card
-        [runId]="e.run_id"
-        [ko]="counts().ko"
-        [rows]="f.rows"
-        [reason]="gate()?.reason ?? 'ko'"
-        [available]="gate()?.available ?? null"
-        (rerun)="rerunOpen.set(true)"
-        (continued)="reloadExecution()"
-      >
-        <!-- The same causes, under their check or under the file to open: one view at a time. -->
-        <ng-template #originsToggle>
-          @if (fileOrigins().length) {
-            <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.ORIGINS.VIEW' | translate">
-              <button type="button" data-view="check" [class.active]="!byFile()" [attr.aria-pressed]="!byFile()" (click)="setOriginsView('check')">
-                {{ 'EXECUTIONS.ORIGINS.BY_CHECK' | translate }}
-              </button>
-              <button type="button" data-view="file" [class.active]="byFile()" [attr.aria-pressed]="byFile()" (click)="setOriginsView('file')">
-                {{ 'EXECUTIONS.ORIGINS.BY_FILE' | translate }}
-              </button>
-            </div>
+      @let stop = gate()?.reason ?? 'ko';
+      @let blocked = stop !== 'choice';
+      <hermes-halt-verdict [reason]="stop" [ko]="counts().ko" [rows]="f.rows" [review]="reviewChecks().length" [phases]="stepGroups()" />
+
+      <ng-template #decision>
+        <hermes-halt-card
+          [runId]="e.run_id"
+          [ko]="counts().ko"
+          [reason]="stop"
+          [available]="gate()?.available ?? null"
+          (rerun)="rerunOpen.set(true)"
+          (continued)="reloadExecution()"
+        />
+      </ng-template>
+      <!-- The same causes, under the file to open or under their check: one view at a time. -->
+      <ng-template #originsToggle>
+        @if (fileOrigins().length) {
+          <div class="segmented" role="group" [attr.aria-label]="'EXECUTIONS.ORIGINS.VIEW' | translate">
+            <button type="button" data-view="file" [class.active]="byFile()" [attr.aria-pressed]="byFile()" (click)="setOriginsView('file')">
+              {{ 'EXECUTIONS.ORIGINS.BY_FILE' | translate }}
+            </button>
+            <button type="button" data-view="check" [class.active]="!byFile()" [attr.aria-pressed]="!byFile()" (click)="setOriginsView('check')">
+              {{ 'EXECUTIONS.ORIGINS.BY_CHECK' | translate }}
+            </button>
+          </div>
+        }
+      </ng-template>
+      <ng-template #foldToggle>
+        <!-- The whole line folds and unfolds: this only says so, where a button is expected. -->
+        <span class="btn btn-sm halt-fold-toggle" aria-hidden="true">
+          <span class="show">{{ 'EXECUTIONS.FIX.SHOW' | translate }}</span>
+          <span class="hide">{{ 'EXECUTIONS.FIX.HIDE' | translate }}</span>
+        </span>
+      </ng-template>
+
+      @if (!blocked) {
+        <!-- Nothing blocks: the choice of the steps is the page. -->
+        <ng-container [ngTemplateOutlet]="decision" />
+      }
+      <div class="halt-layout" [class.split]="blocked">
+        <div class="halt-main">
+          @let split = causes();
+          <!-- By file when the run says where its blocking anomalies come from; else by check, as the checks read. -->
+          @let listed = byFile() && split.blocking.length > 0;
+          @if (blocked) {
+            <section class="fix" aria-labelledby="fix-title">
+              <div class="fix-head">
+                <div>
+                  <h2 id="fix-title">{{ 'EXECUTIONS.FIX.TITLE' | translate }}</h2>
+                  <p class="fix-sub">{{ (listed ? 'EXECUTIONS.FIX.HELP' : 'EXECUTIONS.CHECKS.HELP') | translate }}</p>
+                </div>
+                <div class="row fix-tools">
+                  <ng-container [ngTemplateOutlet]="originsToggle" />
+                  @if (originsHref(); as href) {
+                    <a class="origins-file small" [href]="href" download>
+                      <hermes-icon name="download" [size]="14" />{{ 'EXECUTIONS.ORIGINS.DOWNLOAD' | translate }}
+                    </a>
+                  }
+                </div>
+              </div>
+              @if (rules().error) {
+                <div class="panel-error row" role="alert">
+                  <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
+                  <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
+                </div>
+              }
+              @if (listed) {
+                <!-- Every check that blocks keeps its name and its count in view, even when the list reads by file. -->
+                @if (blockingChecks().length) {
+                  <ul class="check-chips" [attr.aria-label]="'EXECUTIONS.CHECKS.TITLE' | translate">
+                    @for (c of blockingChecks(); track c.key) {
+                      <li class="chip chip-ko" [attr.data-check]="c.key">
+                        {{ c.label ? (c.label | translate) : c.key }}<strong>{{ c.rows | hNumber }}</strong>
+                      </li>
+                    }
+                  </ul>
+                }
+                <div class="card flush">
+                  <hermes-origins-by-file [files]="split.blocking" [moreHref]="originsHref()" />
+                </div>
+              } @else {
+                @if (blockingChecks().length) {
+                  <div class="card flush">
+                    <hermes-coherence-checks [checks]="blockingChecks()" [origins]="tableOrigins()" [moreHref]="originsHref()" />
+                  </div>
+                }
+                @if (topRules().length) {
+                  <div class="card">
+                    <h3 class="halt-rules">{{ 'EXECUTIONS.FUSED.HALT_RULES' | translate }}</h3>
+                    <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
+                  </div>
+                }
+              }
+            </section>
           }
-        </ng-template>
-        @let declared = checks().length > 0;
-        @if (declared) {
-          <div class="halt-rules-head">
-            <h3 class="halt-rules">{{ 'EXECUTIONS.CHECKS.TITLE' | translate }}</h3>
-            <ng-container [ngTemplateOutlet]="originsToggle" />
-          </div>
-          <p class="small muted halt-note">{{ 'EXECUTIONS.CHECKS.HELP' | translate }}</p>
-          <hermes-coherence-checks [checks]="checks()" [origins]="tableOrigins()" [moreHref]="originsHref()" />
-        }
-        @if (rules().error) {
-          <div class="panel-error row" role="alert">
-            <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
-            <button type="button" class="btn btn-sm" (click)="retryResults()">{{ 'COMMON.RETRY' | translate }}</button>
-          </div>
-        }
-        @if (byFile()) {
-          <!-- By file: the causes of the KO checks and of the checks to review, the latter marked as not blocking. -->
-          <div class="halt-rules-head">
-            <h3 class="halt-rules">{{ (declared ? 'EXECUTIONS.ORIGINS.FILES_ALL' : 'EXECUTIONS.ORIGINS.FILES') | translate }}</h3>
-            @if (!declared) {
-              <ng-container [ngTemplateOutlet]="originsToggle" />
-            }
-          </div>
-          <hermes-origins-by-file [files]="fileOrigins()" [moreHref]="originsHref()" />
-          @if (originsHref(); as href) {
-            <a class="origins-file small" [href]="href" download>
-              <hermes-icon name="download" [size]="14" />{{ 'EXECUTIONS.ORIGINS.DOWNLOAD' | translate }}
-            </a>
+          @if (reviewChecks().length || split.review.length) {
+            <!-- What is only to review blocks nothing: folded, with its counts in view. -->
+            <details class="card halt-fold review" id="to-review">
+              <summary>
+                <span class="halt-fold-text">
+                  <span class="halt-fold-title">{{ 'EXECUTIONS.FIX.REVIEW_TITLE' | translate }}</span>
+                  <span class="halt-fold-sub">
+                    {{ 'EXECUTIONS.FIX.REVIEW_TEXT' | translate: { checks: reviewChecks().length } }}
+                  </span>
+                </span>
+                <ng-container [ngTemplateOutlet]="foldToggle" />
+              </summary>
+              <div class="halt-fold-body">
+                @if (!blocked) {
+                  <ng-container [ngTemplateOutlet]="originsToggle" />
+                }
+                @if (reviewChecks().length) {
+                  <hermes-coherence-checks [checks]="reviewChecks()" [origins]="tableOrigins()" [moreHref]="originsHref()" />
+                }
+                @if (byFile() && split.review.length) {
+                  <h3 class="halt-rules">{{ 'EXECUTIONS.ORIGINS.FILES_ALL' | translate }}</h3>
+                  <hermes-origins-by-file [files]="split.review" [moreHref]="originsHref()" />
+                }
+              </div>
+            </details>
           }
-        } @else if (topRules().length) {
-          <div class="halt-rules-head">
-            <h3 class="halt-rules">{{ 'EXECUTIONS.FUSED.HALT_RULES' | translate }}</h3>
-            @if (!declared) {
-              <ng-container [ngTemplateOutlet]="originsToggle" />
-            }
-          </div>
-          <ng-container [ngTemplateOutlet]="topRulesList" [ngTemplateOutletContext]="{ label: 'EXECUTIONS.FUSED.HALT_RULES', meter: false }" />
+          @if (filters(); as report) {
+            <details class="card halt-fold" id="halt-filters">
+              <summary>
+                <span class="halt-fold-text">
+                  <span class="halt-fold-title">{{ 'EXECUTIONS.FILTERS.TITLE' | translate }}</span>
+                  <span class="halt-fold-sub">
+                    {{ 'EXECUTIONS.FILTERS.SUB' | translate: { start: (report.start | hNumber), final: (report.final | hNumber) } }}
+                  </span>
+                </span>
+                <ng-container [ngTemplateOutlet]="foldToggle" />
+              </summary>
+              <div class="halt-fold-body">
+                <p class="small muted halt-note">{{ 'EXECUTIONS.FILTERS.HELP' | translate }}</p>
+                <hermes-filter-report [report]="report" />
+              </div>
+            </details>
+          }
+        </div>
+        @if (blocked) {
+          <aside class="halt-side">
+            <ng-container [ngTemplateOutlet]="decision" />
+          </aside>
         }
-        @if (filters(); as report) {
-          <h3 class="halt-rules">{{ 'EXECUTIONS.FILTERS.TITLE' | translate }}</h3>
-          <p class="small muted halt-note">{{ 'EXECUTIONS.FILTERS.HELP' | translate }}</p>
-          <hermes-filter-report [report]="report" />
-        }
-      </hermes-halt-card>
+      </div>
     }
 
     <!-- The only Excel of a categorization run: its failure is said here, with the way to rebuild it. -->

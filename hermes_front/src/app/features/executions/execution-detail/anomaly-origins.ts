@@ -185,9 +185,9 @@ export function reviewOrigins(exec: Exec, checks: ReviewedCheck[]): Record<strin
 /** How the causes are listed: under their check (as the coherence checks read), or under the file to open. */
 export type OriginsView = 'check' | 'file';
 
-/** The view a user chose, from what the browser kept: by check unless they chose by file. */
+/** The view a user chose, from what the browser kept: by file, the view of the one who corrects, unless they chose by check. */
 export function originsView(stored: unknown): OriginsView {
-  return stored === 'file' ? 'file' : 'check';
+  return stored === 'check' ? 'check' : 'file';
 }
 
 /**
@@ -227,6 +227,21 @@ export function causesByFile(checks: CheckCauses[]): FileOrigins[] {
   return [...files.values()]
     .map((group) => ({ ...group, origins: group.origins.sort((a, b) => b.rows - a.rows) }))
     .sort((a, b) => rows(b) - rows(a) || a.source.localeCompare(b.source));
+}
+
+/**
+ * The causes listed by file, split in two for the halted run: those that block, to fix before the categorization,
+ * and those that only explain checks to review. A file that has both is on both sides; each side keeps the files
+ * with the most entries first.
+ */
+export function splitCauses(files: FileOrigins[]): { blocking: FileOrigins[]; review: FileOrigins[] } {
+  const rows = (group: FileOrigins) => group.origins.reduce((sum, cause) => sum + cause.rows, 0);
+  const side = (review: boolean) =>
+    files
+      .map((group) => ({ ...group, origins: group.origins.filter((cause) => Boolean(cause.review) === review) }))
+      .filter((group) => group.origins.length > 0)
+      .sort((a, b) => rows(b) - rows(a) || a.source.localeCompare(b.source));
+  return { blocking: side(false), review: side(true) };
 }
 
 /** Translation keys of the two sentences of a cause (what to do, and why), and their parameters. */
