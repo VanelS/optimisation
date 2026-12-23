@@ -1,5 +1,5 @@
 import { ExecutionDetail } from '../../../core/models';
-import { hasOrigins, originText, originsByFile, originsView, ruleOrigins } from './anomaly-origins';
+import { hasOrigins, originText, originsByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
 
 const ORIGINS = {
   version: 1,
@@ -206,5 +206,42 @@ describe('originsView', () => {
     expect(originsView('check')).toBe('check');
     expect(originsView(null)).toBe('check');
     expect(originsView({ view: 'file' })).toBe('check');
+  });
+});
+
+describe('reviewOrigins', () => {
+  const exec = run('halted', { fusion: { phase: 'enrichment' }, enrichment: { transform_metrics: { anomaly_origins: ORIGINS } } });
+  const check = (key: string, columns: string[], status: 'ko' | 'pending', escalated = false) => ({ key, columns, status, rows: 1, escalated });
+
+  it('lists the causes of the checks to review, not those of the checks that block', () => {
+    const found = reviewOrigins(exec, [check('pci_missing', ['PCI_Classification'], 'ko'), check('entry_type_seen', ['Entry_Type'], 'pending')]);
+
+    expect(Object.keys(found)).toEqual(['entry_type_seen']);
+    expect(found['entry_type_seen'].map((o) => o.code)).toEqual(['key_format']);
+  });
+
+  it('gives a check to review only the findings when a blocking check reads the same column', () => {
+    const gap = { code: 'key_absent', source: 'accounts', source_column: 'Code', key_column: 'PCI', n_rows: 5, n_values: 1, values: [] };
+    const both = { ...ORIGINS, columns: { Account_Typology: { origins: [gap, ...ORIGINS.columns.Account_Typology.origins] } } };
+    const halted = run('halted', { fusion: { phase: 'enrichment' }, enrichment: { transform_metrics: { anomaly_origins: both } } });
+
+    const found = reviewOrigins(halted, [
+      check('typology_missing', ['Account_Typology'], 'ko'),
+      check('typology_not_standard', ['Account_Typology'], 'pending'),
+    ]);
+
+    // The gap in the reference file explains the missing typology, not the known one that is not standard.
+    expect(found['typology_not_standard'].map((o) => o.code)).toEqual(['business_value']);
+  });
+
+  it('keeps the causes under a check to review that blocks this run', () => {
+    const found = reviewOrigins(exec, [check('entry_type_seen', ['Entry_Type'], 'ko', true)]);
+
+    expect(found['entry_type_seen'].length).toBe(1);
+  });
+
+  it('has nothing for a check whose columns have no origin, or a run without origins', () => {
+    expect(reviewOrigins(exec, [check('four_eyes', ['Operator_ID', 'Validator_ID'], 'pending')])).toEqual({});
+    expect(reviewOrigins(run('halted', { fusion: {} }), [check('entry_type_seen', ['Entry_Type'], 'pending')])).toEqual({});
   });
 });

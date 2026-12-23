@@ -251,6 +251,7 @@
       "ROWS_SUB": "{{count}} enriched entries, read-only: rows are judged after the categorization.",
       "ENRICHMENT_FILES": "Enrichment files",
       "STEP": {
+        "LOADING": "Loading",
         "ENRICHMENT": "Enrichment",
         "ENRICHMENT__DATA_INGESTION": "Reading the sources",
         "ENRICHMENT__DATA_TRANSFORMATION": "Enriching the entries",
@@ -261,7 +262,45 @@
         "CATEGORIZATION__DATA_TRANSFORMATION": "Rules, Q-1, ML, AI",
         "CATEGORIZATION__PROCESS_CONTROL": "Control",
         "CATEGORIZATION__ACTION": "Outputs"
-      }
+      },
+      "GATE_TITLE": "Enrichment done: choose the categorization steps",
+      "GATE_TEXT": "{{rows}} enriched entries, with no coherence KO. The categorization starts when you launch it, with the checked steps.",
+      "HALT_TEXT_ESCALATED": "None of the {{rows}} enriched entries is KO, but a check “to review” blocks this run: a categorization rule reads its column. The categorization has not started.",
+      "CONFIRM_TEXT_ESCALATED": "The categorization will start although a check “to review” is on a column its rules read. The decision is recorded under your name and is taken only once.",
+      "STEPS_LEGEND": "Categorization steps to play",
+      "STEPS_HELP": "The steps are played in this order, and each one only gets the entries the previous ones did not resolve. The choice is recorded under your name.",
+      "START": "Start the categorization",
+      "STEP_CHOICE": {
+        "RULES_PASS1": "Rules, pass 1",
+        "RULES_PASS2": "Rules, pass 2",
+        "Q1": "Q-1 history",
+        "ML": "ML model",
+        "AI": "AI arbitration",
+        "PREEXISTING": "Pre-existing values"
+      },
+      "STEP_HINT": {
+        "RULES_PASS1": "Always played. An entry that gets its macro and sub-macro here goes to no later step.",
+        "RULES_PASS2": "Less reliable rules: their proposals can be replaced by the steps checked after it.",
+        "Q1": "Takes the category of the same entry in the previous quarter.",
+        "ML": "The model proposes a category for the remaining entries.",
+        "AI": "The AI arbitrates the entries the previous steps did not resolve.",
+        "PREEXISTING": "As a last resort, keeps the category already in the file. Unchecked, these entries stay without a category."
+      },
+      "STEP_UNAVAILABLE": {
+        "RULES_PASS1": "Unavailable for this run.",
+        "RULES_PASS2": "Unavailable for this run.",
+        "Q1": "Unavailable: the Q-1 history was not dropped at launch.",
+        "ML": "Unavailable: no model decides on this server.",
+        "AI": "Unavailable: the AI is off for this run.",
+        "PREEXISTING": "Unavailable for this run."
+      },
+      "CHOSEN_TITLE": "Chosen categorization steps",
+      "CHOSEN_BY": "Chosen by {{name}} on {{date}}.",
+      "CHOSEN_AT": "Chosen on {{date}}.",
+      "PLAYED": "(played)",
+      "NOT_PLAYED": "(not played)",
+      "PASS2_OUTCOME": "Pass 2: {{proposed}} proposals, {{kept}} kept",
+      "PASS2_REPLACED": "{{count}} replaced by “{{step}}”"
     },
     "NODES": {
       "ARIA": "Pipeline progress",
@@ -456,7 +495,92 @@
         "EXECUTION_CAPTURE_UNAVAILABLE": "The archived inputs of this run are unavailable: it cannot be replayed."
       }
     },
-    "RERUN_LABEL": "Rerun execution {{id}}"
+    "RERUN_LABEL": "Rerun execution {{id}}",
+    "CHECKS": {
+      "TITLE": "Coherence checks",
+      "HELP": "A blocking KO is on data that can change the perimeter or the category: fix the source then rerun, or continue knowingly. A check “to review” blocks nothing. Gaps that come from our processing are marked “Hermès team”.",
+      "CHECK": "Check",
+      "STATUS": "Status",
+      "ROWS": "Entries",
+      "ACTION": "What to do",
+      "BLOCKING": "Blocking KO",
+      "TO_REVIEW": "To review",
+      "ESCALATED": "Blocking for this run: a categorization rule reads this column.",
+      "ACTION_BLOCKING": "This data can change the perimeter or the category of the entry. Fix the source then rerun.",
+      "ACTION_TO_REVIEW": "This data is not used by the categorization: to review, with no urgency.",
+      "ITEM": {
+        "PCI_MISSING": {
+          "LABEL": "PCI classification missing",
+          "ACTION": "Without a classification, the entry can change category. Complete the account in accounts, or its rule in mapping_pci_exception, then rerun."
+        },
+        "TYPOLOGY_MISSING": {
+          "LABEL": "Account typology missing",
+          "ACTION": "The typology decides whether the account stays in the perimeter. Add the account and its type to accounts, then rerun."
+        },
+        "DEPARTMENT_MISSING": {
+          "LABEL": "Department missing",
+          "ACTION": "The department can change the category of the entry. Add the operator and their department to mapping_user_department, then rerun."
+        },
+        "BU_MISSING": {
+          "LABEL": "BU3_BU5 missing",
+          "ACTION": "The BU can change the category of the entry. Complete the BU of the section in perimeters, or its short name in mapping_bu_agr, then rerun."
+        },
+        "SECTION_NOT_T": {
+          "LABEL": "Section without the T status",
+          "ACTION": "Without a status, we cannot tell whether the entry is in the perimeter. Fill in the service of the section in perimeters, then rerun."
+        },
+        "ENTRY_TYPE_MISSING": {
+          "LABEL": "Entry type missing",
+          "ACTION": "The type separates manual entries from automatic ones, hence the perimeter. Add the accounting application to mapping_app_passage, then rerun."
+        },
+        "PCI_EXCLUSION_MISSING": {
+          "LABEL": "PCI exclusion not set",
+          "ACTION": "We cannot tell whether the account is excluded from the perimeter. Complete the account in accounts or in mapping_pci_exception, then rerun."
+        },
+        "TYPOLOGY_NOT_STANDARD": {
+          "LABEL": "Typology known, other than STANDARD",
+          "ACTION": "Nothing is missing: these are profit-and-loss accounts the perimeter keeps, non-standard balance-sheet and off-balance-sheet accounts being removed by the typology filter. Only check that the type in accounts is the right one."
+        },
+        "OPERATOR_NAME_MISSING": {
+          "LABEL": "Operator name missing",
+          "ACTION": "The name is not used by the categorization. Add the identifier and the name to mapping_user_department so that it shows in the results."
+        },
+        "VALIDATOR_NAME_MISSING": {
+          "LABEL": "Validator name missing",
+          "ACTION": "The name is not used by the categorization. Add the identifier and the name to mapping_user_department so that it shows in the results."
+        },
+        "FOUR_EYES": {
+          "LABEL": "Four eyes: validator missing or same as the operator",
+          "ACTION": "This is a finding read in the export of the entries: no reference file to fix. Check these entries with the people in charge."
+        },
+        "APP_DESCRIPTION_MISSING": {
+          "LABEL": "Management application description missing",
+          "ACTION": "The description is not used by the categorization. Add the application to mapping_app_description."
+        }
+      }
+    },
+    "FILTERS": {
+      "TITLE": "Filter report",
+      "HELP": "The filters apply in this order. A removed entry is counted once, at the first filter that removes it.",
+      "SUB": "From {{start}} dropped entries to {{final}} remaining entries.",
+      "FILTER": "Filter",
+      "REMOVED": "Entries removed",
+      "REMAINING": "Entries remaining",
+      "START": "Entries of the dropped file",
+      "FINAL": "Total",
+      "KEY": {
+        "EMPTY_ROWS": "Empty rows",
+        "ENTITY": "Entities outside the selection",
+        "SECTION_NT": "NT sections",
+        "ENTRY_TYPE_AUTO": "Automatic entries",
+        "PCI_EXCLUDED": "Excluded PCI accounts",
+        "ACCOUNT_TYPOLOGY": "Account typology outside the perimeter",
+        "NORMATIVE_CODE": "INT and LOC normative codes",
+        "NOT_FDI": "Rows outside FDI",
+        "BLANK_KEY": "FDI rows without a key",
+        "PHASE_GAP": "Gap between the enrichment and the categorization, to report to the Hermès team"
+      }
+    }
   },
   "DISPOSITION": {
     "EYEBROW": "Judgement",

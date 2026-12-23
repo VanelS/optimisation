@@ -15,7 +15,7 @@ import {
   SectionSummary,
   StepProgress,
 } from '../models';
-import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_USER } from './fixtures';
+import { MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_USER, mockChosenCampaign } from './fixtures';
 import { MockReply, MockRoute, fail, reply } from './mock-types';
 
 /*
@@ -24,7 +24,8 @@ import { MockReply, MockRoute, fail, reply } from './mock-types';
  * 218 k-row runs page instantly. /categorization-evaluations/* belongs to mock-evaluations.ts.
  */
 
-// `halted`: a fused run stopped at its enrichment, waiting for a decision (continue or rerun).
+// `halted`: a fused run stopped after its enrichment, waiting for the choice of its categorization steps
+// (and, with coherence KO, for the decision to continue or rerun).
 const TERMINAL = new Set(['succeeded', 'failed', 'halted']);
 const NODES = ['data_ingestion', 'data_transformation', 'process_control', 'action'] as const;
 const NODE_END = [0.15, 0.6, 0.85, 1]; // cumulative share of the run duration per node
@@ -154,7 +155,19 @@ const notFound = (id: string) => fail(404, `Execution '${id}' not found`);
 // ---------------------------------------------------------------- fused runs (enrichment then categorization)
 
 const ENRICHMENT = 'od_data_generation';
-type Fusion = { phase: string; enrichment_control_id: string; enrichment_version: string; accepted?: Record<string, unknown> };
+type Fusion = {
+  phase: string;
+  enrichment_control_id: string;
+  enrichment_version: string;
+  gate?: { reason: string; ko: number; escalated: string[]; available: Record<string, boolean> };
+  /** Written when the run is resumed: the chosen steps. A run that has them has gone through its gate. */
+  steps?: { selection: Record<string, boolean> };
+  accepted?: Record<string, unknown>;
+};
+/** The categorization steps, in their order; the first one is always played. */
+const STEP_ORDER = ['rules_pass1', 'rules_pass2', 'q1', 'ml', 'ai', 'preexisting'];
+/** A fused run that went through its gate: resumed with chosen steps (or, before the gate existed, accepted). */
+const resumed = (fusion: Fusion | null): boolean => !!(fusion?.steps || fusion?.accepted);
 const fusionOf = (run: ExecutionSummary): Fusion | null => (run.transform_metrics?.['fusion'] as Fusion | undefined) ?? null;
 const enrichmentCounts = (run: ExecutionSummary): Record<string, number> =>
   ((run.transform_metrics?.['enrichment'] as { status_counts?: Record<string, number> } | undefined)?.status_counts ?? {});
@@ -247,18 +260,28 @@ function fusedSteps(run: ExecutionSummary, enrichment: number, categorization: n
   return steps;
 }
 
-/** POST /executions/{id}/continue: the categorization of a halted run starts despite its coherence KO, once. */
-function continueRun(id: string): MockReply | ExecutionSummary {
+/**
+ * POST /executions/{id}/continue: the categorization of a halted run starts, once, with the chosen steps
+ * (`{ steps: { step: checked } }`; without a choice, pass 1 alone). As the back does: 422 for a choice that makes
+ * no sense, 409 for a step this run cannot play; the KO are recorded as accepted only when there are some.
+ */
+function continueRun(id: string, body: unknown): MockReply | ExecutionSummary {
   const run = findRun(id);
   if (!run) return notFound(id);
   const fusion = fusionOf(run);
   if (!fusion || run.status !== 'halted') return fail(409, "Seul un run arrêté à l'enrichissement peut être repris.");
+  const requested = ((body as { steps?: unknown } | null)?.steps ?? {}) as Record<string, unknown>;
+  const unknown = Object.keys(requested).filter((step) => !STEP_ORDER.includes(step) || typeof requested[step] !== 'boolean');
+  if (unknown.length) return fail(422, `Étape inconnue ou valeur invalide : ${unknown.join(', ')}.`);
+  if (requested['rules_pass1'] === false) return fail(422, 'La passe 1 ne peut pas être décochée.');
+  const selection = Object.fromEntries(STEP_ORDER.map((step) => [step, step === 'rules_pass1' || requested[step] === true]));
+  const refused = STEP_ORDER.filter((step) => selection[step] && fusion.gate?.available[step] === false);
+  if (refused.length) return fail(409, `Étape indisponible pour cette exécution : ${refused.join(', ')}.`);
+  const who = { by: MOCK_USER.sub ?? null, by_name: MOCK_USER.name ?? null, at: new Date().toISOString() };
+  const ko = enrichmentCounts(run)['ko'] ?? 0;
   run.transform_metrics = {
     ...run.transform_metrics,
-    fusion: {
-      ...fusion,
-      accepted: { by: MOCK_USER.sub ?? null, by_name: MOCK_USER.name ?? null, at: new Date().toISOString(), ko: enrichmentCounts(run)['ko'] ?? 0 },
-    },
+    fusion: { ...fusion, steps: { selection, ...who }, ...(ko > 0 ? { accepted: { ...who, ko } } : {}) },
   };
   run.status = 'queued';
   run.ended_at = null;
@@ -298,8 +321,8 @@ function tick(): void {
     if (f >= 1) {
       const ended = new Date(Date.parse(run.started_at ?? new Date().toISOString()) + sim.durationMs);
       const fusion = fusionOf(run);
-      if (fusion && !fusion.accepted && run.transform_metrics?.['halts']) {
-        // A fused run of the demo whose enrichment finds coherence KO: it stops there, waiting for a decision.
+      if (fusion && !resumed(fusion) && run.transform_metrics?.['halts']) {
+        // A fused run stops after its enrichment: its steps are chosen there, its coherence KO accepted or fixed.
         const metrics = { ...run.transform_metrics };
         delete metrics['halts'];
         Object.assign(run, { status: 'halted', current_node: null, ended_at: ended.toISOString(), transform_metrics: metrics });
@@ -310,6 +333,12 @@ function tick(): void {
       }
       if (fusion) run.transform_metrics = { ...run.transform_metrics, fusion: { ...fusion, phase: 'categorization' } };
       Object.assign(run, sim.final, { status: 'succeeded', current_node: 'action', ended_at: ended.toISOString() });
+      if (fusion?.steps) {
+        // With chosen steps the campaign summary says what the categorization filtered and what pass 2 proposed.
+        const read = Object.values(enrichmentCounts(run)).reduce((sum, n) => sum + n, 0);
+        const judged = (run.n_ok ?? 0) + (run.n_ko ?? 0) + (run.n_pending ?? 0);
+        run.transform_metrics = { ...run.transform_metrics, campaign_summary: mockChosenCampaign(Math.max(read, judged), judged) };
+      }
       const control = MOCK_CONTROLS.find((c) => c.control_id === run.control_id);
       if (control?.last_execution?.run_id === id) control.last_execution = { ...control.last_execution, status: 'succeeded' };
       SIMS.delete(id);
@@ -437,7 +466,7 @@ function detailOf(run: ExecutionSummary): ExecutionDetail {
   let categorized = 0;
   if (run.status === 'succeeded') enriched = categorized = 1;
   else if (run.status === 'halted') enriched = 1;
-  else if (sim && fusion?.accepted) [enriched, categorized] = [1, f];
+  else if (sim && resumed(fusion)) [enriched, categorized] = [1, f];
   else if (sim && run.transform_metrics?.['halts']) enriched = f;
   else if (sim) [enriched, categorized] = [Math.min(1, f * 2), Math.max(0, f * 2 - 1)];
   const steps = fusion ? fusedSteps(run, enriched, categorized) : stepsFor(run, f, failedNode);
@@ -1245,8 +1274,8 @@ export const executionsMocks: MockRoute[] = [
   {
     method: 'POST',
     path: /^\/executions\/([^/]+)\/continue$/,
-    handle: ({ params: [id] }) => {
-      const run = continueRun(id);
+    handle: ({ params: [id], body }) => {
+      const run = continueRun(id, body);
       return run instanceof MockReply
         ? run
         : reply(202, { run_id: run.run_id, control_id: run.control_id, control_version: run.control_version, status: 'queued', warnings: [] });

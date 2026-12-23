@@ -260,6 +260,10 @@
       "LOAD_ERROR": "Could not load this stage.",
       "RANGE": "Rows {{from}}–{{to}} of {{total}}",
       "EMPTY": "This stage contains no rows."
+    },
+    "STEP_CHOICE": {
+      "TITLE": "Chosen categorization steps",
+      "SUB": "Chosen at the stop that follows the enrichment; pass 1 is always played."
     }
   }
 }

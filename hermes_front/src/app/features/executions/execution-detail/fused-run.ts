@@ -43,9 +43,9 @@ const PLANNED = new Set(['enrichment', 'categorization'].flatMap((phase) => [pha
 const labelKey = (stepKey: string): string | null =>
   PLANNED.has(stepKey) ? `EXECUTIONS.FUSED.STEP.${stepKey.replace('/', '__').toUpperCase()}` : null;
 
-const record = (value: unknown): Record<string, unknown> | null =>
+export const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
+export const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 /** The fused-run reading of an execution (detail or list row), or null when it is not a fused run. */
 export function fusedRun(exec: Pick<ExecutionSummary, 'status' | 'transform_metrics'> | null | undefined): FusedRunView | null {
@@ -121,6 +121,27 @@ export function groupSteps(steps: StepProgress[]): StepGroup[] {
     groups.push({ key, label: root?.label || key, labelKey: labelKey(key), status: root?.status ?? childrenStatus(inside), children });
   }
   return groups;
+}
+
+/** The sub-step of the enrichment that reads the dropped files: shown as its own phase, before the enrichment. */
+const LOADING_STEP = 'enrichment/data_ingestion';
+export const LOADING_KEY = 'loading';
+
+/**
+ * Phases of a fused run as the user reads them: loading, enrichment, categorization. The back plans two phases and
+ * reads the files as the first step of the enrichment; that step and its sub-steps are lifted into a phase of
+ * their own, which takes its status. Any other run keeps the groups of `groupSteps`.
+ */
+export function phaseGroups(steps: StepProgress[]): StepGroup[] {
+  return groupSteps(steps).flatMap((group) => {
+    const loading = group.children.filter((s) => s.step_key === LOADING_STEP || s.step_key.startsWith(`${LOADING_STEP}/`));
+    if (group.key !== 'enrichment' || !loading.length) return [group];
+    const read = loading.find((s) => s.step_key === LOADING_STEP);
+    return [
+      { key: LOADING_KEY, label: LOADING_KEY, labelKey: 'EXECUTIONS.FUSED.STEP.LOADING', status: read?.status ?? childrenStatus(loading), children: loading },
+      { ...group, children: group.children.filter((s) => !loading.includes(s)) },
+    ];
+  });
 }
 
 const NODE_STATE: Record<string, NodeState> = { done: 'done', running: 'current', failed: 'failed' };

@@ -78,15 +78,27 @@
       </section>
     }
 
-    <!-- A fused run stopped at its enrichment: why, and the two ways out, before the facts. -->
+    <!-- A fused run stopped after its enrichment: why, the steps to play and the ways out, before the facts. -->
     @if (halted() && fused(); as f) {
       <hermes-halt-card
         [runId]="e.run_id"
         [ko]="counts().ko"
         [rows]="f.rows"
+        [reason]="gate()?.reason ?? 'ko'"
+        [available]="gate()?.available ?? null"
         (rerun)="rerunOpen.set(true)"
         (continued)="reloadExecution()"
       >
+        @if (checks().length) {
+          <h3 class="halt-rules">{{ 'EXECUTIONS.CHECKS.TITLE' | translate }}</h3>
+          <p class="small muted halt-note">{{ 'EXECUTIONS.CHECKS.HELP' | translate }}</p>
+          <hermes-coherence-checks [checks]="checks()" [origins]="checkOrigins()" [moreHref]="originsHref()" />
+        }
+        @if (filters(); as report) {
+          <h3 class="halt-rules">{{ 'EXECUTIONS.FILTERS.TITLE' | translate }}</h3>
+          <p class="small muted halt-note">{{ 'EXECUTIONS.FILTERS.HELP' | translate }}</p>
+          <hermes-filter-report [report]="report" />
+        }
         @if (rules().error) {
           <div class="panel-error row" role="alert">
             <span>{{ 'EXECUTIONS.DETAIL.RESULTS_ERROR' | translate }}</span><span class="spacer"></span>
@@ -217,6 +229,12 @@
       } @else {
         <hermes-node-timeline [status]="e.status" [currentNode]="e.current_node" />
       }
+      @if (chosen(); as c) {
+        <div class="chosen-steps">
+          <h3>{{ 'EXECUTIONS.FUSED.CHOSEN_TITLE' | translate }}</h3>
+          <hermes-categorization-steps [steps]="c.steps" [byName]="c.byName" [at]="c.at" [pass2]="pass2()" />
+        </div>
+      }
       @if (fused()?.accepted; as a) {
         <p class="panel-warn small stalled" role="note">
           <hermes-icon name="alert-triangle" [size]="14" />
@@ -304,6 +322,9 @@
 
     @if (succeeded()) {
       <nav class="pill-group jump" [attr.aria-label]="'EXECUTIONS.DETAIL.JUMP' | translate">
+        @if (filters()) {
+          <button type="button" class="pill" (click)="jump('filters')">{{ 'EXECUTIONS.FILTERS.TITLE' | translate }}</button>
+        }
         <button type="button" class="pill" (click)="jump('rules')">{{ 'EXECUTIONS.DETAIL.RULES' | translate }}</button>
         <button type="button" class="pill" (click)="jump('dispositions')">{{ 'EXECUTIONS.DETAIL.ROWS' | translate }}</button>
         @if (isCategorization()) {
@@ -344,6 +365,19 @@
           }
         </div>
       </div>
+
+      <!-- Fused run: what each filter removed, from the dropped file to the categorized entries. -->
+      @if (filters(); as report) {
+        <section class="card" id="filters">
+          <div class="card-head">
+            <div>
+              <h2>{{ 'EXECUTIONS.FILTERS.TITLE' | translate }}</h2>
+              <p class="sub">{{ 'EXECUTIONS.FILTERS.SUB' | translate: { start: (report.start | hNumber), final: (report.final | hNumber) } }}</p>
+            </div>
+          </div>
+          <hermes-filter-report [report]="report" />
+        </section>
+      }
 
       <section class="card" id="rules">
         <div class="card-head fold-head">

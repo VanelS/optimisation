@@ -3,14 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Api } from '../../../core/api';
 import { ArtifactEntry, ExecutionAccepted } from '../../../core/models';
+import { StepChoice } from './fused-gate';
 import { FusedPhase } from './fused-run';
 
 export const CONTINUE_ERROR_KEY = 'EXECUTIONS.FUSED.CONTINUE_ERROR';
 
-/** Why a halted run could not be resumed: the reason of a refusal (409), else the screen's own message key. */
+/** Why a halted run could not be resumed: the reason of a refusal (409, 422), else the screen's own message key. */
 export function continueError(e: HttpErrorResponse): string {
   const detail: unknown = e.error?.detail;
-  return e.status === 409 && typeof detail === 'string' && detail ? detail : CONTINUE_ERROR_KEY;
+  return (e.status === 409 || e.status === 422) && typeof detail === 'string' && detail ? detail : CONTINUE_ERROR_KEY;
 }
 
 /** Routes proper to a fused run: resuming a halted run, and the files of one of its two phases. */
@@ -23,9 +24,12 @@ export class FusedRunApi {
     return `${this.api.base}/executions/${encodeURIComponent(runId)}${suffix}`;
   }
 
-  /** POST /executions/{run_id}/continue: the categorization starts despite the coherence KO, once. */
-  continue(runId: string): Observable<ExecutionAccepted> {
-    return this.http.post<ExecutionAccepted>(this.url(runId, '/continue'), {});
+  /**
+   * POST /executions/{run_id}/continue: the categorization starts, once, with the chosen steps. Without a choice
+   * the body is empty and the back plays pass 1 alone.
+   */
+  continue(runId: string, steps?: StepChoice): Observable<ExecutionAccepted> {
+    return this.http.post<ExecutionAccepted>(this.url(runId, '/continue'), steps ? { steps } : {});
   }
 
   artifacts(runId: string, phase: FusedPhase): Observable<ArtifactEntry[]> {

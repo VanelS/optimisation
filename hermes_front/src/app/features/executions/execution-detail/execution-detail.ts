@@ -42,10 +42,14 @@ import { RerunConfirmation } from '../rerun-confirmation/rerun-confirmation';
 import { EvaluateRequest } from '../rows-grid/evaluation-rows';
 import { RowsGrid } from '../rows-grid/rows-grid';
 import { splitArtifacts } from './artifact-groups';
-import { OriginsView, originsByFile, originsView, ruleOrigins } from './anomaly-origins';
+import { OriginsView, originsByFile, originsView, reviewOrigins, ruleOrigins } from './anomaly-origins';
 import { AnomalyOrigins } from './anomaly-origins.component';
 import { OriginsByFile } from './origins-by-file.component';
-import { FusedPhase, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
+import { CategorizationSteps } from './categorization-steps.component';
+import { CoherenceChecks } from './coherence-checks.component';
+import { FilterReportTable } from './filter-report.component';
+import { chosenSteps, coherenceChecks, filterReport, fusedGate, runPass2 } from './fused-gate';
+import { FusedPhase, fusedRun, haltRules, phaseGroups, timelineItems } from './fused-run';
 import { FusedRunApi } from './fused-run-api';
 import { HaltCard } from './halt-card';
 import { PerimetersApi, perimetersFailure, regenerationError } from './perimeters-api';
@@ -109,6 +113,9 @@ export function orderSteps(steps: StepProgress[]): StepView[] {
     ExecutionChat,
     SectionSettingResults,
     HaltCard,
+    CoherenceChecks,
+    FilterReportTable,
+    CategorizationSteps,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './execution-detail.html',
@@ -163,7 +170,19 @@ export class ExecutionDetail {
   protected readonly fused = computed(() => fusedRun(this.exec()));
   /** Stopped at the enrichment: its enriched rows are read here, a decision is awaited. */
   protected readonly halted = computed(() => this.exec()?.status === 'halted');
-  protected readonly stepGroups = computed(() => (this.fused() ? groupSteps(this.exec()?.steps ?? []) : []));
+  /** Phases of a fused run as they are read: loading, enrichment, categorization. */
+  protected readonly stepGroups = computed(() => (this.fused() ? phaseGroups(this.exec()?.steps ?? []) : []));
+  /** Why a fused run stopped after its enrichment, and the categorization steps that may be chosen there. */
+  protected readonly gate = computed(() => (this.fused() ? fusedGate(this.exec()) : null));
+  /** Coherence checks of the enrichment that found entries, while the run waits at its gate. */
+  protected readonly checks = computed(() => (this.gate() ? coherenceChecks(this.exec()) : []));
+  /** Causes of the checks to review: those of the blocking checks are under the rules that judged them KO. */
+  protected readonly checkOrigins = computed(() => reviewOrigins(this.exec(), this.checks()));
+  /** Entries removed filter by filter, from the dropped file to what is categorized. */
+  protected readonly filters = computed(() => (this.fused() ? filterReport(this.exec()) : null));
+  /** Categorization steps chosen when the run was resumed, with what became of the proposals of pass 2. */
+  protected readonly chosen = computed(() => (this.fused() ? chosenSteps(this.exec()) : null));
+  protected readonly pass2 = computed(() => runPass2(this.exec()));
   protected readonly timelineItems = timelineItems;
   /** Counts shown with the rows: the run's own, or the enrichment's while the run is halted. */
   protected readonly counts = computed(() => {

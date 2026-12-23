@@ -79,6 +79,8 @@ const TEAM_CAUSES = new Set(['key_format', 'unexplained']);
 /** Findings: the data is present, there is something to check, not a file to complete. */
 const CHECK_CAUSES = new Set(['business_value', 'validator_empty', 'same_operator']);
 const NOTED_COLUMNS = new Set(['Section_T_NT', 'Department', 'BU3_BU5_ShortName']);
+/** Who acts, as the back says it for each cause (`actor`); runs older than that field fall back on the sets above. */
+const ACTOR_OWNERS: Record<string, AnomalyOrigin['owner']> = { business: 'business', pipeline: 'team', review: 'check' };
 const KEYS = 'EXECUTIONS.ORIGINS';
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -120,7 +122,7 @@ function origin(column: string, raw: Record<string, unknown>, sources: Record<st
     valueCount,
     values,
     more: valueCount - values.length,
-    owner: TEAM_CAUSES.has(code) ? 'team' : CHECK_CAUSES.has(code) ? 'check' : 'business',
+    owner: ACTOR_OWNERS[text(raw['actor']) ?? ''] ?? (TEAM_CAUSES.has(code) ? 'team' : CHECK_CAUSES.has(code) ? 'check' : 'business'),
   };
 }
 
@@ -143,6 +145,30 @@ export function ruleOrigins(exec: Exec, columns: string[] | null | undefined): A
       return (Array.isArray(origins) ? origins : []).flatMap((raw) => origin(column, record(raw) ?? {}, sources) ?? []);
     })
     .sort((a, b) => b.rows - a.rows);
+}
+
+/** A declared coherence check, as far as its causes go (`CoherenceCheck`). */
+interface ReviewedCheck {
+  key: string;
+  columns: string[];
+  status: 'ko' | 'pending';
+  escalated: boolean;
+}
+
+/**
+ * Causes to list under the checks to review, by check key: the checks that block have theirs under the rule that
+ * judged them KO. A check takes the causes of its columns; when a blocking check reads the same columns, the one to
+ * review keeps the findings only (the data is there, to check): a gap in a file explains the blocking one.
+ */
+export function reviewOrigins(exec: Exec, checks: ReviewedCheck[]): Record<string, AnomalyOrigin[]> {
+  const columnsOf = (check: ReviewedCheck) => [...check.columns].sort().join('|');
+  const toReview = (check: ReviewedCheck) => check.status === 'pending' || check.escalated;
+  const blocked = new Set(checks.filter((check) => !toReview(check)).map(columnsOf));
+  const found = checks.filter(toReview).map((check) => {
+    const origins = ruleOrigins(exec, check.columns);
+    return [check.key, blocked.has(columnsOf(check)) ? origins.filter((origin) => origin.owner === 'check') : origins] as const;
+  });
+  return Object.fromEntries(found.filter(([, origins]) => origins.length > 0));
 }
 
 /** How the causes are listed: under their check (as the coherence checks read), or under the file to open. */

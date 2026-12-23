@@ -176,8 +176,59 @@ export const MOCK_ANOMALY_ORIGINS = {
     Management_Application_Description: column(
       origin('value_empty', 'mapping_app_description', 'Management_Application_Description', 'Management_Application', [['APP-REC', 4]]),
     ),
+    // Names of the people: looked up by identifier in the user file. Checks "to review": they block nothing.
+    Operator_Name: column(origin('key_absent', 'mapping_user_department', 'ID_Letter / ID_Number', 'Operator_ID', [['jdurand', 11], ['mleroy', 7]])),
+    Validator_Name: column(origin('key_absent', 'mapping_user_department', 'ID_Letter / ID_Number', 'Validator_ID', [['pmartin', 40], ['sbenali', 17]])),
   },
 };
+
+/**
+ * Coherence checks the OD enrichment declares, as its metrics list them (`coherence_checks`): the blocking ones
+ * first, then those to review. `blocking: false` gives an enrichment where only the checks to review found entries.
+ */
+export const mockCoherenceChecks = (blocking = true) =>
+  (
+    [
+      ['pci_missing', ['PCI_Classification'], 'ko', 92],
+      ['typology_missing', ['Account_Typology'], 'ko', 0],
+      ['department_missing', ['Department'], 'ko', 31],
+      ['bu_missing', ['BU3_BU5_ShortName'], 'ko', 12],
+      ['section_not_t', ['Section_T_NT'], 'ko', 24],
+      ['entry_type_missing', ['Entry_Type'], 'ko', 3],
+      ['pci_exclusion_missing', ['Is_PCI_Excluded'], 'ko', 0],
+      ['typology_not_standard', ['Account_Typology'], 'pending', 12],
+      ['operator_name_missing', ['Operator_Name'], 'pending', 18],
+      ['validator_name_missing', ['Validator_Name'], 'pending', 57],
+      ['four_eyes', ['Operator_ID', 'Validator_ID'], 'pending', 9],
+      ['app_description_missing', ['Management_Application_Description'], 'pending', 4],
+    ] as const
+  ).map(([key, columns, status, n_rows]) => ({ key, columns: [...columns], status, n_rows: status === 'ko' && !blocking ? 0 : n_rows }));
+
+/** Filter report of an enrichment that kept `kept` entries (`filter_report`): each entry counted at its first filter. */
+export const mockFilterReport = (kept: number) => {
+  const removed: [string, number][] = [
+    ['empty_rows', 2],
+    ['section_nt', 3104],
+    ['entry_type_auto', 9210],
+    ['pci_excluded', 412],
+    ['account_typology', 268],
+    ['normative_code', 77],
+  ];
+  const start = kept + removed.reduce((sum, [, n]) => sum + n, 0);
+  let remaining = start;
+  return { start, filters: removed.map(([key, n]) => ({ key, removed: n, remaining: (remaining -= n) })), final: kept };
+};
+
+/**
+ * Gate of a fused run halted after its enrichment (`fusion.gate`): stopped on its KO, or with none for the choice of
+ * the steps alone. In the demo no ML model decides on the server: that step cannot be chosen.
+ */
+export const mockGate = (ko: number) => ({
+  reason: ko > 0 ? 'ko' : 'choice',
+  ko,
+  escalated: [] as string[],
+  available: { rules_pass1: true, rules_pass2: true, q1: true, ml: false, ai: true, preexisting: true },
+});
 
 /** The same origins for a run with `factor` times more anomalies. */
 const scaledOrigins = (factor: number) => ({
@@ -338,28 +389,62 @@ const enrichment = (ok: number, ko: number, pending: number) => ({
   n_rows: ok + ko + pending,
   // The rules of the enrichment version that ran: those at the `ko` status are the coherence checks that stop the run.
   rules: MOCK_OD_RULES.map(({ name, status, enabled }) => ({ name, status, enabled })),
-  // What the OD generation itself reported, kept whole: among it, where its anomalies come from.
-  transform_metrics: { anomaly_origins: MOCK_ANOMALY_ORIGINS },
+  // What the OD generation itself reported, kept whole: where its anomalies come from, its declared checks and
+  // what each of its filters removed.
+  transform_metrics: {
+    anomaly_origins: MOCK_ANOMALY_ORIGINS,
+    coherence_checks: mockCoherenceChecks(ko > 0),
+    filter_report: mockFilterReport(ok + ko + pending),
+  },
   duration_s: 412,
 });
-const fusion = (phase: 'enrichment' | 'categorization', accepted: Record<string, unknown> | null = null) => ({
+/**
+ * What the campaign summary of a run with chosen steps adds, as far as the execution page reads it: the filters of
+ * the categorization from the `rows` entries it read down to the `kept` ones it judged, and what became of the
+ * proposals of pass 2.
+ */
+export const mockChosenCampaign = (rows: number, kept: number) => {
+  const blank = Math.min(20, rows - kept);
+  const notFdi = rows - kept - blank;
+  return {
+    filters: {
+      start: rows,
+      filters: [
+        { key: 'not_fdi', removed: notFdi, remaining: rows - notFdi },
+        { key: 'blank_key', removed: blank, remaining: rows - notFdi - blank },
+      ],
+      final: rows - notFdi - blank,
+    },
+    steps: [{ id: 'rules_pass2', details: { selected: true, proposed: 214, kept: 151, replaced: { ai: 22, q1: 41 } } }],
+  };
+};
+const fusion = (phase: 'enrichment' | 'categorization', more: Record<string, unknown> = {}) => ({
   enrichment_control_id: 'od_data_generation',
   enrichment_version: 'v003',
   phase,
   frozen_sources: {},
-  ...(accepted ? { accepted } : {}),
+  ...more,
 });
 
 export const MOCK_EXECUTIONS: ExecutionSummary[] = [
   exec('manual_entries_categorization', 'v004', '2026-12-09T15:06:00', 'running', { run_id: '01M9EXCAT001', duration_s: null }),
-  // Fused runs (enrichment then categorization in one execution). The first stopped at its enrichment: 162 entries
-  // fail the coherence checks; the page offers to rerun with other sources or to continue anyway.
+  // Fused runs (enrichment then categorization in one execution): each stops after its enrichment, where the
+  // categorization steps are chosen. The first has 162 entries that fail the coherence checks: the page offers to
+  // rerun with other sources or to continue anyway.
   exec('manual_entries_categorization', 'v004', '2026-12-09T14:02:00', 'halted', {
     run_id: '01M9FUSED001',
     duration_s: 412,
     send_status: null,
     sources: MOCK_OD_FILES,
-    transform_metrics: { fusion: fusion('enrichment'), enrichment: enrichment(4820, 162, 0) },
+    transform_metrics: { fusion: fusion('enrichment', { gate: mockGate(162) }), enrichment: enrichment(4820, 162, 0) },
+  }),
+  // This one has no coherence KO, only checks to review: it waits for the choice of the steps alone.
+  exec('manual_entries_categorization', 'v004', '2026-12-09T13:20:00', 'halted', {
+    run_id: '01M9FUSED003',
+    duration_s: 398,
+    send_status: null,
+    sources: MOCK_OD_FILES,
+    transform_metrics: { fusion: fusion('enrichment', { gate: mockGate(0) }), enrichment: enrichment(4854, 0, 128) },
   }),
   // The second was resumed despite 38 coherence KO, and went to the end of its categorization.
   exec('manual_entries_categorization', 'v004', '2026-12-09T12:10:00', 'succeeded', {
@@ -369,8 +454,17 @@ export const MOCK_EXECUTIONS: ExecutionSummary[] = [
     n_pending: 31,
     duration_s: 1108,
     transform_metrics: {
-      fusion: fusion('categorization', { by: 'u-0002', by_name: 'Léa Bernard', at: '2026-12-09T12:19:00', ko: 38 }),
+      fusion: fusion('categorization', {
+        accepted: { by: 'u-0002', by_name: 'Léa Bernard', at: '2026-12-09T12:19:00', ko: 38 },
+        steps: {
+          selection: { rules_pass1: true, rules_pass2: true, q1: true, ml: false, ai: true, preexisting: false },
+          by: 'u-0002',
+          by_name: 'Léa Bernard',
+          at: '2026-12-09T12:19:00',
+        },
+      }),
       enrichment: enrichment(5010, 38, 0),
+      campaign_summary: mockChosenCampaign(5048, 1493 + 204 + 31),
     },
   }),
   exec('manual_entries_categorization', 'v004', '2026-12-09T11:21:00', 'succeeded', { n_ok: 1658, n_ko: 43664, n_pending: 73, duration_s: 1343 }),

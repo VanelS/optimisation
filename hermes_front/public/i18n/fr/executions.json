@@ -251,6 +251,7 @@
       "ROWS_SUB": "{{count}} écritures enrichies, en lecture seule : les lignes se jugent après la catégorisation.",
       "ENRICHMENT_FILES": "Fichiers de l’enrichissement",
       "STEP": {
+        "LOADING": "Chargement",
         "ENRICHMENT": "Enrichissement",
         "ENRICHMENT__DATA_INGESTION": "Lecture des sources",
         "ENRICHMENT__DATA_TRANSFORMATION": "Enrichissement des écritures",
@@ -261,7 +262,45 @@
         "CATEGORIZATION__DATA_TRANSFORMATION": "Règles, Q-1, ML, IA",
         "CATEGORIZATION__PROCESS_CONTROL": "Contrôle",
         "CATEGORIZATION__ACTION": "Restitution"
-      }
+      },
+      "GATE_TITLE": "Enrichissement terminé : choisissez les étapes de catégorisation",
+      "GATE_TEXT": "{{rows}} écritures enrichies, sans KO de cohérence. La catégorisation démarre quand vous la lancez, avec les étapes cochées.",
+      "HALT_TEXT_ESCALATED": "Aucune des {{rows}} écritures enrichies n’est en KO, mais un contrôle « à vérifier » bloque cette exécution : une règle de catégorisation lit sa colonne. La catégorisation n’a pas démarré.",
+      "CONFIRM_TEXT_ESCALATED": "La catégorisation partira alors qu’un contrôle « à vérifier » porte sur une colonne que ses règles lisent. La décision est enregistrée à votre nom et ne se prend qu’une fois.",
+      "STEPS_LEGEND": "Étapes de catégorisation à jouer",
+      "STEPS_HELP": "Les étapes se jouent dans cet ordre, et chacune ne reçoit que les écritures que les précédentes n’ont pas résolues. Le choix est enregistré à votre nom.",
+      "START": "Lancer la catégorisation",
+      "STEP_CHOICE": {
+        "RULES_PASS1": "Règles, passe 1",
+        "RULES_PASS2": "Règles, passe 2",
+        "Q1": "Historique Q-1",
+        "ML": "Modèle ML",
+        "AI": "Arbitrage IA",
+        "PREEXISTING": "Valeurs préexistantes"
+      },
+      "STEP_HINT": {
+        "RULES_PASS1": "Toujours jouée. Une écriture qui y trouve sa macro et sa sous-macro ne passe plus aux étapes suivantes.",
+        "RULES_PASS2": "Règles moins fiables : leurs propositions peuvent être remplacées par les étapes cochées après elle.",
+        "Q1": "Reprend la catégorie de la même écriture au trimestre précédent.",
+        "ML": "Le modèle propose une catégorie pour les écritures qui restent.",
+        "AI": "L’IA arbitre les écritures que les étapes précédentes n’ont pas résolues.",
+        "PREEXISTING": "En dernier recours, garde la catégorie déjà présente dans le fichier. Décochée, ces écritures restent sans catégorie."
+      },
+      "STEP_UNAVAILABLE": {
+        "RULES_PASS1": "Indisponible pour cette exécution.",
+        "RULES_PASS2": "Indisponible pour cette exécution.",
+        "Q1": "Indisponible : l’historique Q-1 n’a pas été déposé au lancement.",
+        "ML": "Indisponible : aucun modèle ne décide sur ce serveur.",
+        "AI": "Indisponible : l’IA est coupée pour cette exécution.",
+        "PREEXISTING": "Indisponible pour cette exécution."
+      },
+      "CHOSEN_TITLE": "Étapes de catégorisation choisies",
+      "CHOSEN_BY": "Choisies par {{name}} le {{date}}.",
+      "CHOSEN_AT": "Choisies le {{date}}.",
+      "PLAYED": "(jouée)",
+      "NOT_PLAYED": "(non jouée)",
+      "PASS2_OUTCOME": "Passe 2 : {{proposed}} propositions, {{kept}} gardées",
+      "PASS2_REPLACED": "{{count}} remplacées par « {{step}} »"
     },
     "NODES": {
       "ARIA": "Avancement du pipeline",
@@ -456,7 +495,92 @@
         "EXECUTION_CAPTURE_UNAVAILABLE": "Les entrées archivées de cette exécution sont indisponibles : elle ne peut pas être rejouée."
       }
     },
-    "RERUN_LABEL": "Relancer l’exécution {{id}}"
+    "RERUN_LABEL": "Relancer l’exécution {{id}}",
+    "CHECKS": {
+      "TITLE": "Contrôles de cohérence",
+      "HELP": "Un KO bloquant porte sur une donnée qui peut changer le périmètre ou la catégorie : corrigez la source puis relancez, ou continuez en l’assumant. Un contrôle « à vérifier » ne bloque rien. Les écarts qui viennent de notre traitement sont signalés « Équipe Hermès ».",
+      "CHECK": "Contrôle",
+      "STATUS": "Statut",
+      "ROWS": "Écritures",
+      "ACTION": "Que faire",
+      "BLOCKING": "KO bloquant",
+      "TO_REVIEW": "À vérifier",
+      "ESCALATED": "Bloquant pour cette exécution : une règle de catégorisation lit cette colonne.",
+      "ACTION_BLOCKING": "Cette donnée peut changer le périmètre ou la catégorie de l’écriture. Corrigez la source puis relancez.",
+      "ACTION_TO_REVIEW": "Cette donnée n’entre pas dans la catégorisation : à vérifier, sans urgence.",
+      "ITEM": {
+        "PCI_MISSING": {
+          "LABEL": "Classification PCI manquante",
+          "ACTION": "Sans classification, l’écriture peut changer de catégorie. Complétez le compte dans accounts, ou sa règle dans mapping_pci_exception, puis relancez."
+        },
+        "TYPOLOGY_MISSING": {
+          "LABEL": "Typologie de compte manquante",
+          "ACTION": "La typologie décide si le compte reste dans le périmètre. Ajoutez le compte et son type dans accounts, puis relancez."
+        },
+        "DEPARTMENT_MISSING": {
+          "LABEL": "Département manquant",
+          "ACTION": "Le département peut changer la catégorie de l’écriture. Ajoutez l’opérateur et son département dans mapping_user_department, puis relancez."
+        },
+        "BU_MISSING": {
+          "LABEL": "BU3_BU5 manquante",
+          "ACTION": "La BU peut changer la catégorie de l’écriture. Complétez la BU de la section dans perimeters, ou son libellé court dans mapping_bu_agr, puis relancez."
+        },
+        "SECTION_NOT_T": {
+          "LABEL": "Section sans statut T",
+          "ACTION": "Sans statut, on ne sait pas si l’écriture est dans le périmètre. Renseignez le service de la section dans perimeters, puis relancez."
+        },
+        "ENTRY_TYPE_MISSING": {
+          "LABEL": "Type d’écriture manquant",
+          "ACTION": "Le type sépare les écritures manuelles des automatiques, donc le périmètre. Ajoutez l’application comptable dans mapping_app_passage, puis relancez."
+        },
+        "PCI_EXCLUSION_MISSING": {
+          "LABEL": "Exclusion PCI non renseignée",
+          "ACTION": "On ne sait pas si le compte est exclu du périmètre. Complétez le compte dans accounts ou dans mapping_pci_exception, puis relancez."
+        },
+        "TYPOLOGY_NOT_STANDARD": {
+          "LABEL": "Typologie connue, autre que STANDARD",
+          "ACTION": "Rien ne manque : ce sont des comptes de résultat que le périmètre garde, les comptes de bilan et de hors bilan non standard étant retirés par le filtre de typologie. Vérifiez seulement que le type porté par accounts est le bon."
+        },
+        "OPERATOR_NAME_MISSING": {
+          "LABEL": "Nom de l’opérateur manquant",
+          "ACTION": "Le nom n’entre pas dans la catégorisation. Ajoutez l’identifiant et le nom dans mapping_user_department pour qu’il apparaisse dans les résultats."
+        },
+        "VALIDATOR_NAME_MISSING": {
+          "LABEL": "Nom du validateur manquant",
+          "ACTION": "Le nom n’entre pas dans la catégorisation. Ajoutez l’identifiant et le nom dans mapping_user_department pour qu’il apparaisse dans les résultats."
+        },
+        "FOUR_EYES": {
+          "LABEL": "Quatre yeux : validateur absent ou identique à l’opérateur",
+          "ACTION": "C’est un constat lu dans l’export des écritures : aucun fichier de référence à corriger. Vérifiez ces écritures avec leurs responsables."
+        },
+        "APP_DESCRIPTION_MISSING": {
+          "LABEL": "Libellé de l’application de gestion manquant",
+          "ACTION": "Le libellé n’entre pas dans la catégorisation. Ajoutez l’application dans mapping_app_description."
+        }
+      }
+    },
+    "FILTERS": {
+      "TITLE": "Rapport des filtres",
+      "HELP": "Les filtres s’appliquent dans cet ordre. Une écriture retirée est comptée une seule fois, au premier filtre qui l’écarte.",
+      "SUB": "De {{start}} écritures déposées à {{final}} écritures restantes.",
+      "FILTER": "Filtre",
+      "REMOVED": "Écritures retirées",
+      "REMAINING": "Écritures restantes",
+      "START": "Écritures du fichier déposé",
+      "FINAL": "Total",
+      "KEY": {
+        "EMPTY_ROWS": "Lignes vides",
+        "ENTITY": "Entités hors de la sélection",
+        "SECTION_NT": "Sections NT",
+        "ENTRY_TYPE_AUTO": "Écritures automatiques",
+        "PCI_EXCLUDED": "Comptes PCI exclus",
+        "ACCOUNT_TYPOLOGY": "Typologie de compte hors périmètre",
+        "NORMATIVE_CODE": "Codes normatifs INT et LOC",
+        "NOT_FDI": "Lignes hors FDI",
+        "BLANK_KEY": "Lignes FDI sans clé",
+        "PHASE_GAP": "Écart entre l’enrichissement et la catégorisation, à signaler à l’équipe Hermès"
+      }
+    }
   },
   "DISPOSITION": {
     "EYEBROW": "Jugement",

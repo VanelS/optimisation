@@ -15,6 +15,7 @@ import { AuditDataPreviewComponent } from './components/audit-data-preview.compo
 import { AuditFunnelComponent } from './components/audit-funnel.component';
 import { AuditRuleActivityComponent } from './components/audit-rule-activity.component';
 import { AuditRulesPanelComponent } from './components/audit-rules-panel.component';
+import { AuditStepChoiceComponent } from './components/audit-step-choice.component';
 import { AuditTimelineComponent } from './components/audit-timeline.component';
 import { AuditVolumetryComponent } from './components/audit-volumetry.component';
 import { ExecutionManifestComponent } from './components/execution-manifest.component';
@@ -40,6 +41,7 @@ import { AuditApiService } from './services/audit-api.service';
     AuditAiDetailComponent,
     AuditRuleActivityComponent,
     AuditDataPreviewComponent,
+    AuditStepChoiceComponent,
   ],
   templateUrl: './execution-audit.component.html',
   styleUrl: './execution-audit.component.scss',

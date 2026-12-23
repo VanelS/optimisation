@@ -1,5 +1,16 @@
 import { ControlSummary, Disposition, EvidenceFile, ExecutionSummary, Json } from '../models';
-import { MOCK_ANOMALY_ORIGINS, MOCK_CONTROLS, MOCK_EXECUTIONS, MOCK_OD_RULES, MOCK_PEOPLE, MOCK_TODAY, MOCK_USER } from './fixtures';
+import {
+  MOCK_ANOMALY_ORIGINS,
+  MOCK_CONTROLS,
+  MOCK_EXECUTIONS,
+  MOCK_OD_RULES,
+  MOCK_PEOPLE,
+  MOCK_TODAY,
+  MOCK_USER,
+  mockCoherenceChecks,
+  mockFilterReport,
+  mockGate,
+} from './fixtures';
 import { finalCounts, simulate } from './mock-executions';
 import { MockContext, MockRoute, fail, reply } from './mock-types';
 
@@ -703,17 +714,24 @@ function launch(id: string, body: Json) {
     ended_at: null,
     error: null,
     audit_available: false,
-    // A fused launch of the demo stops at its enrichment (coherence KO): the page then offers to continue or rerun.
+    // A fused launch stops after its enrichment: the page then asks for the categorization steps and, because the
+    // enrichment of the demo finds coherence KO, offers to continue anyway or to rerun.
     ...(fused
       ? {
           transform_metrics: {
-            fusion: { enrichment_control_id: ENRICHMENT, enrichment_version: findControl(ENRICHMENT)?.champion ?? 'v001', phase: 'enrichment', frozen_sources: {} },
+            fusion: {
+              enrichment_control_id: ENRICHMENT,
+              enrichment_version: findControl(ENRICHMENT)?.champion ?? 'v001',
+              phase: 'enrichment',
+              frozen_sources: {},
+              gate: mockGate(162),
+            },
             enrichment: {
               control_id: ENRICHMENT,
               status_counts: { ok: 4820, ko: 162, pending: 0 },
               n_rows: 4982,
               rules: MOCK_OD_RULES.map(({ name, status, enabled }) => ({ name, status, enabled })),
-              transform_metrics: { anomaly_origins: MOCK_ANOMALY_ORIGINS },
+              transform_metrics: { anomaly_origins: MOCK_ANOMALY_ORIGINS, coherence_checks: mockCoherenceChecks(), filter_report: mockFilterReport(4982) },
               duration_s: 12,
             },
             halts: true,

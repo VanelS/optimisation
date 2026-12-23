@@ -70,6 +70,9 @@
       <app-audit-volumetry [stats]="v" />
     }
 
+    <!-- Fused run: the steps chosen at its gate and what each filter removed, before the funnel they explain. -->
+    <app-audit-step-choice [metrics]="a.transform_metrics" />
+
     @if (campaign(); as c) {
       <app-audit-funnel [summary]="c" />
       <div class="two-cols">

@@ -1,5 +1,5 @@
 import { ExecutionDetail, StepProgress } from '../../../core/models';
-import { blockingRules, fusedRun, groupSteps, haltRules, timelineItems } from './fused-run';
+import { blockingRules, fusedRun, groupSteps, haltRules, phaseGroups, timelineItems } from './fused-run';
 
 const run = (status: string, transform_metrics: Record<string, unknown> | null): ExecutionDetail =>
   ({ run_id: 'R1', control_id: 'manual_entries_categorization', status, transform_metrics }) as unknown as ExecutionDetail;
@@ -167,5 +167,51 @@ describe('labels and timeline of a fused run', () => {
       { key: 'enrichment/process_control', state: 'failed', labelKey: 'EXECUTIONS.FUSED.STEP.ENRICHMENT__PROCESS_CONTROL', label: 'enrichment/process_control' },
     ]);
     expect(timelineItems(groups[1]).map((item) => item.state)).toEqual(['current']);
+  });
+});
+
+describe('phaseGroups', () => {
+  const steps = [
+    step('enrichment', 'done', 0),
+    step('enrichment/data_ingestion', 'done', 1),
+    step('enrichment/data_ingestion/read', 'done', 2),
+    step('enrichment/data_transformation', 'done', 3),
+    step('enrichment/process_control', 'done', 4),
+    step('categorization', 'pending', 5),
+    step('categorization/data_ingestion', 'pending', 6),
+  ];
+
+  it('shows loading, enrichment and categorization as three phases', () => {
+    const groups = phaseGroups(steps);
+
+    expect(groups.map((g) => [g.key, g.labelKey, g.status])).toEqual([
+      ['loading', 'EXECUTIONS.FUSED.STEP.LOADING', 'done'],
+      ['enrichment', 'EXECUTIONS.FUSED.STEP.ENRICHMENT', 'done'],
+      ['categorization', 'EXECUTIONS.FUSED.STEP.CATEGORIZATION', 'pending'],
+    ]);
+    expect(groups[0].children.map((s) => s.step_key)).toEqual(['enrichment/data_ingestion', 'enrichment/data_ingestion/read']);
+    expect(groups[1].children.map((s) => s.step_key)).toEqual(['enrichment/data_transformation', 'enrichment/process_control']);
+    // The reading of the synthesis stays a step of the categorization: only the dropped files are "loading".
+    expect(groups[2].children.map((s) => s.step_key)).toEqual(['categorization/data_ingestion']);
+  });
+
+  it('gives the loading phase the status of the reading step while the enrichment goes on', () => {
+    const running = phaseGroups([
+      step('enrichment', 'running', 0),
+      step('enrichment/data_ingestion', 'done', 1),
+      step('enrichment/data_transformation', 'running', 3),
+    ]);
+
+    expect(running.map((g) => [g.key, g.status])).toEqual([
+      ['loading', 'done'],
+      ['enrichment', 'running'],
+    ]);
+  });
+
+  it('leaves a run that is not fused, or an enrichment without its reading step, as it is', () => {
+    const plain = [step('data_ingestion', 'done', 0), step('data_transformation', 'running', 1)];
+    expect(phaseGroups(plain)).toEqual(groupSteps(plain));
+    const bare = [step('enrichment', 'running', 0), step('enrichment/process_control', 'running', 4)];
+    expect(phaseGroups(bare)).toEqual(groupSteps(bare));
   });
 });
