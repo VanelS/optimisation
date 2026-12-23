@@ -11,7 +11,9 @@ import pandas as pd
 import pytest
 from od_origins_support import ENTRIES, frame, origins, sources
 
+from app.config_control import COL_CONTROL_RULE, COL_CONTROL_STATUS
 from app.main_pipeline_control.models.control_params import Rule
+from app.main_pipeline_control.step3_process_control.rules import apply_control
 from app.main_pipeline_control.step2_data_transformation.transform import (
     od_anomaly_origins,
     od_coherence_checks,
@@ -185,9 +187,103 @@ def test_a_check_whose_column_is_absent_is_skipped():
 def test_the_recommended_rules_are_valid_rules_of_a_control_with_blocking_ones_first():
     rules = od_coherence_checks.recommended_rules()
 
-    assert [Rule(**rule).name for rule in rules] == [check.key for check in od_coherence_checks.CHECKS]
+    names = [Rule(**rule).name for rule in rules]
+    assert len(set(names)) == len(names)
+    # Les règles d'un contrôle se suivent et portent sa clé ; les contrôles gardent leur ordre.
+    keys = [check.key for check in od_coherence_checks.CHECKS]
+    owners = [next(key for key in sorted(keys, key=len, reverse=True) if name.startswith(key)) for name in names]
+    assert list(dict.fromkeys(owners)) == keys
     statuses = [rule["status"] for rule in rules]
     assert statuses == sorted(statuses, key=lambda status: status != "ko"), "le premier statut qui matche gagne : les KO d'abord"
+
+
+#: Une écriture saine, puis ce qu'il faut y changer pour qu'un seul contrôle la retienne.
+_HEALTHY = {
+    "PCI_Classification": "PnL",
+    "Account_Typology": "STANDARD",
+    "Department": "FDI",
+    "BU3_BU5_ShortName": "BU3",
+    "Section_T_NT": "T",
+    "Entry_Type": "Manu.",
+    "Is_PCI_Excluded": "False",
+    "Operator_Name": "Jo Pe",
+    "Validator_Name": "Va Li",
+    "Operator_ID": "jope",
+    "Validator_ID": "vali",
+    "Management_Application_Description": "Appli",
+}
+_ONE_GAP = {
+    "pci_missing": {"PCI_Classification": "Missing"},
+    "typology_missing": {"Account_Typology": "Missing"},
+    "department_missing": {"Department": "Missing"},
+    "bu_missing": {"BU3_BU5_ShortName": "Missing"},
+    "section_not_t": {"Section_T_NT": "Missing"},
+    "entry_type_missing": {"Entry_Type": "Missing"},
+    "pci_exclusion_missing": {"Is_PCI_Excluded": "Missing"},
+    "typology_not_standard": {"Account_Typology": "TECHNIQUE"},
+    "operator_name_missing": {"Operator_Name": "Missing"},
+    "validator_name_missing": {"Validator_Name": "Missing"},
+    "four_eyes": {"Validator_ID": "jope"},
+    "app_description_missing": {"Management_Application_Description": "Missing"},
+}
+
+
+def _judged(rows: pd.DataFrame) -> pd.DataFrame:
+    """Les écritures jugées par le vrai juge, avec les règles recommandées pour la définition du contrôle."""
+    return apply_control(rows, identity_columns=["Key"], rules=od_coherence_checks.recommended_rules())
+
+
+def test_every_check_has_a_case_that_fires_it_alone():
+    assert set(_ONE_GAP) == {check.key for check in od_coherence_checks.CHECKS}
+
+
+@pytest.mark.parametrize("check", od_coherence_checks.CHECKS, ids=lambda check: check.key)
+def test_the_judge_gives_each_check_its_status_with_the_recommended_rules(check):
+    """Critère du ticket : un KO sur chaque contrôle bloquant, jamais de KO pour un contrôle « à vérifier » seul."""
+    rows = pd.DataFrame([{"Key": "sain", **_HEALTHY}, {"Key": "ecart", **_HEALTHY, **_ONE_GAP[check.key]}])
+
+    judged = _judged(rows)
+
+    assert list(judged[COL_CONTROL_STATUS]) == ["ok", check.status]
+    assert judged[COL_CONTROL_RULE].iloc[1].startswith(check.key)
+    # Le décompte annoncé par l'enrichissement est celui que le juge trouve.
+    counted = {row["key"]: row["n_rows"] for row in od_coherence_checks.summary(rows)}
+    assert counted == {other.key: int(other.key == check.key) for other in od_coherence_checks.CHECKS}
+
+
+@pytest.mark.parametrize(
+    ("column", "values"),
+    [
+        ("Account_Typology", ["STANDARD", "standard", " Standard ", "TECHNIQUE", "Missing", "", None]),
+        ("Validator_ID", ["vali", "", None, "jope", " JOPE "]),
+        ("Section_T_NT", ["T", "NT", "Missing", "", " T "]),
+        ("PCI_Classification", ["PnL", "Missing", " Missing ", "", None]),
+    ],
+)
+def test_the_checks_and_the_recommended_rules_agree_on_untidy_values(column, values):
+    """Casse, espaces, vide : le décompte annoncé et le statut jugé ne doivent pas diverger sur une même écriture."""
+    rows = pd.DataFrame([{"Key": f"k{i}", **_HEALTHY, column: value} for i, value in enumerate(values)])
+    judged = _judged(rows)
+
+    for check in od_coherence_checks.CHECKS:
+        if column not in check.columns:
+            continue
+        announced = list(od_coherence_checks.mask(check, rows))
+        found = [str(rule).startswith(check.key) for rule in judged[COL_CONTROL_RULE]]
+        assert announced == found, (check.key, values)
+
+
+def test_four_eyes_leaves_out_the_entries_without_a_human_operator_for_the_judge_too():
+    """Le juge, avec les règles recommandées, ne retient pas un traitement automatique sans validateur."""
+    cases = [("jope", "vali"), ("jope", ""), ("jope", None), ("jope", "jope"), ("batch", ""), ("", ""), (None, None), (" ", "")]
+    rows = pd.DataFrame(
+        [{"Key": f"k{i}", **_HEALTHY, "Operator_ID": operator, "Validator_ID": validator} for i, (operator, validator) in enumerate(cases)]
+    )
+
+    judged = _judged(rows)
+
+    assert list(judged[COL_CONTROL_STATUS]) == ["ok", "pending", "pending", "pending", "ok", "ok", "ok", "ok"]
+    assert list(judged[COL_CONTROL_RULE])[1:4] == ["four_eyes_empty_validator", "four_eyes_no_validator", "four_eyes_same_person"]
 
 
 def test_build_reports_its_coherence_checks():

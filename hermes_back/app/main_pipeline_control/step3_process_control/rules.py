@@ -140,6 +140,13 @@ def _rule_mask(df: pd.DataFrame, rule: Rule, *, condition_masks: list[pd.Series]
     for m in masks[1:]:
         combined = combined & m
     return combined if rule.mode == "all_of" else ~combined
+def rule_predicate(df: pd.DataFrame, rule: Rule) -> pd.Series:
+    """Écritures qu'une règle retient, prise seule : sans l'ordre des règles ni le « première qui matche gagne ».
+
+    Pour qui annonce ce qu'une règle va trouver (les contrôles de cohérence de l'enrichissement) : même évaluation
+    que le juge, donc pas d'écart entre le décompte annoncé et le statut jugé.
+    """
+    return _rule_mask(df, rule)
 def _row_detail(df: pd.DataFrame, rule: Rule, index: pd.Index) -> pd.Series:
     """Construit `control_detail` pour les lignes retenues par une règle.
 

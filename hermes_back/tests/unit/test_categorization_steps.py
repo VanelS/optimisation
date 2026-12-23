@@ -61,14 +61,56 @@ def _history() -> pd.DataFrame:
     )
 
 
-def _run(steps) -> tuple[pd.DataFrame, dict]:
+def _run(steps, **options) -> tuple[pd.DataFrame, dict]:
     return M.apply_rules(
         {"synthese_od": _frame(), "synthese_od_q1": _history()},
         categorization_rules=RULES,
-        enable_ai_fallback=False,
-        enable_ai_submacro_completion=False,
+        **{"enable_ai_fallback": False, "enable_ai_submacro_completion": False, **options},
         steps=steps,
     )
+
+
+class _Model:
+    """Modèle figé en mode « decide » : il donne la même paire, au-dessus du seuil, à toute écriture qu'on lui montre."""
+
+    mode = "decide"
+    pin = {"mode": "decide", "model_id": "modele-de-test"}
+    _threshold = 0.5
+
+    def __init__(self) -> None:
+        self.shown: list[int] = []
+        self.imposed: dict[int, str] = {}
+
+    def contextualize_batch(self, rows, row_ids, imposed_macros, **_kwargs):
+        self.shown.extend(row_ids)
+        self.imposed.update(imposed_macros)
+        return {
+            "traces": {idx: {"decision": "accepted"} for idx in row_ids},
+            "contexts": {},
+            "decisions": {idx: {"macro": "MM", "submacro": "MS", "score": 0.9} for idx in row_ids},
+        }
+
+    def monitoring_summary(self) -> dict:
+        return {"status": "ready", "mode": "decide"}
+
+
+@pytest.fixture
+def arbitration(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    """Remplace le service d'arbitrage par une IA qui répond la même paire à tout ; rend les écritures reçues."""
+    from app.services.ai import categorization_arbitration_service as service
+
+    received: list[dict] = []
+
+    class _Arbitration:
+        def __init__(self, **_kwargs) -> None:
+            self.ml_assist = False
+
+        def arbitrate_all(self, entries, **_kwargs):
+            received.extend(entries)
+            return [service.ArbitrationResult(entry["row_id"], "AM", "AS", 0.9, "réponse de test") for entry in entries]
+
+    monkeypatch.setattr(service, "CategorizationArbitrationService", _Arbitration)
+    return received
 
 
 def _pairs(out: pd.DataFrame) -> list[tuple[str, str]]:
@@ -161,6 +203,73 @@ def test_q1_replaces_pass_two_and_the_replacement_is_shown():
     assert pass2["details"]["proposed"] == 2
     assert pass2["details"]["kept"] == 1
     assert pass2["details"]["replaced"] == {"Q1": 1}
+
+
+def _pass2(metrics: dict) -> dict:
+    return next(step for step in metrics["campaign_summary"]["steps"] if step["id"] == "rules_pass2")["details"]
+
+
+def test_ml_replaces_pass_two_never_pass_one_and_does_not_see_its_macro():
+    model = _Model()
+
+    out, metrics = _run({"rules_pass2": True, "ml": True}, ml_context=model)
+
+    # La ligne de la passe 1 n'est pas montrée au modèle ; celles de la passe 2 le sont, sans macro imposée.
+    assert 0 not in model.shown and {1, 2} <= set(model.shown)
+    assert model.imposed == {}
+    assert _pairs(out)[:3] == [("M1", "S1"), ("MM", "MS"), ("MM", "MS")]
+    assert list(out["pass2_macro"])[:3] == ["Missing", "P2", "P2c"]
+    assert list(out["pass2_replaced_by"])[:3] == ["", "ML", "ML"]
+    assert list(out["macro_resolved_by"])[:3] == ["RULES_1", "ML", "ML"]
+    assert (_pass2(metrics)["proposed"], _pass2(metrics)["kept"], _pass2(metrics)["replaced"]) == (2, 0, {"ML": 2})
+
+
+def test_ai_replaces_pass_two_never_pass_one_and_does_not_see_its_macro(arbitration: list[dict]):
+    out, metrics = _run({"rules_pass2": True, "ai": True}, enable_ai_fallback=True)
+
+    seen = {entry["row_id"]: entry["macro_candidate"] for entry in arbitration}
+    # La ligne de la passe 1 n'est pas envoyée à l'IA ; celles de la passe 2 partent avec une macro vide.
+    assert 0 not in seen
+    assert (seen[1], seen[2]) == ("Missing", "Missing")
+    assert _pairs(out)[:3] == [("M1", "S1"), ("AM", "AS"), ("AM", "AS")]
+    assert list(out["pass2_macro"])[:3] == ["Missing", "P2", "P2c"]
+    assert list(out["pass2_replaced_by"])[:3] == ["", "AI", "AI"]
+    assert (_pass2(metrics)["proposed"], _pass2(metrics)["kept"], _pass2(metrics)["replaced"]) == (2, 0, {"AI": 2})
+
+
+def test_an_unchecked_ai_is_not_called_even_when_the_run_allows_it(arbitration: list[dict]):
+    out, _ = _run({"rules_pass2": True}, enable_ai_fallback=True)
+
+    assert arbitration == []
+    assert _pairs(out)[1] == ("P2", "Missing")
+
+
+def test_an_unchecked_ml_is_not_shown_any_entry():
+    model = _Model()
+
+    out, _ = _run({"rules_pass2": True}, ml_context=model)
+
+    assert model.shown == []
+    assert _pairs(out)[1] == ("P2", "Missing")
+
+
+def test_with_every_step_checked_pass_one_keeps_its_row_and_each_step_takes_what_the_previous_left(arbitration: list[dict]):
+    model = _Model()
+    everything = {"rules_pass1": True, "rules_pass2": True, "q1": True, "ml": True, "ai": True, "preexisting": True}
+
+    out, metrics = _run(everything, ml_context=model, enable_ai_fallback=True)
+
+    # Passe 1 : sa ligne, que l'historique Q-1 connaît pourtant, ne va à aucune étape suivante.
+    assert _pairs(out)[0] == ("M1", "S1")
+    assert out["macro_resolved_by"].iloc[0] == "RULES_1"
+    assert 0 not in model.shown and 0 not in {entry["row_id"] for entry in arbitration}
+    # Q-1 prend la ligne qu'il connaît ; le ML ne la reçoit plus et prend les suivantes ; l'IA n'a plus rien à arbitrer.
+    assert _pairs(out)[1] == ("QM", "QS")
+    assert 1 not in model.shown
+    assert _pairs(out)[2] == ("MM", "MS")
+    assert arbitration == []
+    assert _pass2(metrics)["replaced"] == {"ML": 1, "Q1": 1}
+    assert [check for check in metrics["campaign_summary"]["checks"] if not check["ok"]] == []
 
 
 def test_the_summary_stays_consistent_with_a_selection():
