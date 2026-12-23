@@ -284,103 +284,106 @@
       </dl>
     </div>
 
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2>{{ 'EXECUTIONS.DETAIL.PIPELINE' | translate }}</h2>
-          @if (!e.is_terminal && e.eta_s) {
-            <p class="sub">{{ 'EXECUTIONS.DETAIL.ETA' | translate: { time: (e.eta_s | hDuration) } }}</p>
+    <!-- A fused run waiting at its gate shows its phases and their durations in the verdict above: said once. -->
+    @if (!(halted() && fused())) {
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>{{ 'EXECUTIONS.DETAIL.PIPELINE' | translate }}</h2>
+            @if (!e.is_terminal && e.eta_s) {
+              <p class="sub">{{ 'EXECUTIONS.DETAIL.ETA' | translate: { time: (e.eta_s | hDuration) } }}</p>
+            }
+          </div>
+          @if (!e.is_terminal) {
+            <app-spinner [size]="16" label="EXECUTIONS.DETAIL.LIVE" />
           }
         </div>
-        @if (!e.is_terminal) {
-          <app-spinner [size]="16" label="EXECUTIONS.DETAIL.LIVE" />
-        }
-      </div>
-      @if (fused()) {
-        <!-- Fused run: one line per phase; the detailed steps only for the phase that is running or has failed. -->
-        @if (!stepGroups().length) {
-          <p class="muted small">{{ 'EXECUTIONS.WAITING' | translate }}…</p>
-        }
-        <div class="phases">
-          @for (g of stepGroups(); track g.key) {
-            <div class="phase">
-              <div class="phase-head">
-                <h3>{{ g.labelKey ? (g.labelKey | translate) : g.label }}</h3>
-                <hermes-status-badge [status]="g.status" />
-                @if (g.durationS !== null) {
-                  <span class="phase-time small muted mono" [attr.title]="'EXECUTIONS.FUSED.PHASE_DURATION' | translate">{{ g.durationS | hDuration }}</span>
+        @if (fused()) {
+          <!-- Fused run: one line per phase; the detailed steps only for the phase that is running or has failed. -->
+          @if (!stepGroups().length) {
+            <p class="muted small">{{ 'EXECUTIONS.WAITING' | translate }}…</p>
+          }
+          <div class="phases">
+            @for (g of stepGroups(); track g.key) {
+              <div class="phase">
+                <div class="phase-head">
+                  <h3>{{ g.labelKey ? (g.labelKey | translate) : g.label }}</h3>
+                  <hermes-status-badge [status]="g.status" />
+                  @if (g.durationS !== null) {
+                    <span class="phase-time small muted mono" [attr.title]="'EXECUTIONS.FUSED.PHASE_DURATION' | translate">{{ g.durationS | hDuration }}</span>
+                  }
+                </div>
+                <hermes-node-timeline [status]="g.status" [items]="timelineItems(g)" />
+                @if ((g.status === 'running' || g.status === 'failed') && g.children.length) {
+                  <ol class="steps">
+                    @for (s of g.children; track s.step_key) {
+                      <ng-container [ngTemplateOutlet]="stepItem" [ngTemplateOutletContext]="{ $implicit: s, child: s.depth > 1 }" />
+                    }
+                  </ol>
                 }
               </div>
-              <hermes-node-timeline [status]="g.status" [items]="timelineItems(g)" />
-              @if ((g.status === 'running' || g.status === 'failed') && g.children.length) {
-                <ol class="steps">
-                  @for (s of g.children; track s.step_key) {
-                    <ng-container [ngTemplateOutlet]="stepItem" [ngTemplateOutletContext]="{ $implicit: s, child: s.depth > 1 }" />
-                  }
-                </ol>
-              }
-            </div>
-          }
-        </div>
-      } @else {
-        <hermes-node-timeline [status]="e.status" [currentNode]="e.current_node" />
-      }
-      @if (chosen(); as c) {
-        <div class="chosen-steps">
-          <h3>{{ 'EXECUTIONS.FUSED.CHOSEN_TITLE' | translate }}</h3>
-          <hermes-categorization-steps [steps]="c.steps" [byName]="c.byName" [at]="c.at" [pass2]="pass2()" />
-        </div>
-      }
-      @if (fused()?.accepted; as a) {
-        <p class="panel-warn small stalled" role="note">
-          <hermes-icon name="alert-triangle" [size]="14" />
-          {{
-            (a.byName ? 'EXECUTIONS.FUSED.ACCEPTED' : 'EXECUTIONS.FUSED.ACCEPTED_ANON')
-              | translate: { ko: (a.ko | hNumber), name: a.byName, date: (a.at | hDateTime) }
-          }}
-        </p>
-      }
-      @if (e.is_stalled) {
-        <p class="panel-warn small stalled" role="status">
-          <hermes-icon name="alert-triangle" [size]="14" />
-          {{ 'EXECUTIONS.DETAIL.STALLED' | translate: { time: (e.last_heartbeat_at | hDateTime) } }}
-        </p>
-      }
-      @if (!fused() && !succeeded() && steps().length) {
-        <ol class="steps">
-          @for (s of steps(); track s.step_key) {
-            <ng-container [ngTemplateOutlet]="stepItem" [ngTemplateOutletContext]="{ $implicit: s, child: s.depth > 0 }" />
-          }
-        </ol>
-      }
-      <!-- One step of the run: label, status, counter and progress. `child`: drawn under the step above it. -->
-      <ng-template #stepItem let-s let-child="child">
-        <li class="step" [class.child]="child">
-          <div class="step-head">
-            <span class="step-label">{{ s.labelKey ? (s.labelKey | translate) : s.label || (s.step_key | formatLabel) }}</span>
-            <hermes-status-badge [status]="s.status" />
-            <span class="spacer"></span>
-            <span class="small muted mono">
-              @if (s.total) {
-                {{ s.done | hNumber }} / {{ s.total | hNumber }}
-              } @else if (s.done) {
-                {{ s.done | hNumber }}
-              }
-              {{ s.unit ?? '' }}
-            </span>
+            }
           </div>
-          @if (s.pct !== null) {
-            <div class="bar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.label || s.step_key">
-              <span [style.width.%]="s.pct"></span>
+        } @else {
+          <hermes-node-timeline [status]="e.status" [currentNode]="e.current_node" />
+        }
+        @if (chosen(); as c) {
+          <div class="chosen-steps">
+            <h3>{{ 'EXECUTIONS.FUSED.CHOSEN_TITLE' | translate }}</h3>
+            <hermes-categorization-steps [steps]="c.steps" [byName]="c.byName" [at]="c.at" [pass2]="pass2()" />
+          </div>
+        }
+        @if (fused()?.accepted; as a) {
+          <p class="panel-warn small stalled" role="note">
+            <hermes-icon name="alert-triangle" [size]="14" />
+            {{
+              (a.byName ? 'EXECUTIONS.FUSED.ACCEPTED' : 'EXECUTIONS.FUSED.ACCEPTED_ANON')
+                | translate: { ko: (a.ko | hNumber), name: a.byName, date: (a.at | hDateTime) }
+            }}
+          </p>
+        }
+        @if (e.is_stalled) {
+          <p class="panel-warn small stalled" role="status">
+            <hermes-icon name="alert-triangle" [size]="14" />
+            {{ 'EXECUTIONS.DETAIL.STALLED' | translate: { time: (e.last_heartbeat_at | hDateTime) } }}
+          </p>
+        }
+        @if (!fused() && !succeeded() && steps().length) {
+          <ol class="steps">
+            @for (s of steps(); track s.step_key) {
+              <ng-container [ngTemplateOutlet]="stepItem" [ngTemplateOutletContext]="{ $implicit: s, child: s.depth > 0 }" />
+            }
+          </ol>
+        }
+        <!-- One step of the run: label, status, counter and progress. `child`: drawn under the step above it. -->
+        <ng-template #stepItem let-s let-child="child">
+          <li class="step" [class.child]="child">
+            <div class="step-head">
+              <span class="step-label">{{ s.labelKey ? (s.labelKey | translate) : s.label || (s.step_key | formatLabel) }}</span>
+              <hermes-status-badge [status]="s.status" />
+              <span class="spacer"></span>
+              <span class="small muted mono">
+                @if (s.total) {
+                  {{ s.done | hNumber }} / {{ s.total | hNumber }}
+                } @else if (s.done) {
+                  {{ s.done | hNumber }}
+                }
+                {{ s.unit ?? '' }}
+              </span>
             </div>
-          }
-          <!-- A failed step's raw error lives in the failure card's technical detail. -->
-          @if (s.message && (s.status !== 'failed' || !e.error)) {
-            <p class="small muted">{{ s.message }}</p>
-          }
-        </li>
-      </ng-template>
-    </section>
+            @if (s.pct !== null) {
+              <div class="bar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.label || s.step_key">
+                <span [style.width.%]="s.pct"></span>
+              </div>
+            }
+            <!-- A failed step's raw error lives in the failure card's technical detail. -->
+            @if (s.message && (s.status !== 'failed' || !e.error)) {
+              <p class="small muted">{{ s.message }}</p>
+            }
+          </li>
+        </ng-template>
+      </section>
+    }
 
     <!-- Rules with KO, worst first: the synthesis of the Rules card, and the coherence checks of a halted run (without
          the share of KO: a few percent on every check, it says nothing there that the count does not). -->
