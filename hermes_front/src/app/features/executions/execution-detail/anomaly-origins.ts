@@ -182,6 +182,30 @@ export function reviewOrigins(exec: Exec, checks: ReviewedCheck[]): Record<strin
   return Object.fromEntries(found.filter(([, origins]) => origins.length > 0));
 }
 
+/**
+ * Causes to list under the checks that block, by check key: those of the columns each one reads. The mirror of
+ * `reviewOrigins`: when a check to review reads the same columns, the findings (the data is there, to check) are
+ * left to it, and a check to review that blocks this run keeps its causes there, so each cause is listed once.
+ */
+export function blockingOrigins(exec: Exec, checks: ReviewedCheck[]): Record<string, AnomalyOrigin[]> {
+  const columnsOf = (check: ReviewedCheck) => [...check.columns].sort().join('|');
+  const blocks = (check: ReviewedCheck) => check.status === 'ko' && !check.escalated;
+  const reviewed = new Set(checks.filter((check) => !blocks(check)).map(columnsOf));
+  const found = checks.filter(blocks).map((check) => {
+    const origins = ruleOrigins(exec, check.columns);
+    return [check.key, reviewed.has(columnsOf(check)) ? origins.filter((origin) => origin.owner !== 'check') : origins] as const;
+  });
+  return Object.fromEntries(found.filter(([, origins]) => origins.length > 0));
+}
+
+/**
+ * The checks no cause explains. Listed by file they would show nowhere, their entries counted but tied to no file:
+ * the page names them on their own, with what to do, so a check never disappears with the view.
+ */
+export function withoutCause<C extends { key: string }>(checks: C[], origins: Record<string, AnomalyOrigin[] | undefined>): C[] {
+  return checks.filter((check) => !origins[check.key]?.length);
+}
+
 /** How the causes are listed: under their check (as the coherence checks read), or under the file to open. */
 export type OriginsView = 'check' | 'file';
 

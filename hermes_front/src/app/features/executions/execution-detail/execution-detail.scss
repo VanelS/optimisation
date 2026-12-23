@@ -419,6 +419,9 @@ h3.phase-files {
 .fix .card > .halt-rules {
   margin-bottom: var(--space-2);
 }
+.fix .unlocated .halt-note {
+  margin: 0 0 var(--space-3);
+}
 .check-chips {
   display: flex;
   flex-wrap: wrap;

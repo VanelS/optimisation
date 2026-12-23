@@ -1,5 +1,17 @@
 import { ExecutionDetail } from '../../../core/models';
-import { AnomalyOrigin, causesByFile, hasOrigins, originText, originsByFile, originsView, reviewOrigins, ruleOrigins, splitCauses } from './anomaly-origins';
+import {
+  AnomalyOrigin,
+  blockingOrigins,
+  causesByFile,
+  hasOrigins,
+  originText,
+  originsByFile,
+  originsView,
+  reviewOrigins,
+  ruleOrigins,
+  splitCauses,
+  withoutCause,
+} from './anomaly-origins';
 
 const ORIGINS = {
   version: 1,
@@ -280,6 +292,63 @@ describe('reviewOrigins', () => {
   it('has nothing for a check whose columns have no origin, or a run without origins', () => {
     expect(reviewOrigins(exec, [check('four_eyes', ['Operator_ID', 'Validator_ID'], 'pending')])).toEqual({});
     expect(reviewOrigins(run('halted', { fusion: {} }), [check('entry_type_seen', ['Entry_Type'], 'pending')])).toEqual({});
+  });
+});
+
+describe('blockingOrigins', () => {
+  const exec = run('halted', { fusion: { phase: 'enrichment' }, enrichment: { transform_metrics: { anomaly_origins: ORIGINS } } });
+  const check = (key: string, columns: string[], status: 'ko' | 'pending', escalated = false) => ({ key, columns, status, rows: 1, escalated });
+
+  it('lists under each check that blocks the causes of the columns it reads, biggest first', () => {
+    const found = blockingOrigins(exec, [check('pci_missing', ['PCI_Classification'], 'ko'), check('entry_type_seen', ['Entry_Type'], 'pending')]);
+
+    expect(Object.keys(found)).toEqual(['pci_missing']);
+    expect(found['pci_missing'].map((o) => [o.code, o.rows])).toEqual([
+      ['key_absent', 120],
+      ['processing_rule', 22],
+    ]);
+  });
+
+  it('leaves the findings to the check to review that reads the same column: a gap in a file explains the one that blocks', () => {
+    const found = blockingOrigins(exec, [
+      check('typology_missing', ['Account_Typology'], 'ko'),
+      check('typology_not_standard', ['Account_Typology'], 'pending'),
+    ]);
+
+    // The only cause of the column is a finding (the type is there, not the expected one): it is the other check's.
+    expect(found['typology_missing']).toBeUndefined();
+    expect(blockingOrigins(exec, [check('typology_missing', ['Account_Typology'], 'ko')])['typology_missing'].map((o) => o.code)).toEqual(['business_value']);
+  });
+
+  it('leaves a check to review that blocks this run to reviewOrigins, so its causes are listed once', () => {
+    const checks = [check('entry_type_seen', ['Entry_Type'], 'ko', true)];
+
+    expect(blockingOrigins(exec, checks)).toEqual({});
+    expect(Object.keys(reviewOrigins(exec, checks))).toEqual(['entry_type_seen']);
+  });
+
+  it('has nothing for a check whose columns have no origin, or a run without origins', () => {
+    expect(blockingOrigins(exec, [check('colonne_inconnue', ['Colonne_Ajoutee_Demain'], 'ko')])).toEqual({});
+    expect(blockingOrigins(run('halted', { fusion: { phase: 'enrichment' } }), [check('pci_missing', ['PCI_Classification'], 'ko')])).toEqual({});
+  });
+});
+
+describe('withoutCause', () => {
+  const check = (key: string) => ({ key, columns: ['X'], status: 'ko' as const, rows: 23, escalated: false });
+  const cause = { column: 'X', code: 'key_absent', rule: null, source: 'accounts', file: null, sourceColumn: null, keyColumn: null, rows: 1, valueCount: 0, values: [], more: 0, owner: 'business' as const };
+
+  it('keeps the checks no cause explains: listed by file, they would not show anywhere', () => {
+    const found = withoutCause([check('typology_missing'), check('department_missing'), check('controle_ajoute_demain')], {
+      typology_missing: [cause],
+      department_missing: [],
+    });
+
+    expect(found.map((c) => c.key)).toEqual(['department_missing', 'controle_ajoute_demain']);
+  });
+
+  it('has nothing when every check has a cause, or when there is no check', () => {
+    expect(withoutCause([check('typology_missing')], { typology_missing: [cause] })).toEqual([]);
+    expect(withoutCause([], {})).toEqual([]);
   });
 });
 

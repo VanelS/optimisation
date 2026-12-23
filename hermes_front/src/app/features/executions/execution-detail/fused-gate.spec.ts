@@ -1,5 +1,5 @@
 import { ExecutionDetail } from '../../../core/models';
-import { chosenSteps, coherenceChecks, defaultChoice, filterReport, fusedGate, pass2Outcome, runPass2 } from './fused-gate';
+import { chosenSteps, coherenceChecks, defaultChoice, filterReport, fusedGate, pass2Outcome, rulesByCheck, runPass2 } from './fused-gate';
 
 const run = (status: string, transform_metrics: Record<string, unknown> | null): ExecutionDetail =>
   ({ run_id: 'R1', control_id: 'manual_entries_categorization', status, transform_metrics }) as unknown as ExecutionDetail;
@@ -164,5 +164,47 @@ describe('pass2Outcome', () => {
     expect(runPass2(run('succeeded', { campaign_summary: { steps } }))).toEqual({ proposed: 4, kept: 4, replaced: [] });
     expect(runPass2(run('succeeded', { campaign_summary: { steps: steps.slice(0, 1) } }))).toBeNull();
     expect(runPass2(run('halted', { fusion: {} }))).toBeNull();
+  });
+});
+
+describe('rulesByCheck', () => {
+  const check = (key: string, ...columns: string[]) => ({ key, columns });
+  const rule = (rule_name: string, n_ko: number, columns?: string[]) => ({ rule_name, n_ko, ...(columns ? { columns } : {}) });
+  const names = (rules: { rule_name: string }[] | undefined) => rules?.map((r) => r.rule_name);
+
+  it('puts each rule under the check that reads one of its columns: the same anomaly, said once', () => {
+    const { byCheck, others } = rulesByCheck(
+      [check('section_not_t', 'Section_T_NT'), check('department_missing', 'Department')],
+      [rule('section_non_referencee', 27, ['Section_T_NT']), rule('departement_manquant', 23, ['Department'])],
+    );
+
+    expect(names(byCheck['section_not_t'])).toEqual(['section_non_referencee']);
+    expect(names(byCheck['department_missing'])).toEqual(['departement_manquant']);
+    expect(others).toEqual([]);
+  });
+
+  it('puts a rule that tests several columns under each check it accounts for', () => {
+    const pci = rule('pci_manquant', 2710, ['PCI_Classification', 'Is_PCI_Excluded', 'Account_Typology']);
+    const { byCheck, others } = rulesByCheck([check('typology_missing', 'Account_Typology'), check('pci_missing', 'PCI_Classification')], [pci]);
+
+    expect(byCheck['typology_missing']).toEqual([pci]);
+    expect(byCheck['pci_missing']).toEqual([pci]);
+    expect(others).toEqual([]);
+  });
+
+  it('keeps on their own the rules no check accounts for, so nothing a rule found is lost', () => {
+    const { byCheck, others } = rulesByCheck(
+      [check('section_not_t', 'Section_T_NT')],
+      [rule('regle_ajoutee_demain', 4, ['Colonne_Ajoutee_Demain']), rule('regle_sans_colonnes', 2), rule('section_non_referencee', 27, ['Section_T_NT'])],
+    );
+
+    expect(names(others)).toEqual(['regle_ajoutee_demain', 'regle_sans_colonnes']);
+    expect(Object.keys(byCheck)).toEqual(['section_not_t']);
+  });
+
+  it('has every rule on its own when the run declares no check', () => {
+    const rules = [rule('pci_manquant', 3, ['PCI_Classification'])];
+
+    expect(rulesByCheck([], rules)).toEqual({ byCheck: {}, others: rules });
   });
 });
