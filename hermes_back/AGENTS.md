@@ -61,6 +61,12 @@ Garde-fous deterministes, versionnes avec le code (source unique : `scripts/vali
    Validation accordee par l'utilisateur le 2026-12-18 pour `app/api/auth.py` : `GET /me` renvoie les profils metier `profiles` (ccc, datr), que le front lit pour montrer l'import Excel, la cloture et la reouverture des evaluations.
 8. Ne pas ajouter de dependance sans demande explicite.
 9. Ne pas toucher aux plans `.kilo/plans/` ni au travail en cours de l'utilisateur sans demande.
+10. **Aucune fonctionnalite ne depend d'une liste en dur d'identifiants qui changent a l'usage** (numero de version d'un controle, identifiant de run, periode, utilisateur). Chaque import de mapping ou enregistrement de regles cree une version : une garde vise le controle ou un reglage, jamais un numero de version. Exception : un pilote explicitement borne, et alors la garde ne conditionne que ce pilote.
+11. **Une garde ne sert qu'a ce pour quoi elle a ete ecrite.** Avant d'en reutiliser une (liste blanche, drapeau de pilote, quota), verifier tout ce qui en depend ; ne pas brancher une autre fonctionnalite dessus.
+12. **Pas de degradation silencieuse.** Si une condition empeche d'ecrire une sortie dont un ecran depend, le run l'enregistre avec sa raison (metriques du run et log nomme), et la route qui lit cette sortie renvoie cette raison, pas un code generique.
+13. **Tester avec un identifiant inconnu.** Toute fonctionnalite qui lit une version, un identifiant ou une taille a un test avec une valeur jamais vue (version suivante, fichier au-dela du seuil) qui prouve qu'elle marche encore ou qu'elle echoue en le disant.
+
+Regles 10 a 13 ajoutees le 2026-12-23 apres le 409 `audit_unavailable` de l'ecran d'evaluation : le lien de categorisation dependait de la liste des versions v001/v004 de l'audit pilote.
 
 ## Conventions de code
 
